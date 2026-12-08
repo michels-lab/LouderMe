@@ -18,11 +18,12 @@ internal static class Program
         if (nativeLab && (args.Length != 1 || !string.Equals(args[0], "--native-lab",
                 StringComparison.OrdinalIgnoreCase)))
             return 2;
-        var developerEdition = args.Any(arg => arg.Equals("--developer", StringComparison.OrdinalIgnoreCase));
-        DeveloperMode.Configure(developerEdition);
-        var developerContractTest = args.Any(arg => arg.Equals("--check-developer-contract", StringComparison.OrdinalIgnoreCase));
-        var developerSmokeTest = args.Any(arg => arg.Equals("--developer-smoke-test", StringComparison.OrdinalIgnoreCase));
-        if (developerSmokeTest) DeveloperMode.Configure(true);
+        // Retired launch flags must fail before opening UI, touching settings or audio.
+        if (args.Any(arg => arg.Equals("--developer", StringComparison.OrdinalIgnoreCase)
+            || arg.Equals("--check-developer-contract", StringComparison.OrdinalIgnoreCase)
+            || arg.Equals("--developer-smoke-test", StringComparison.OrdinalIgnoreCase)))
+            return 2;
+        DeveloperMode.Configure(false);
         var layoutSmokeTest = args.Any(arg =>
             arg.Equals("--layout-smoke-test", StringComparison.OrdinalIgnoreCase));
         var visualArgument = Array.FindIndex(args, arg =>
@@ -55,16 +56,11 @@ internal static class Program
                 return 1;
             }
         }
-        var smokeTest = layoutSmokeTest || visualEvidence || updaterContractTest || apoContractTest || settingsContractTest || storeContractTest || developerContractTest || developerSmokeTest || args.Any(arg =>
+        var smokeTest = layoutSmokeTest || visualEvidence || updaterContractTest || apoContractTest || settingsContractTest || storeContractTest || args.Any(arg =>
             arg.Equals("--smoke-test", StringComparison.OrdinalIgnoreCase));
 
         try
         {
-            if (developerContractTest)
-            {
-                DeveloperAudit.RunContractSelfTests();
-                return 0;
-            }
             if (updaterContractTest)
             {
                 DesktopUpdateService.RunContractSelfTests();
@@ -97,9 +93,7 @@ internal static class Program
 
             using var mutex = new Mutex(true, nativeLab
                 ? @"Local\MichelsLab.LouderMeDesktop.NativeLab"
-                : DeveloperMode.Enabled
-                    ? @"Local\MichelsLab.LouderMeDesktop.Developer"
-                    : @"Local\MichelsLab.LouderMeDesktop", out var firstInstance);
+                : @"Local\MichelsLab.LouderMeDesktop", out var firstInstance);
             if (!firstInstance)
             {
                 if (!smokeTest)
@@ -128,31 +122,7 @@ internal static class Program
             splash.Show();
             Application.DoEvents();
 
-            var developerAuditExitCode = 0;
             using var main = new MainForm();
-            if (DeveloperMode.Enabled)
-            {
-                main.Text = "LouderMe — Developer Edition";
-                main.Shown += (_, _) => main.BeginInvoke((Action)(() =>
-                {
-                    var inspector = new DeveloperDiagnosticsForm(main);
-                    inspector.Show(main);
-                    if (developerSmokeTest)
-                    {
-                        try { inspector.AssertRuntimeAudit(); }
-                        catch (Exception ex)
-                        {
-                            developerAuditExitCode = 1;
-                            WriteStartupCrash(ex);
-                        }
-                        finally
-                        {
-                            inspector.Close();
-                            main.Close();
-                        }
-                    }
-                }));
-            }
 
             var start = Environment.TickCount64;
             while (Environment.TickCount64 - start < 520)
@@ -162,11 +132,6 @@ internal static class Program
             }
 
             splash.Close();
-            if (developerSmokeTest)
-            {
-                Application.Run(main);
-                return developerAuditExitCode;
-            }
             if (visualEvidence)
             {
                 if (visualArgument + 1 >= args.Length ||

@@ -20,10 +20,15 @@ internal static class PlaybackOutputSelectionPolicy
         {
             new(null, "Follow Windows default output")
         };
+        // Only unique, explicitly available endpoints are selectable. Do not
+        // paint ambiguous/offline entries as active merely because enumeration returned them.
         foreach (var item in active.Where(x => !string.IsNullOrWhiteSpace(x.Id))
+                     .GroupBy(x => x.Id!, StringComparer.Ordinal)
+                     .Where(g => g.Count() == 1 && g.Single().Available)
+                     .Select(g => g.Single())
                      .OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
                      .ThenBy(x => x.Id, StringComparer.Ordinal))
-            choices.Add(item with { Available = true });
+            choices.Add(item);
 
         // A missing preferred device stays selected but is never live. Never
         // switch to another USB/Bluetooth/HDMI endpoint automatically.
@@ -55,9 +60,9 @@ internal static class PlaybackOutputSelectionPolicy
         // Do not restore an unplugged manual endpoint when leaving the
         // "follow Windows default" mode. Pin only a currently active ID.
         // Duplicate endpoint IDs are ambiguous; refuse to use them.
-        var valid = active.Where(x => x.Available && !string.IsNullOrWhiteSpace(x.Id))
+        var valid = active.Where(x => !string.IsNullOrWhiteSpace(x.Id))
             .GroupBy(x => x.Id!, StringComparer.Ordinal)
-            .Where(g => g.Count() == 1)
+            .Where(g => g.Count() == 1 && g.Single().Available)
             .Select(g => g.Single())
             .ToArray();
         return valid.FirstOrDefault(x =>
@@ -103,6 +108,17 @@ internal static class PlaybackOutputSelectionPolicy
             ResolveManualTarget([active[0], active[0]], "speaker", "speaker") is not null)
             throw new InvalidOperationException(
                 "Leaving default mode pinned an absent or ambiguous physical device.");
+
+        // Mixed live/offline duplicates must not become a selectable endpoint.
+        var conflicting = Build([active[0], active[0] with { Available = false }, active[2]], "speaker");
+        int conflictingIndex = SelectedIndex(conflicting, "speaker");
+        if (conflictingIndex < 0 || conflicting[conflictingIndex].Available ||
+            conflicting.Count(x => x.Id == "speaker") != 1 ||
+            ResolveManualTarget([active[0], active[0] with { Available = false }], "speaker", null) is not null)
+            throw new InvalidOperationException("Ambiguous output was incorrectly marked available.");
+        var offline = Build([active[0] with { Available = false }], "speaker");
+        if (offline.Count != 2 || offline[1].Available)
+            throw new InvalidOperationException("Offline enumeration was incorrectly promoted to available.");
 
         var returned = Build(active, "headset");
         if (SelectedIndex(returned, "headset") != 1 ||

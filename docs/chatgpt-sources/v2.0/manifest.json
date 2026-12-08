@@ -1,0 +1,58 @@
+{
+  "project": "LouderMe",
+  "repository": "michels-lab/LouderMe",
+  "sources_version": "2.0",
+  "date": "2026-12-08",
+  "files": [
+    {
+      "name": "00_MASTER_CONTEXT.md",
+      "bytes": 4982,
+      "sha256": "a2d85d7b0ffee1d1bb0ac532ba4b8ec08ce1eed49df8b64dfe31ff8d04ff39cf",
+      "git_blob_sha": "0513ab5aec604d376ac8e6a72f7990dbd8664d57"
+    },
+    {
+      "name": "01_ARCHITECTURE.md",
+      "bytes": 6510,
+      "sha256": "8dfe1650d60bc4bcadc8bbdf510a6be579cdce998f946de3ff462c0de4083462",
+      "git_blob_sha": "ddc0ea6ca24633dbc5662ebec794afb5483082e4"
+    },
+    {
+      "name": "02_OWNER_REQUIREMENTS.md",
+      "bytes": 5293,
+      "sha256": "f8797f53f159800fef08b42728fc123edeaa9a5eb0860e6908cccec44bb2f9b2",
+      "git_blob_sha": "f7ebb89da34d2b0dadffc9140b4c1c23fc0ee189"
+    },
+    {
+      "name": "03_GRANADA_PROTOCOL.md",
+      "bytes": 7030,
+      "sha256": "1bdb6225bf7d1e557ffe357953fdbe250361268a02cc089acac35ef9616b8114",
+      "git_blob_sha": "76f6642d9f3e5df53c56611f35969f53ac89bfc6"
+    },
+    {
+      "name": "04_AGENT_COORDINATION.md",
+      "bytes": 4988,
+      "sha256": "68993c5ef1f8564b4a5c42364ee416791a23dc41a74d98ce9da31e42d1412e48",
+      "git_blob_sha": "ad5fdf6ef3e225982fc662a137db41feb1ef6492"
+    },
+    {
+      "name": "05_QA_AND_RELEASES.md",
+      "bytes": 5738,
+      "sha256": "9bf0caff2c550fd0838dc214d04d511d355bb7e3e26c36ae0683ee08d60266a3",
+      "git_blob_sha": "bb1454530c8783b4bd482d7aca4c9306188297b9"
+    },
+    {
+      "name": "06_HISTORICAL_LESSONS.md",
+      "bytes": 5399,
+      "sha256": "32b343b922ec71488189f0d5f2beb3dd972a352548b3d78b7b16fda2ef0d6e6b",
+      "git_blob_sha": "1eccd244695737216dc1503be2ffb8b4a0261a59"
+    },
+    {
+      "name": "07_GITHUB_NAVIGATION.md",
+      "bytes": 5198,
+      "sha256": "0b83315a4b2047630dc64d58653d5065e71594c549284c67f116e06b2e98abbb",
+      "git_blob_sha": "99bc528e619a6f0d93e8e2717c5ef8325d0cbe28"
+    }
+  ],
+  "words": 3451,
+  "zip_sha256": "ef0a9665f88fa1506fb42a124673ab8876634831c9a0387a23602135b90d9ad6"
+}

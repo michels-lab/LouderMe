@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 362,
-  "classified_files_total": 358,
-  "docs_content_inspected": 117,
+  "tracked_files_total": 372,
+  "classified_files_total": 368,
+  "docs_content_inspected": 126,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
   "roles": {
@@ -11,9 +11,9 @@
     "asset": 10,
     "bitacora": 2,
     "build_script": 7,
-    "config": 20,
-    "document": 110,
-    "index": 6,
+    "config": 21,
+    "document": 118,
+    "index": 7,
     "installer_metadata": 1,
     "license": 1,
     "source": 126,
@@ -22,11 +22,12 @@
     "workflow": 15
   },
   "finding_counts": {
-    "BROKEN_RELATIVE_LINK": 2
+    "BROKEN_RELATIVE_LINK": 2,
+    "POTENTIAL_UNLOGGED_CHANGES": 1
   },
-  "finding_total": 2,
-  "inventory_fingerprint": "94f6516b24329a52cb53d950f14078a01fbce9411ba455818748c3ce9a634586",
-  "evidence_fingerprint": "728b2eac1e90c8e5522fb81612c631a8a4888caabe724aca9a00027178e0f153",
+  "finding_total": 3,
+  "inventory_fingerprint": "49f919c2676949fd675e3dbaa1e9f865ee678335063552bdcbdad8aeb96b7cc7",
+  "evidence_fingerprint": "ef3da950063511af7f28fc1d761f6b4c9f3f4198d335ac26eae5b981e8c6dffc",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -271,7 +272,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "3e3f7c16234c7e4cf3e64c2e5d22561c81568079"
+      "blob": "48ff0e02bb1cf437fc8c35cf8ccc0b12a84e3c21"
     },
     {
       "path": "app/build.gradle.kts",
@@ -1835,6 +1836,76 @@
       "blob": "25209c2c69696a4936251301fd74b1cf4466954a"
     },
     {
+      "path": "docs/chatgpt-sources/README.md",
+      "role": "index",
+      "purpose": "navigation/onboarding",
+      "certainty": "rule",
+      "blob": "8d8426931c8c93023c82bcd40cdbd1016014ba94"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.0/00_MASTER_CONTEXT.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "0513ab5aec604d376ac8e6a72f7990dbd8664d57"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.0/01_ARCHITECTURE.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "ddc0ea6ca24633dbc5662ebec794afb5483082e4"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.0/02_OWNER_REQUIREMENTS.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "f7ebb89da34d2b0dadffc9140b4c1c23fc0ee189"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.0/03_GRANADA_PROTOCOL.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "76f6642d9f3e5df53c56611f35969f53ac89bfc6"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.0/04_AGENT_COORDINATION.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "ad5fdf6ef3e225982fc662a137db41feb1ef6492"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.0/05_QA_AND_RELEASES.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "bb1454530c8783b4bd482d7aca4c9306188297b9"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.0/06_HISTORICAL_LESSONS.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "1eccd244695737216dc1503be2ffb8b4a0261a59"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.0/07_GITHUB_NAVIGATION.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "99bc528e619a6f0d93e8e2717c5ef8325d0cbe28"
+    },
+    {
+      "path": "docs/chatgpt-sources/v2.0/manifest.json",
+      "role": "config",
+      "purpose": "machine-readable configuration",
+      "certainty": "rule",
+      "blob": "46487ddeef1f669cd91497e93d5c069106aed93c"
+    },
+    {
       "path": "docs/product-reviews/2026-10-21-native-windows-audio-evidence.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -2552,6 +2623,15 @@
       "path": "docs/RELEASE_NOTES_v0.1.14.md",
       "observation": "Missing: docs/docs/audits/GRANADA_2026-11-12_OWNER_ACCEPTANCE_LOUDERME_300PCT.md",
       "recommendation": "Fix link or restore target",
+      "state": "REVIEW_REQUIRED"
+    },
+    {
+      "id": "0d8061c5cb262d38",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "PROJECT_LOG.md",
+      "observation": "1 implementation/config paths changed since this log's last commit; examples: docs/chatgpt-sources/v2.0/manifest.json",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }
   ],

@@ -7,25 +7,35 @@ object AudioBoostStateStore {
 
     fun read(context: Context): AudioEngineUiState {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val status = runCatching {
-            AudioEngineStatus.valueOf(
-                prefs.getString("status", AudioEngineStatus.OFF.name)
-                    ?: AudioEngineStatus.OFF.name
-            )
-        }.getOrDefault(AudioEngineStatus.OFF)
+        return decode(runCatching { prefs.all }.getOrDefault(emptyMap()))
+    }
 
-        val percent = BoostLevelPolicy.clamp(prefs.getInt("percent", 150))
-
+    /** SharedPreferences can contain legacy or malformed types. Never revive a
+     * running effect using an invalid/missing gain or a corrupt status. */
+    internal fun decode(values: Map<String, *>): AudioEngineUiState {
+        val rawStatus = values["status"]
+        val savedStatus = (rawStatus as? String)?.let {
+            runCatching { AudioEngineStatus.valueOf(it) }.getOrNull()
+        }
+        val rawPercent = values["percent"]
+        val validPercent = (rawPercent as? Int)?.takeIf {
+            it in BoostLevelPolicy.MIN_PERCENT..BoostLevelPolicy.MAX_PERCENT
+        }
+        val corrupt = (values.containsKey("status") && savedStatus == null) ||
+            (values.containsKey("percent") && validPercent == null) ||
+            (savedStatus in setOf(AudioEngineStatus.STARTING, AudioEngineStatus.ATTACHED,
+                AudioEngineStatus.DEGRADED) && validPercent == null)
+        val percent = validPercent ?: if (corrupt) BoostLevelPolicy.MIN_PERCENT else 150
+        val status = if (corrupt) AudioEngineStatus.OFF else savedStatus ?: AudioEngineStatus.OFF
         return AudioEngineUiState(
             status = status,
             percent = percent,
-            // Always derive the requested gain from the recovered level:
-            // older versions could persist 300% then read back 250%, leaving
-            // percent and gain dB inconsistent on the same screen.
             gainDb = BoostLevelPolicy.targetGainDb(percent),
-            outputRoute = prefs.getString("route", "System output") ?: "System output",
-            implementation = prefs.getString("implementation", "Not attached") ?: "Not attached",
-            message = prefs.getString("message", "Boost is off") ?: "Boost is off",
+            outputRoute = (values["route"] as? String) ?: "System output",
+            implementation = if (corrupt) "Not attached"
+                else (values["implementation"] as? String) ?: "Not attached",
+            message = if (corrupt) "Invalid saved Boost state. Enable Boost manually."
+                else (values["message"] as? String) ?: "Boost is off",
         )
     }
 

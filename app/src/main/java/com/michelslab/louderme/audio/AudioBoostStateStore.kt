@@ -7,7 +7,7 @@ object AudioBoostStateStore {
 
     fun read(context: Context): AudioEngineUiState {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return decode(runCatching<Map<String, *>> { prefs.all }.getOrDefault(emptyMap()))
+        return decode(runCatching<Map<String, *>> { prefs.all }.getOrDefault(emptyMap<String, Any?>()))
     }
 
     /** SharedPreferences can contain legacy or malformed types. Never revive a

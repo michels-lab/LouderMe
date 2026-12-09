@@ -8,9 +8,9 @@
   "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 33,
-  "current_phase": "#200 Windows startup consent and Setup/Portable lifecycle integrated after 3/3 exact-head CI SUCCESS; physical acceptance and distribution hold remain.",
+  "current_phase": "#201 native VM kit provenance candidate: 4/5 exact-head workflows SUCCESS; WDK kernel compiled, full WDK INF/CAT and actual kit extraction validation pending; no merge/release.",
   "source_merge_sha": "e171b006c7f5c9576f90774e971d6746b48f1d01",
-  "candidate_source_sha": null,
+  "candidate_source_sha": "d6d0283835e3ea12bc82af30673233106e5f323a",
   "owner_acceptance": false,
   "milestones": [
     {
@@ -210,9 +210,16 @@
         "https://github.com/michels-lab/LouderMe/actions/runs/48308355253",
         "https://github.com/michels-lab/LouderMe/actions/runs/48308355169",
         "https://github.com/michels-lab/LouderMe/actions/runs/48308355062",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48308355079"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48308355079",
+        "https://github.com/michels-lab/LouderMe/pull/201",
+        "https://github.com/michels-lab/LouderMe/commit/d6d0283835e3ea12bc82af30673233106e5f323a",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48342677156",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48342676821",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48342676921",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48342676838",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48342676841"
       ],
-      "pending": "#195 integrated 6/6 workflows SUCCESS. WDK exact merge-ref 3868b94793ed7518e07c5aeda696a0a3d6d2c113 tree equals candidate, x64 SYS and validated unsigned INF/CAT, complete VM kit artifact 16287248607 (metadata verified, not downloaded); extracted MSIX QA bridge/GUI contracts PASS. Signed disposable VM, actual external-app physical PCM, safe rollback and production signing still pending."
+      "pending": "#201 requires final WDK INF/CAT + actual complete-kit extraction CI before merge; signed disposable VM, external-app physical PCM, default-route acceptance and rollback proof remain pending."
     },
     {
       "id": "M12",
@@ -222,7 +229,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "synchronized",
-  "master_sync_reason": "Master main verified 21ae6143c0f83cebe9d313eced38d40f11bb3601; exact source merge e171b006c7f5c9576f90774e971d6746b48f1d01.",
-  "next_action": "Physical Windows sign-in/startup policy/target upgrade, APO/default/hotplug/volume/mute/restart; #48 signed disposable native VM/external PCM/rollback. Android features held; distribution standby."
+  "master_sync_status": "pending",
+  "master_sync_reason": "Candidate receipt; master reconciliation follows.",
+  "next_action": "Finish #201 exact WDK CI; merge only on complete green checks and current source verification. Then native signed disposable VM acceptance with authorization, external PCM, safety/rollback; retain distribution standby."
 }

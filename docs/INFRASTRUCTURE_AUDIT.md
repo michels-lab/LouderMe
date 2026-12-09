@@ -1,3 +1,18 @@
+## 2026-12-09 — Windows durable storage inventory and portable restore
+
+| Data | Writer/reader and location | Retention/recovery |
+|---|---|---|
+| Selected gain, EQ and local output | DesktopSettingsStore; LocalAppData/Michel's Lab/LouderMe/desktop-settings.json | Valid legacy/current primary, two prior validated generations, preserved bounded malformed originals; read never overwrites existing damaged backup |
+| Portable audio selection | PortableAudioPreferences; user-selected new .lmprefs file | SHA-256 integrity, strict version/product/type/size, no secrets, endpoint IDs, startup flags or audio content; explicit preview; disabled import |
+| Existing APO config | EqualizerApoEngine; user-installed Equalizer APO config | Import does not write it; requires managed include absent or exactly neutral; unrelated filters and physical acceptance separate |
+| Startup consent | StartupManager; current-user Run registry | Not exported/imported |
+| Updater download / staging | DesktopUpdateService; regenerable verified installer cache | Not irreplaceable settings; unchanged |
+| Android state | Existing private SharedPreferences | #193 cache-only installed QA previously verified; expanded Android feature branch parked under new Windows-first policy |
+
+The Windows historical upgrade gate installs only pinned public v0.1.19 Setup on hosted CI, seeds the exact synthetic prior schema (no live old audio), then candidate Setup and verifies installed UI/read path and uninstall preservation. No hardware or owner's machine. No new version or release. See PROJECT_LOG for candidate SHA and eventual CI receipts. Android branch is unmerged, not a delivered capability.
+
+---
+
 ## 2026-12-09 — Granada durable preferences integrated
 
 **33% → 33% (4/12)**. [PR #193](https://github.com/michels-lab/LouderMe/pull/193) merged `0e3afed220d1ef8fc843321d71e5d0a14d9cd14c`; six exact-head workflows on `0d70c683e3ac2d01741e720463a8843b2d68456f` succeeded: [Windows](https://github.com/michels-lab/LouderMe/actions/runs/48291045849) · [Android Direct](https://github.com/michels-lab/LouderMe/actions/runs/48291046040) · [Play](https://github.com/michels-lab/LouderMe/actions/runs/48291046081) · [MSIX](https://github.com/michels-lab/LouderMe/actions/runs/48291046042) · [signing hygiene](https://github.com/michels-lab/LouderMe/actions/runs/48291046422) · [File Steward](https://github.com/michels-lab/LouderMe/actions/runs/48291045844). Windows job 148258289352 confirmed atomic Boost/EQ, two recovery generations, cache isolation, interruption, schema/owner JSON preservation and finite clamping, installed visual gate. Android job 148261011760 confirmed actual APK identity, installed Home/About and instrumentation seed/clean/verify PASS, result -1, ANDROID_PREFERENCES_CACHE_AND_RELAUNCH_PASS. Release jobs skipped. Local 66 assertions across seven exact-blob Kotlin methods PASS with stubs; previous EQ corrupt fixture FAIL reproduced. Exact shell syntax and five mock ADB tests PASS; initial mock positive had wrong argument index corrected in harness only. No local SDK/.NET; platform CI supplies runtime evidence.

@@ -17,9 +17,9 @@ $expectedTarget = [IO.Path]::GetFullPath((Join-Path $env:RUNNER_TEMP 'LouderMeIn
 if ($target -ne $expectedTarget) { throw 'Unexpected installer fixture directory.' }
 $local = [Environment]::GetFolderPath('LocalApplicationData')
 if ([string]::IsNullOrWhiteSpace($local)) { throw 'Local profile unavailable.' }
-$profile = Join-Path $local "Michel's Lab\LouderMe"
-$primary = Join-Path $profile 'desktop-settings.json'
-$marker = Join-Path $profile '.ci-legacy-preference-fixture'
+$profileDir = Join-Path $local "Michel's Lab\LouderMe"
+$primary = Join-Path $profileDir 'desktop-settings.json'
+$marker = Join-Path $profileDir '.ci-legacy-preference-fixture'
 $one = "$primary.recovery-1.json"
 $two = "$primary.recovery-2.json"
 $installed = Join-Path $target 'LouderMe.exe'
@@ -61,7 +61,7 @@ if ($Phase -eq 'Prepare') {
         if ((Hash $installed) -ne $oldExeHash) { throw 'Historical installed EXE identity mismatch.' }
         # Exact five-field schema from the released v0.1.19 source. Synthetic
         # profile only, no live audio or historical Developer Edition execution.
-        [IO.Directory]::CreateDirectory($profile) | Out-Null
+        [IO.Directory]::CreateDirectory($profileDir) | Out-Null
         $json = '{"BoostEnabled":false,"BoostPercent":275,"EqualizerEnabled":false,"Preset":"Custom","EqualizerGainsDb":[-8,-4,0,1,3,5,7]}'
         $bytes = [Text.Encoding]::UTF8.GetBytes($json)
         $stream = [IO.File]::Open($primary,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)

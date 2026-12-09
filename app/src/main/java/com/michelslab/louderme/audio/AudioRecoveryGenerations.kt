@@ -16,7 +16,7 @@ internal class AudioRecoveryGenerations<T>(
     private val decode: (ByteArray) -> T,
 ) {
     private fun file(generation: Int) = File(directory, "$key-$generation.pref")
-    fun exists(): Boolean = file(1).exists() || file(2).exists()
+    fun exists(): Boolean = AtomicPreferenceFile.present(file(1)) || AtomicPreferenceFile.present(file(2))
 
     private fun read(file: File): T? = runCatching {
         AtomicPreferenceFile.read(file)?.let(decode)
@@ -24,8 +24,8 @@ internal class AudioRecoveryGenerations<T>(
 
     fun recover(): T? = read(file(1)) ?: read(file(2))
 
-    /** Only called under the normal stores' shared process lock, after primary commit. */
-    fun remember(value: T) {
+    /** Only called under the normal stores' shared process lock for committed selections. */
+    fun remember(value: T, beforeCommitForTest: (() -> Unit)? = null) {
         val bytes = encode(value)
         check(decode(bytes) == value)
         val first = file(1)
@@ -33,18 +33,22 @@ internal class AudioRecoveryGenerations<T>(
         val recent = read(first)
         if (recent == value) {
             // The first commit seeds both slots; distinct later commits rotate.
-            if (!second.exists()) AtomicPreferenceFile.publish(second, bytes)
+            if (read(second) == null) {
+                if (AtomicPreferenceFile.present(second)) AtomicPreferenceFile.preserve(second)
+                AtomicPreferenceFile.publish(second, bytes)
+            }
             return
         }
         // Protect incompatible/corrupt generations rather than silently dropping them.
-        if (first.exists() && recent == null) AtomicPreferenceFile.preserve(first)
+        if (AtomicPreferenceFile.present(first) && recent == null) AtomicPreferenceFile.preserve(first)
         val older = read(second)
-        if (second.exists() && older == null) AtomicPreferenceFile.preserve(second)
+        if (AtomicPreferenceFile.present(second) && older == null) AtomicPreferenceFile.preserve(second)
         // Stage/flush and validate the new bytes before rotating any old copy.
         val stage = AtomicPreferenceFile.stage(first, bytes)
         try {
             if (recent != null) AtomicPreferenceFile.publish(second, encode(recent))
             else if (older == null) AtomicPreferenceFile.publish(second, bytes)
+            beforeCommitForTest?.invoke()
             AtomicPreferenceFile.commit(stage, first)
         } finally {
             stage.delete()
@@ -55,9 +59,12 @@ internal class AudioRecoveryGenerations<T>(
 internal object AtomicPreferenceFile {
     private const val EVIDENCE_LIMIT = 64 * 1024
 
+    fun present(file: File): Boolean =
+        !Files.notExists(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+
     fun read(file: File, limit: Int = AudioPreferenceArchive.MAX_BYTES): ByteArray? {
         val path = file.toPath()
-        if (!Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return null
+        if (Files.notExists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return null
         if (!Files.isRegularFile(path, java.nio.file.LinkOption.NOFOLLOW_LINKS))
             throw IOException("Not an ordinary preference file")
         return Files.newInputStream(path).use { AudioPreferenceArchive.readBounded(it, limit) }

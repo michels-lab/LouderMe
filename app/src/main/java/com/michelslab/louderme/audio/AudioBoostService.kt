@@ -329,8 +329,10 @@ class AudioBoostService : Service() {
     private fun publishState(candidate: AudioEngineUiState): Boolean {
         val requested = AudioBoostStateStore.normalizeForWrite(candidate)
         val saved = AudioBoostStateStore.write(this, requested)
-        val state = if (saved || requested.isRunning) requested else requested.copy(
-            message = requested.message + " Preferences could not be saved.",
+        val state = if (saved) requested else requested.copy(
+            status = if (requested.isRunning) AudioEngineStatus.ERROR else requested.status,
+            implementation = if (requested.isRunning) "Not attached" else requested.implementation,
+            message = "Preferences could not be saved safely. Audio activation is blocked.",
         )
         lastState = state
         AudioRuntimeState.boost = state

@@ -97,20 +97,39 @@ object AudioBoostStateStore {
                 // Never downgrade a newer schema, even during explicit restore.
                 check(previous.keys.all { it in fields })
                 val history = DurableAudioPreferences.boost(context)
-                if (valid(previous)) {
-                    if (!DurableAudioPreferences.unconfirmed(PREFS)) history.remember(previous["percent"] as Int)
-                } else if (DurableAudioPreferences.rawPrimary(context, PREFS).exists())
-                    DurableAudioPreferences.preservePrimary(context, PREFS)
+                val priorValid = valid(previous)
+                val prepared = runCatching {
+                    if (priorValid) {
+                        if (!DurableAudioPreferences.unconfirmed(PREFS))
+                            history.remember(previous["percent"] as Int)
+                    } else if (AtomicPreferenceFile.present(DurableAudioPreferences.rawPrimary(context, PREFS)))
+                        DurableAudioPreferences.preservePrimary(context, PREFS)
+                }.isSuccess
+                // If backups are blocked, stopping an already stored session
+                // still takes precedence. Preserve its selection, not a new gain.
+                if (!prepared && (safe.isRunning || !priorValid)) return@runCatching false
+                val persisted = if (prepared) safe else safe.copy(
+                    percent = previous["percent"] as Int,
+                    gainDb = BoostLevelPolicy.targetGainDb(previous["percent"] as Int),
+                )
                 check(prefs.edit()
-                    .putString("status", safe.status.name)
-                    .putInt("percent", safe.percent)
-                    .putFloat("gain_db", safe.gainDb.toFloat())
-                    .putString("route", safe.outputRoute)
-                    .putString("implementation", safe.implementation)
-                    .putString("message", safe.message)
+                    .putString("status", persisted.status.name)
+                    .putInt("percent", persisted.percent)
+                    .putFloat("gain_db", persisted.gainDb.toFloat())
+                    .putString("route", persisted.outputRoute)
+                    .putString("implementation", persisted.implementation)
+                    .putString("message", persisted.message)
                     .commit())
-                history.remember(safe.percent)
-                true
+                val backedUp = prepared && runCatching { history.remember(persisted.percent) }.isSuccess
+                if (!backedUp && persisted.isRunning) {
+                    // A primary commit followed by failed backup must not leave
+                    // an automatic restore intent if the primary is still writable.
+                    prefs.edit().putString("status", AudioEngineStatus.OFF.name)
+                        .putString("implementation", "Not attached")
+                        .putString("message", "Preferences not verified. Enable Boost manually.")
+                        .commit()
+                }
+                backedUp
             }.getOrDefault(false)
             DurableAudioPreferences.writeResult(PREFS, ok)
         }

@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "repository": "michels-lab/LouderMe",
+  "audited_head_sha": "aace8ca2f28f6c192ae2c89c6825fddfa1c1dd70",
+  "inventory_fingerprint": "5bb5d5753a5e0ce190539c8336c99b17d9359e1dbd98c1e93bdeb92bdba10fc9",
+  "scan_stage": "FILE_STEWARD_SCAN_COMPLETED",
+  "evidence_state": "ACTIONS_CLAIM_PENDING_EXTERNAL_VERIFICATION",
+  "recorded_at_utc": "2026-12-09T14:12:00.916323+00:00",
+  "workflow_run_id": 48320863462,
+  "workflow_run_attempt": 1
+}

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 389,
-  "classified_files_total": 385,
-  "docs_content_inspected": 127,
+  "tracked_files_total": 405,
+  "classified_files_total": 401,
+  "docs_content_inspected": 131,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
   "roles": {
@@ -12,22 +12,22 @@
     "bitacora": 2,
     "build_script": 7,
     "config": 23,
-    "document": 119,
+    "document": 123,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
-    "source": 134,
-    "test": 55,
+    "source": 144,
+    "test": 57,
     "text_metadata": 2,
     "workflow": 15
   },
   "finding_counts": {
-    "BROKEN_RELATIVE_LINK": 2,
+    "BROKEN_RELATIVE_LINK": 6,
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
-  "finding_total": 3,
-  "inventory_fingerprint": "05b7cd38b4b2bbe4246c836f10e67b796d7083a72e16ba4aca4ecac837b3b6a9",
-  "evidence_fingerprint": "c36dff93602d84eb8a2a4c5b3f2cefa0c47efb22b4bfb5fed9566883e2f49ce3",
+  "finding_total": 7,
+  "inventory_fingerprint": "5bb5d5753a5e0ce190539c8336c99b17d9359e1dbd98c1e93bdeb92bdba10fc9",
+  "evidence_fingerprint": "3b7a3f3c97108b73decd3a80ba7a019695aa8ef3d878ac1a7759fb9f5fbffc9a",
   "files": [
     {
       "path": ".gitattributes",
@@ -69,14 +69,14 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "c8afa14dac393a1c5358313566a54b84c71cdf02"
+      "blob": "95e5e113015c1e3a77fa9380bcea3717c25a381a"
     },
     {
       "path": ".github/workflows/android-ci-release.yml",
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "47bdf27927b47f8adf8fdbccca6b82af2506509c"
+      "blob": "860ca94dd787a70e4aab9e2dffe37093c6226168"
     },
     {
       "path": ".github/workflows/android-signing-artifact-hygiene.yml",
@@ -97,28 +97,28 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "b71eb007f509c0935b5552a3b521ba344effd00e"
+      "blob": "0f7e5ba5c05b8e58b38db6e3136b5852769cc684"
     },
     {
       "path": ".github/workflows/file-governance-audit.yml",
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "423ae2999856ccb2225e39a1413864881319a849"
+      "blob": "255492b8d1ce1507c27522a6517628fe558fa57a"
     },
     {
       "path": ".github/workflows/file-steward-pr-validation.yml",
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "39d00cbd64cc3aefa7c24b3e2535bd8c67091c57"
+      "blob": "644da493cb61a2e749558a5d594f9910ba9c9ff4"
     },
     {
       "path": ".github/workflows/ms-store-msix-preflight.yml",
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "1144d3d12813de5dfd3533fd051f3a517ed1195c"
+      "blob": "78ed7be0297eea0c876fc5bd95bade7bcb8568f8"
     },
     {
       "path": ".github/workflows/native-audio-engine-ci.yml",
@@ -139,7 +139,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "3d428f1fb0c5fc585ec5083310c285e1400c72d7"
+      "blob": "c4addafcfae9ea23bc83476c0e38387f4e8643f5"
     },
     {
       "path": ".github/workflows/native-vm-catalog-trust-ci.yml",
@@ -167,7 +167,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "75449dcdb7a76f04fcabefc722e3fcc89548988f"
+      "blob": "ede55e31b84571f493ac4642af82522c8e97b722"
     },
     {
       "path": ".github/workflows/restore-canonical-android-asset.yml",
@@ -237,7 +237,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "de03bd50a2ee2ede3d6db5556401fe1fd65e2ffc"
+      "blob": "4b455e94ed2cf6514ea47bb0872648a8aa636249"
     },
     {
       "path": ".michelslab/project.yml",
@@ -251,7 +251,7 @@
       "role": "agent",
       "purpose": "assistant role/instructions",
       "certainty": "rule",
-      "blob": "87ca40a50d680c550eb206b39d572951a38e99fd"
+      "blob": "94a4cfe02555f49a641428f0391d3d1a3a2f7541"
     },
     {
       "path": "CHANGELOG.md",
@@ -279,14 +279,14 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "0d3d0e418dd422e9893957b9050310cf39099063"
+      "blob": "9f2e01afd32a99b0dd22f7f2b03f355ce9ca6bb3"
     },
     {
       "path": "README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "7013e537653f7546024fad820f258f655ee3ed2c"
+      "blob": "cff782cca2b313dc6e78742e57ea40d61e14b5fc"
     },
     {
       "path": "app/build.gradle.kts",
@@ -1038,6 +1038,13 @@
       "blob": "1fd6537aedba73d05bb9f9e604baea877be7940b"
     },
     {
+      "path": "desktop/src/LouderMeDesktop/ApoListeningProbe.cs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "4e0abbd0d9ac51c60f9788226ab90fc9835a87e9"
+    },
+    {
       "path": "desktop/src/LouderMeDesktop/Assets/MichelDuarte.jpg",
       "role": "asset",
       "purpose": "visual/audio/font asset",
@@ -1070,7 +1077,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "3926a774584ca0cafc386610d4c810dedaac4689"
+      "blob": "5147756d61fec7f9c62df61a72c765cc3b79aae2"
     },
     {
       "path": "desktop/src/LouderMeDesktop/BoostCommitPolicy.cs",
@@ -1112,7 +1119,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f4b1e0b5bb92488d60cb5568d01e05c6a25c3c13"
+      "blob": "fd93ef6b9bd22ceebc7dffb1f83bf3d8ef93e8a7"
     },
     {
       "path": "desktop/src/LouderMeDesktop/DesktopUpdateService.cs",
@@ -1168,7 +1175,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "6b641e44e229ada870e3e245fa84a4bc89eae01e"
+      "blob": "caab811fe1255b87baeaf8e6d1392b18da607715"
     },
     {
       "path": "desktop/src/LouderMeDesktop/EqualizerCommitPolicy.cs",
@@ -1196,21 +1203,21 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "3494208a7f508cf948faec81e4370be9c04be179"
+      "blob": "f5c187acfa875fe2ae3c598dd0accedbf2ca329d"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteControlProtocol.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "5336c4dbb84c108419a4ee8de6f2146acebff97d"
+      "blob": "ea2ac09cf2c690fc24e268dc8517dfc4380c2214"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteLabForm.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "6d728a4c8a901eab38ee1125e42d1698ca94bb50"
+      "blob": "85d70b10552f0844de9dcbaf02d316807432d681"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteReadiness.cs",
@@ -1224,7 +1231,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "54d63c5ebd67c2e0236605e747b7856dc68b3ba1"
+      "blob": "21a455afd0f5392a12a0ef11b049bb72599c63a8"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteTelemetry.cs",
@@ -1234,6 +1241,20 @@
       "blob": "fefebbc2976bfa59e09bb9724d393ddec3b85216"
     },
     {
+      "path": "desktop/src/LouderMeDesktop/NativeRouteTransportReceipt.cs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "58f9091825837cee6f1dc7b96cc83cee747b996a"
+    },
+    {
+      "path": "desktop/src/LouderMeDesktop/OwnedBridgeShutdown.cs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "c842421324b4a3fba9a076d89a3099de15492e8d"
+    },
+    {
       "path": "desktop/src/LouderMeDesktop/PlaybackOutputSelectionPolicy.cs",
       "role": "source",
       "purpose": "code/test implementation",
@@ -1241,11 +1262,25 @@
       "blob": "d7f444745b8acddc378280fc4c8950b127f20209"
     },
     {
+      "path": "desktop/src/LouderMeDesktop/PlaybackRouteEpoch.cs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "811b2e2c1c4b7fc276e874994e18155afd64d540"
+    },
+    {
+      "path": "desktop/src/LouderMeDesktop/PortableAudioPreferences.cs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "1e66c6b289097a9d96fb4498d74bad385df815eb"
+    },
+    {
       "path": "desktop/src/LouderMeDesktop/Program.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "0b142cc6a535c79c14f96f63906224363a35d67d"
+      "blob": "3c4778b6128cd0a670e435986fc7ea2a87aa07d8"
     },
     {
       "path": "desktop/src/LouderMeDesktop/SplashForm.cs",
@@ -1281,6 +1316,13 @@
       "purpose": "code/test implementation",
       "certainty": "rule",
       "blob": "6d1f7b38cd9983ea3c74447a29b8ef28e036b2f4"
+    },
+    {
+      "path": "desktop/tools/check_windows_settings_upgrade.ps1",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "25397bf74dcd2c331e2dcdf5a00a2d3b740ea1f4"
     },
     {
       "path": "desktop/tools/create_store_manifest.py",
@@ -1357,7 +1399,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "a270e48821540732c6da9275747d92e696671a9b"
+      "blob": "cb9b36fd0637eb174f10f8dfdb18e95e90caa0f9"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",
@@ -1385,7 +1427,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "be2f59c2459649e24a54e378e249860d27dbfb2b"
+      "blob": "696213d437d36cd8306031bb56f6f4ecb4f6e3ce"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -1533,6 +1575,13 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "e1145a56c9f5b5091a6e2a2807361d5e73f77124"
+    },
+    {
+      "path": "docs/audits/FILE_STEWARD_EXACT_PROOF_2026-12-09.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "4b96fd7cf11b41dab8da978ba207e094902f9b94"
     },
     {
       "path": "docs/audits/GRANADA_2026-10-21_LAB_EVIDENCE_FRESHNESS.md",
@@ -1927,6 +1976,13 @@
       "blob": "25209c2c69696a4936251301fd74b1cf4466954a"
     },
     {
+      "path": "docs/audits/GRANADA_2026-12-09_WINDOWS_LISTENING_SAFETY.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "877d546a7d0143ec8bb9302cc10b935efef18db6"
+    },
+    {
       "path": "docs/chatgpt-sources/README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
@@ -2002,6 +2058,20 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "d6073b9a9866128aefae9b36f184697bcea28ca9"
+    },
+    {
+      "path": "docs/product-reviews/2026-12-09_NATIVE_ROUTE_CONTINUITY.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "35b2b2240f64a2f6351a52f0d49c0851e9adc7d8"
+    },
+    {
+      "path": "docs/product-reviews/2026-12-09_WINDOWS_LISTENING_SAFETY.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "2e557147115a44eae9e5a130179f7968aa16ee15"
     },
     {
       "path": "docs/product-reviews/README.md",
@@ -2386,7 +2456,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b04cf56bc02225a5331625d0d29661e718b4ce5f"
+      "blob": "62d53d5597c9ca322bf8a4660a0e596e2a8a3863"
     },
     {
       "path": "native/windows-bridge/CaptureStopReceipt.cs",
@@ -2421,7 +2491,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "11c4a9073a26dfe0d428a095c26f420e7f81bb11"
+      "blob": "e8a57633200e3ce71911774430cc9d478a5e5f9e"
     },
     {
       "path": "native/windows-bridge/LoopbackToneVerifier.cs",
@@ -2452,6 +2522,13 @@
       "blob": "f40908e3b10e39782fc4099c58c6a886cd9132fc"
     },
     {
+      "path": "native/windows-bridge/PcmTransportReceipt.cs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "5ad56fa87a0893beffd3d32b4cfa744664b4d2c5"
+    },
+    {
       "path": "native/windows-bridge/PhysicalRouteStimulus.cs",
       "role": "source",
       "purpose": "code/test implementation",
@@ -2470,14 +2547,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "e10a749ef47054569b6c3eb7d4c9b4a25449c835"
+      "blob": "e83baad5b7e5f021116ca584a563449b64c97afc"
     },
     {
       "path": "native/windows-bridge/README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "54645d80d7d7a93636172152a10c58a5986bee6d"
+      "blob": "7e1bed0fbc153d7b090d4c4336e69f1346725b7d"
     },
     {
       "path": "native/windows-bridge/RenderProgressWatchdog.cs",
@@ -2485,6 +2562,13 @@
       "purpose": "code/test implementation",
       "certainty": "rule",
       "blob": "3f60121e3b692b97a4157aae7c4f7c517c7deca7"
+    },
+    {
+      "path": "native/windows-bridge/RouteContinuityGuard.cs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "632cb508db86803d4191b907295e9658023c3b4c"
     },
     {
       "path": "native/windows-bridge/RouteFormatEpoch.cs",
@@ -2557,6 +2641,20 @@
       "blob": "f7e7f6a04bb652d11c7e08904bd574162c6b2377"
     },
     {
+      "path": "tools/file_governance_audit_proof.py",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "b8f7844d213a543146f0d1a6cf5f252467692dc0"
+    },
+    {
+      "path": "tools/file_steward_publish.py",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "dfe630b41deebab4634628a911d1b3c3e019143d"
+    },
+    {
       "path": "tools/repository_file_auditor.py",
       "role": "source",
       "purpose": "code/test implementation",
@@ -2589,7 +2687,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "679780ed68099972820d6c6af55e784578cc98c8"
+      "blob": "e030bb406d7f60d8d1c2fe7d556192ab14b0e81e"
     },
     {
       "path": "tools/test_android_signing_artifact_hygiene.py",
@@ -2604,6 +2702,20 @@
       "purpose": "code/test implementation",
       "certainty": "rule",
       "blob": "1169a7b992b4e7ca060bcc4852de3110fe20acb5"
+    },
+    {
+      "path": "tools/test_file_governance_audit_proof.py",
+      "role": "test",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "cf13940ae9581f7feda387e12d48ca35ab1bb869"
+    },
+    {
+      "path": "tools/test_file_steward_publish.py",
+      "role": "test",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "a5f782bd13b71d38ada307206b52a82e226af458"
     },
     {
       "path": "tools/test_louderme_android_version_contract.py",
@@ -2631,14 +2743,14 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "27428b1520910546d71f49dc2cd6e592930ec10b"
+      "blob": "e01ded50d5a8b8b0ec8f40ec0e7ccce3af2c891c"
     },
     {
       "path": "tools/test_repository_file_auditor.py",
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "59fd0b9ef745b28ec5f6bf1dccb9443f1dfbf5ef"
+      "blob": "3fc505c3f05d6043839af94c3ba482d766412b54"
     },
     {
       "path": "tools/test_windows_shipping_provenance.py",
@@ -2736,6 +2848,42 @@
       "state": "REVIEW_REQUIRED"
     },
     {
+      "id": "0b02034d8c9e5ec5",
+      "code": "BROKEN_RELATIVE_LINK",
+      "severity": "confirmed",
+      "path": "docs/INFRASTRUCTURE_AUDIT.md",
+      "observation": "Missing: docs/docs/audits/GRANADA_2026-12-09_WINDOWS_LISTENING_SAFETY.md",
+      "recommendation": "Fix link or restore target",
+      "state": "REVIEW_REQUIRED"
+    },
+    {
+      "id": "95eb022994947f93",
+      "code": "BROKEN_RELATIVE_LINK",
+      "severity": "confirmed",
+      "path": "docs/INFRASTRUCTURE_AUDIT.md",
+      "observation": "Missing: docs/docs/product-reviews/2026-12-09_WINDOWS_LISTENING_SAFETY.md",
+      "recommendation": "Fix link or restore target",
+      "state": "REVIEW_REQUIRED"
+    },
+    {
+      "id": "a0a3b08f98a0cf5f",
+      "code": "BROKEN_RELATIVE_LINK",
+      "severity": "confirmed",
+      "path": "docs/PROJECT_PROGRESS.md",
+      "observation": "Missing: docs/docs/audits/GRANADA_2026-12-09_WINDOWS_LISTENING_SAFETY.md",
+      "recommendation": "Fix link or restore target",
+      "state": "REVIEW_REQUIRED"
+    },
+    {
+      "id": "bc067be4450b59e6",
+      "code": "BROKEN_RELATIVE_LINK",
+      "severity": "confirmed",
+      "path": "docs/PROJECT_PROGRESS.md",
+      "observation": "Missing: docs/docs/product-reviews/2026-12-09_WINDOWS_LISTENING_SAFETY.md",
+      "recommendation": "Fix link or restore target",
+      "state": "REVIEW_REQUIRED"
+    },
+    {
       "id": "e899946628b4703e",
       "code": "BROKEN_RELATIVE_LINK",
       "severity": "confirmed",
@@ -2745,11 +2893,11 @@
       "state": "REVIEW_REQUIRED"
     },
     {
-      "id": "a176b892831da912",
+      "id": "085d25856f5eac1c",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "6 implementation/config paths changed since this log's last commit; examples: .github/workflows/android-ci-release.yml, app/build.gradle.kts, app/src/androidTest/java/com/michelslab/louderme/qa/PreferencePersistenceInstrumentation.kt, app/src/main/java/com/michelslab/louderme/audio/AudioRuntimeState.kt, app/src/test/java/com/michelslab/louderme/audio/AudioRuntimeStateTest.kt, tools/run_android_persistence_ci.sh",
+      "observation": "8 implementation/config paths changed since this log's last commit; examples: .github/workflows/android-ci-release.yml, .github/workflows/file-steward-pr-validation.yml, .michelslab/project-progress.json, tools/file_governance_audit_proof.py, tools/file_steward_publish.py, tools/test_android_release_trigger_guard.py",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

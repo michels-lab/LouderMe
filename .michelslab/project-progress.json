@@ -8,9 +8,9 @@
   "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 33,
-  "current_phase": "#194 Windows-first portable recovery and historical installed upgrade: Windows and MSIX exact-head PASS; Android build PASS, installed regression pending. Android feature branch parked per new master contract.",
-  "source_merge_sha": "0e3afed220d1ef8fc843321d71e5d0a14d9cd14c",
-  "candidate_source_sha": "790ee52a6b29728c053ceacc9c13a3acecbafa07",
+  "current_phase": "#194 integrated: Windows-first portable preferences, exact legacy migration and historical Setup upgrade/uninstall preservation; three exact-head CI workflows SUCCESS. Android feature branch held; physical acceptance pending.",
+  "source_merge_sha": "a6db4c1a0b9c964ac09c16828545a6724302ee09",
+  "candidate_source_sha": null,
   "owner_acceptance": false,
   "milestones": [
     {
@@ -78,9 +78,11 @@
         "https://github.com/michels-lab/LouderMe/actions/runs/48291045844",
         "https://github.com/michels-lab/LouderMe/pull/194",
         "https://github.com/michels-lab/LouderMe/actions/runs/48298747668",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48298747683"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48298747683",
+        "https://github.com/michels-lab/LouderMe/commit/a6db4c1a0b9c964ac09c16828545a6724302ee09",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48298747665"
       ],
-      "pending": "#194 candidate Windows portable export/disabled restore, historical schema migration and two generations tested PASS on hosted Windows. Physical audio and Android independent recovery/export remain pending; Android feature branch held."
+      "pending": "#194 integrated Windows portable export/disabled restore, historical schema migration and two generations tested PASS on hosted Windows. Physical audio and Android independent recovery/export remain pending; Android feature branch held."
     },
     {
       "id": "M06",
@@ -150,9 +152,11 @@
         "https://github.com/michels-lab/LouderMe/commit/ebb437ad03cd40760e4253e0f39d7a49183f0747",
         "https://github.com/michels-lab/LouderMe/pull/194",
         "https://github.com/michels-lab/LouderMe/actions/runs/48298747668",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48298747683"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48298747683",
+        "https://github.com/michels-lab/LouderMe/commit/a6db4c1a0b9c964ac09c16828545a6724302ee09",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48298747665"
       ],
-      "pending": "#194 candidate verified actual historical 0.1.19 Setup hash, installed candidate migration and uninstall preservation of synthetic 275% profile and two generations on hosted Windows. Physical target update, Android stable in-place update and signing acceptance remain pending."
+      "pending": "#194 integrated verified actual historical 0.1.19 Setup hash, installed candidate migration and uninstall preservation of synthetic 275% profile and two generations on hosted Windows. Physical target update, Android stable in-place update and signing acceptance remain pending."
     },
     {
       "id": "M11",
@@ -186,6 +190,6 @@
     }
   ],
   "master_sync_status": "pending",
-  "master_sync_reason": "Candidate evidence pending central update; no acceptance milestone promoted.",
-  "next_action": "Finish exact #194 Android installed regression; merge only if all required CI passes. Continue Windows physical endpoint/audio and signed native route; Android feature branch held until Windows acceptance. Distribution standby."
+  "master_sync_reason": "Integrated receipt pending central dashboard confirmation.",
+  "next_action": "Windows first: authorized physical output/default/hotplug, gain/EQ/restart and signed native route acceptance; continue remaining Windows defects; Android feature branch parked until Windows acceptance. Distribution standby."
 }

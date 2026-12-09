@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 375,
-  "classified_files_total": 371,
+  "tracked_files_total": 376,
+  "classified_files_total": 372,
   "docs_content_inspected": 127,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
@@ -16,7 +16,7 @@
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
-    "source": 126,
+    "source": 127,
     "test": 50,
     "text_metadata": 2,
     "workflow": 15
@@ -26,8 +26,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 3,
-  "inventory_fingerprint": "fb01133afecc0a75b508d2c04e313f2fcc145e210d87eea7e221d1cd1fb7fa17",
-  "evidence_fingerprint": "d4d42b9bde90bc1f3b04ffde79a5e1738da27b78c8ba45f8fcbeb88fefbcbe14",
+  "inventory_fingerprint": "2d0772fc2443c35eb31dd53ca4ae3bffceb8d8104d9f421855c270b218a13cf1",
+  "evidence_fingerprint": "40b53db508d5776cdfd46d3d098d46a3a7302fa618545e3e3fa6f9f0cc6ed99b",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -230,7 +230,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "65db92883f14e4a44abfa7488bbd0dd3904eddc3"
+      "blob": "adb2f51ad09485bcdc04fdcd1fe50434be0201b3"
     },
     {
       "path": ".michelslab/project.yml",
@@ -272,14 +272,14 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "6777989ff616a3a9c1f1a93af453ed6462ee0a0b"
+      "blob": "376bed8e1c640c8600b29416594d7b93bb0dd28b"
     },
     {
       "path": "README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "48ff0e02bb1cf437fc8c35cf8ccc0b12a84e3c21"
+      "blob": "6215610687b98cab871825268346648739aeae3b"
     },
     {
       "path": "app/build.gradle.kts",
@@ -1259,7 +1259,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "141b95d6a32744641620e87add6e555e95b5c0b8"
+      "blob": "3c12329fc9ef115959bee55bed2d938fb702a1ac"
     },
     {
       "path": "docs/DEVELOPER_EDITION_ANDROID.md",
@@ -1287,7 +1287,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "1cd3463b47f5e4cf236ec4aa216f182bd319e1a1"
+      "blob": "46047590d1675d09ac3cc361cf4110120b0bdc5d"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",
@@ -1315,7 +1315,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "c4122c72109482c9bb225a6a04360f397193414a"
+      "blob": "1bd5c9b0edef1189bb99ec4a9bc1f40490bba40d"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -2022,7 +2022,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "5baea6f12a82be880be3e48e2305aca806815b40"
+      "blob": "8572de8867dd2bd315b7848d5497485c7c7e5fea"
     },
     {
       "path": "native/virtual-driver/IndependentGainCheck.ps1",
@@ -2064,7 +2064,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "1477cb5207812b135891dbb082ebfea9390f3ede"
+      "blob": "bf1e7b9fc3b0a8b950bd5f3c6e8d3737f30c4e34"
     },
     {
       "path": "native/virtual-driver/NoSourceControlCheck.ps1",
@@ -2085,7 +2085,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "9e2f2924e3c23a62c97f167dedf30344a447e17e"
+      "blob": "517ff22d035de62ccad4ac31d87ee1217b635e6f"
     },
     {
       "path": "native/virtual-driver/SignedLabCatalogGuard.ps1",
@@ -2162,14 +2162,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "88ecb175bc4c2265a8f4422357072da7ee9795ed"
+      "blob": "d65e5abfa90524c3113d7f1a2f740863afd88309"
     },
     {
       "path": "native/virtual-driver/test_DefaultRenderGuard.ps1",
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "25cd2a3ae0a5add237977e8d2650b298601ad765"
+      "blob": "a5d185475f9af25975aadb06cf6a2a4e0c7301ce"
     },
     {
       "path": "native/virtual-driver/test_IndependentGainCheck.ps1",
@@ -2246,7 +2246,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b8b6ea1dfbb60bbfcf5ae702947537daf9f2a156"
+      "blob": "cd54dc5a6a77672c96d36ef9ae2b07429905e2b7"
     },
     {
       "path": "native/virtual-driver/tests/test_independent_source_contract.py",
@@ -2274,7 +2274,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b0e176e5f861e9107f3a04dcdb9a6254308abbf9"
+      "blob": "0c25a51bc5a10f4e8953f4c4d2e2d50000aad1bc"
     },
     {
       "path": "native/virtual-driver/tests/test_prepare_sysvad.py",
@@ -2319,11 +2319,18 @@
       "blob": "b04cf56bc02225a5331625d0d29661e718b4ce5f"
     },
     {
+      "path": "native/windows-bridge/CaptureStopReceipt.cs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "fd8e8f7a4270e82011d0f805befb40ce8f0757fc"
+    },
+    {
       "path": "native/windows-bridge/DefaultRenderRouteFence.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "107a6792ae052e8407bf556fab8dffdca5dc148a"
+      "blob": "c12ee24762c8982898f07c448978052b4a29dc9a"
     },
     {
       "path": "native/windows-bridge/DirectPhysicalDspProbe.cs",
@@ -2372,7 +2379,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "2b2c46bd9b4eaa2e25a7bd2e7c05d717984e8d87"
+      "blob": "f40908e3b10e39782fc4099c58c6a886cd9132fc"
     },
     {
       "path": "native/windows-bridge/PhysicalRouteStimulus.cs",
@@ -2393,14 +2400,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "2f7ba42df4b997efab7e0a37cea9c24b00d05a70"
+      "blob": "e10a749ef47054569b6c3eb7d4c9b4a25449c835"
     },
     {
       "path": "native/windows-bridge/README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "f49dd33bd5563f1ca2ee47de3d785da88d93d3ce"
+      "blob": "54645d80d7d7a93636172152a10c58a5986bee6d"
     },
     {
       "path": "native/windows-bridge/RenderProgressWatchdog.cs",
@@ -2421,7 +2428,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a58464f39e79c1c0e6245559294a300a000b5cb2"
+      "blob": "64737a04e757b6297ab2135d0b75acb60343585d"
     },
     {
       "path": "native/windows-bridge/StreamingDownsampleLowPass.cs",
@@ -2647,11 +2654,11 @@
       "state": "REVIEW_REQUIRED"
     },
     {
-      "id": "4f138dee1ef1697e",
+      "id": "f13122e8e6ab8e72",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "9 implementation/config paths changed since this log's last commit; examples: native/audio-engine/include/louderme/AudioEngine.hpp, native/audio-engine/include/louderme/AudioEngineC.h, native/audio-engine/src/AudioEngine.cpp, native/audio-engine/src/AudioEngineC.cpp, native/audio-engine/tests/AudioEngineCAbiTests.cpp, native/audio-engine/tests/AudioEngineTests.cpp",
+      "observation": "11 implementation/config paths changed since this log's last commit; examples: native/virtual-driver/DefaultRenderGuard.ps1, native/virtual-driver/LouderMeLabPcmRelay.h, native/virtual-driver/run_disposable_lab.ps1, native/virtual-driver/test_DefaultRenderGuard.ps1, native/virtual-driver/tests/test_default_render_guard.py, native/virtual-driver/tests/test_pcm_relay_host.cpp",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

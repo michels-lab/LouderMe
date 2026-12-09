@@ -62,6 +62,22 @@ internal sealed class EqualizerApoEngine
         }
     }
 
+    // Read-only import guard. Never use the generic status's "not configured"
+    // result when a read error could have hidden an active managed include.
+    internal bool ManagedRouteIsNeutralForRestore()
+    {
+        if (!Directory.Exists(InstallDirectory)) return true;
+        string main;
+        try { main = File.ReadAllText(MainConfigPath); }
+        catch (FileNotFoundException) { return true; }
+        catch (DirectoryNotFoundException) { return true; }
+        if (!EqualizerApoConfigBuilder.HasActiveInclude(main)) return true;
+        string actual = File.ReadAllText(LouderMeConfigPath);
+        var neutral = EqualizerApoConfigBuilder.Build(new DesktopAudioSettings
+        { BoostEnabled = false, EqualizerEnabled = false });
+        return NormalizeNewlines(actual) == NormalizeNewlines(neutral);
+    }
+
     private const string DiagnosticMarker =
         "# LouderMe temporary audio-path attenuation; restart recovery guard";
     private const string DiagnosticAttenuation = "Preamp: -18.0 dB";

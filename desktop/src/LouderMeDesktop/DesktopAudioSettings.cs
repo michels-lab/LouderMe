@@ -428,6 +428,7 @@ internal static class DesktopSettingsStore
             if (LoadFromPath(durable).BoostEnabled || LoadFromPath(durable).EqualizerEnabled ||
                 LoadFromPath(durable).RecoveryNotice is null)
                 throw new InvalidOperationException("Both bad backups did not fail closed.");
+            PortableAudioPreferences.RunContractSelfTests();
             Console.WriteLine(
                 "PASS: atomic Boost/EQ prefs, two recovery generations, cache isolation, " +
                 "crash injection, safe recovery, schema/owner JSON preservation and finite clamping.");

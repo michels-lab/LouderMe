@@ -999,7 +999,94 @@ internal sealed class MainForm : Form
         card.ClientSizeChanged += (_, _) =>
             startupInfo.MaximumSize = new Size(
                 Math.Max(210, card.ClientSize.Width - card.Padding.Horizontal - 22), 0);
+        var backupActions = new FlowLayoutPanel
+        {
+            AutoSize = true, WrapContents = true, Dock = DockStyle.Top,
+            Margin = new Padding(0, 12, 0, 0)
+        };
+        var export = Button("Export audio preferences", Cyan);
+        export.Name = "export-audio-preferences";
+        export.Click += (_, _) => ExportAudioPreferences();
+        var import = Button("Import audio preferences", Cyan);
+        import.Name = "import-audio-preferences";
+        import.Click += (_, _) => ImportAudioPreferences();
+        backupActions.Controls.Add(export);
+        backupActions.Controls.Add(import);
+        layout.SetColumnSpan(backupActions, 2);
+        layout.Controls.Add(backupActions, 0, 3);
         root.Controls.Add(card);
+    }
+
+    private void ExportAudioPreferences()
+    {
+        if (_diagnosticRunning || _boostApplyPending || _eqApplyPending) return;
+        using var dialog = new SaveFileDialog
+        {
+            Title = "Export audio preferences to a new file",
+            Filter = "LouderMe preferences (*.lmprefs)|*.lmprefs",
+            DefaultExt = "lmprefs", AddExtension = true, OverwritePrompt = false,
+            FileName = "LouderMe-audio-settings-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".lmprefs"
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            PortableAudioPreferences.ExportNew(dialog.FileName, _settings);
+            MessageBox.Show(this, "Audio selections exported and verified. Keep the file outside app data. " +
+                "It does not include device identity, active effects or startup consent.",
+                "LouderMe preferences", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, "Export not verified. Choose a new writable filename. Existing files are preserved.",
+                "LouderMe preferences", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private void ImportAudioPreferences()
+    {
+        if (_diagnosticRunning || _boostApplyPending || _eqApplyPending) return;
+        using var dialog = new OpenFileDialog
+        {
+            Title = "Open LouderMe audio preferences",
+            Filter = "LouderMe preferences (*.lmprefs)|*.lmprefs",
+            CheckFileExists = true, Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            var incoming = PortableAudioPreferences.Decode(
+                PortableAudioPreferences.ReadBounded(dialog.FileName));
+            byte[] before = PortableAudioPreferences.Encode(_settings);
+            string? output = _settings.OutputDeviceId;
+            bool boostEnabled = _settings.BoostEnabled, eqEnabled = _settings.EqualizerEnabled;
+            var choice = MessageBox.Show(this,
+                "Current:\n" + PortableAudioPreferences.Describe(_settings) + "\n\nFile:\n" +
+                PortableAudioPreferences.Describe(incoming) +
+                "\n\nRestore with Boost and EQ disabled. Device selection, volume and startup are unchanged. " +
+                "No audio configuration is written.",
+                "Restore audio preferences?", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning);
+            if (choice != DialogResult.OK) return;
+            if (_diagnosticRunning || _boostApplyPending || _eqApplyPending ||
+                !before.AsSpan().SequenceEqual(PortableAudioPreferences.Encode(_settings)) ||
+                output != _settings.OutputDeviceId || boostEnabled != _settings.BoostEnabled ||
+                eqEnabled != _settings.EqualizerEnabled)
+                throw new IOException("Settings changed after the preview.");
+            // Do not pretend an existing live APO configuration was disabled by
+            // a settings import. Require the managed route to be neutral first.
+            if (!StorePackageContext.IsPackaged && !_apo.ManagedRouteIsNeutralForRestore())
+                throw new IOException("Disable Boost and EQ in LouderMe and resolve any APO mismatch first.");
+            var restored = PortableAudioPreferences.ForImport(incoming, _settings);
+            DesktopSettingsStore.Save(restored);
+            _settings = restored;
+            LoadState();
+            MessageBox.Show(this, "Preferences restored with Boost and EQ disabled. Enable effects manually.",
+                "LouderMe preferences", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, "Restore not completed. " + ex.Message,
+                "LouderMe preferences", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private void BuildFooter(TableLayoutPanel root)

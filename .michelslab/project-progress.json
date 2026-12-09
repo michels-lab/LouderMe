@@ -8,9 +8,9 @@
   "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 33,
-  "current_phase": "#194 integrated: Windows-first portable preferences, exact legacy migration and historical Setup upgrade/uninstall preservation; three exact-head CI workflows SUCCESS. Android feature branch held; physical acceptance pending.",
+  "current_phase": "#195 Windows native continuity, fail-closed owned bridge and packet receipts implemented; exact-head native DSP CI 3/3 PASS; PR open pending remaining integration gates.",
   "source_merge_sha": "a6db4c1a0b9c964ac09c16828545a6724302ee09",
-  "candidate_source_sha": null,
+  "candidate_source_sha": "76fb44966595ed6a37e7a0da68b8f3af9ebd3c74",
   "owner_acceptance": false,
   "milestones": [
     {
@@ -177,9 +177,12 @@
         "https://github.com/michels-lab/LouderMe/actions/runs/48197518373",
         "https://github.com/michels-lab/LouderMe/actions/runs/48197518420",
         "https://github.com/michels-lab/LouderMe/actions/runs/48197518299",
-        "https://github.com/michels-lab/LouderMe/commit/462e231701f51c3439316914d1a3b60dad2deadb"
+        "https://github.com/michels-lab/LouderMe/commit/462e231701f51c3439316914d1a3b60dad2deadb",
+        "https://github.com/michels-lab/LouderMe/pull/195",
+        "https://github.com/michels-lab/LouderMe/commit/76fb44966595ed6a37e7a0da68b8f3af9ebd3c74",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48308338581"
       ],
-      "pending": "#187 all 4 exact-head workflows PASS and merged. WDK derived/compiled kernel SYS, Desktop INF/CAT tools and complete unsigned-catalog offline kit validated; Actions artifact metadata verified, not downloaded. Build merge-ref 27fb9cd65fb3b22eaa4f3a91b6e84403ea9b80d0 has exact PR parent; native source matches integrated merge, comparison differs only in documentation/governance. Signed disposable VM, independent real external PCM route, rollback and production signing still pending."
+      "pending": "#195 candidate native DSP CI SUCCESS (3 jobs); transient A-B-A/default/format invalidation, sticky PCM suppression, processed/admitted command receipts, final conservation receipt, confirmed owned process exit, protocol v2 and exact unpacked kit gates. PR open; desktop/MSIX/WDK/Android checks not all confirmed. Signed disposable VM, independent real external PCM and rollback/production signing remain pending."
     },
     {
       "id": "M12",
@@ -189,7 +192,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "synchronized",
-  "master_sync_reason": "Central JSON, Markdown and released claim/handoff verified live on master main f091e8d8c0fcc3a85ee49edd76cd0824b074f181; source merge a6db4c1a0b9c964ac09c16828545a6724302ee09, receipt d19bf521b75ad9b975317eb4e373d0ff3e177de1, 4/12=33%.",
-  "next_action": "Windows first: authorized physical output/default/hotplug, gain/EQ/restart and signed native route acceptance; continue remaining Windows defects; Android feature branch parked until Windows acceptance. Distribution standby."
+  "master_sync_status": "pending",
+  "master_sync_reason": "Awaiting live central report synchronization for #195 checkpoint.",
+  "next_action": "Finish exact-head #195 integration checks and merge only after required green gates; signed VM and physical Windows route acceptance next. Android features held; distribution standby."
 }

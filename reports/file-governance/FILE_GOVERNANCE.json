@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 387,
-  "classified_files_total": 383,
+  "tracked_files_total": 389,
+  "classified_files_total": 385,
   "docs_content_inspected": 127,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
@@ -16,7 +16,7 @@
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
-    "source": 132,
+    "source": 134,
     "test": 55,
     "text_metadata": 2,
     "workflow": 15
@@ -26,8 +26,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 3,
-  "inventory_fingerprint": "99ced05480cef4a1dd536b1c8b8c1bb7a68a468f086d32c164ec1168cb47aa0a",
-  "evidence_fingerprint": "5b55f5f9f3df5cd41b7a821a25dbc8ae28faac867ba6622452de0bebc1521f8f",
+  "inventory_fingerprint": "05b7cd38b4b2bbe4246c836f10e67b796d7083a72e16ba4aca4ecac837b3b6a9",
+  "evidence_fingerprint": "c36dff93602d84eb8a2a4c5b3f2cefa0c47efb22b4bfb5fed9566883e2f49ce3",
   "files": [
     {
       "path": ".gitattributes",
@@ -76,7 +76,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "3c32476b6d8eb2b2d44e768eac47a4790a0d51dd"
+      "blob": "47bdf27927b47f8adf8fdbccca6b82af2506509c"
     },
     {
       "path": ".github/workflows/android-signing-artifact-hygiene.yml",
@@ -237,7 +237,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "b3cf53bfc6fb4b93d1e53db5e9b4c7be4ea11bac"
+      "blob": "de03bd50a2ee2ede3d6db5556401fe1fd65e2ffc"
     },
     {
       "path": ".michelslab/project.yml",
@@ -279,21 +279,28 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "b3b034976432b526538276ac99e66f80638c00ec"
+      "blob": "0d3d0e418dd422e9893957b9050310cf39099063"
     },
     {
       "path": "README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "3f59afd65342f69eb18f89c401a74b303d4fc188"
+      "blob": "7013e537653f7546024fad820f258f655ee3ed2c"
     },
     {
       "path": "app/build.gradle.kts",
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "c4f71207d8324a90b291aa87ccdcaf7b8de36d76"
+      "blob": "22c3511387c3d1377887280c9bae8513c24aa5df"
+    },
+    {
+      "path": "app/src/androidTest/java/com/michelslab/louderme/qa/PreferencePersistenceInstrumentation.kt",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "fbf7e05381f60370d2984b00f21d8f4cb11c7dc4"
     },
     {
       "path": "app/src/developer/AndroidManifest.xml",
@@ -405,7 +412,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "0473d43da4476ff89aeca0552b24686579e1033e"
+      "blob": "9fe248252ef998d2bf8ec165051a63449aba30d9"
     },
     {
       "path": "app/src/main/java/com/michelslab/louderme/audio/BoostLevelPolicy.kt",
@@ -454,7 +461,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "965120cb3aadf84c0d2728f47d783399e477a343"
+      "blob": "81fffc5b714ed5d153e32712a4e1738e31891d95"
     },
     {
       "path": "app/src/main/java/com/michelslab/louderme/audio/MediaRouteContinuity.kt",
@@ -734,7 +741,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a13a4aec9aa745434bebb3f879fdbf675e0ac759"
+      "blob": "ee6e07c739c3d97355ccfa4e0402f585a4aba705"
     },
     {
       "path": "app/src/test/java/com/michelslab/louderme/audio/BoostLevelPolicyTest.kt",
@@ -783,7 +790,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f9d2c81647105eb54588361e5befa9a895a85cca"
+      "blob": "ea1efb2328b7a5c4f472de17e6dde6a4a3258ab2"
     },
     {
       "path": "app/src/test/java/com/michelslab/louderme/audio/MediaRouteContinuityTest.kt",
@@ -1105,7 +1112,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ba691ccc558b3d59d895a4147075ec2b7e6302fb"
+      "blob": "f4b1e0b5bb92488d60cb5568d01e05c6a25c3c13"
     },
     {
       "path": "desktop/src/LouderMeDesktop/DesktopUpdateService.cs",
@@ -1189,7 +1196,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "efe88a3bd723745842bdea344ec9f9c816bc602b"
+      "blob": "3494208a7f508cf948faec81e4370be9c04be179"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteControlProtocol.cs",
@@ -1350,7 +1357,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "cf8265dda13b088e55f9f0fcf926ab384087ea63"
+      "blob": "a270e48821540732c6da9275747d92e696671a9b"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",
@@ -1378,7 +1385,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "91cb4773d8618a697c0add752ddd78477454fb7d"
+      "blob": "be2f59c2459649e24a54e378e249860d27dbfb2b"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -2557,6 +2564,13 @@
       "blob": "3add7ef6d08802698b9bdb86b50dab2260cde256"
     },
     {
+      "path": "tools/run_android_persistence_ci.sh",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "c40dc67ce36fefc026e186987cf459c915d9dd32"
+    },
+    {
       "path": "tools/run_android_signed_visual_ci.sh",
       "role": "source",
       "purpose": "code/test implementation",
@@ -2731,11 +2745,11 @@
       "state": "REVIEW_REQUIRED"
     },
     {
-      "id": "918e9c532a56193d",
+      "id": "a176b892831da912",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "9 implementation/config paths changed since this log's last commit; examples: app/src/main/java/com/michelslab/louderme/update/DirectUpdateController.kt, app/src/main/java/com/michelslab/louderme/update/DirectUpdateManifest.kt, app/src/main/java/com/michelslab/louderme/update/UpdateInstallReceiver.kt, app/src/main/java/com/michelslab/louderme/update/VerifiedApkTransfer.kt, app/src/test/java/com/michelslab/louderme/update/DirectUpdateManifestTest.kt, app/src/test/java/com/michelslab/louderme/update/VerifiedApkTransferTest.kt",
+      "observation": "6 implementation/config paths changed since this log's last commit; examples: .github/workflows/android-ci-release.yml, app/build.gradle.kts, app/src/androidTest/java/com/michelslab/louderme/qa/PreferencePersistenceInstrumentation.kt, app/src/main/java/com/michelslab/louderme/audio/AudioRuntimeState.kt, app/src/test/java/com/michelslab/louderme/audio/AudioRuntimeStateTest.kt, tools/run_android_persistence_ci.sh",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

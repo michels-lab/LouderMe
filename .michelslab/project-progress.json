@@ -229,7 +229,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "pending",
-  "master_sync_reason": "Candidate receipt; master reconciliation follows.",
+  "master_sync_status": "synchronized",
+  "master_sync_reason": "Verified master main a92100c883be1a9bb843d759d83dbeda602d8edb contains matching candidate, phase and 4/12 progress; integration remains pending.",
   "next_action": "Finish #201 exact WDK CI; merge only on complete green checks and current source verification. Then native signed disposable VM acceptance with authorization, external PCM, safety/rollback; retain distribution standby."
 }

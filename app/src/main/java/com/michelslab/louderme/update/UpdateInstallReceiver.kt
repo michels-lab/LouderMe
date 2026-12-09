@@ -32,8 +32,16 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                     Intent.FLAG_ACTIVITY_NEW_TASK
                 )
 
-                if (confirmationIntent != null) {
-                    context.startActivity(confirmationIntent)
+                if (confirmationIntent == null) {
+                    saveResult(context, "Install requires system confirmation, but no confirmation action was supplied.")
+                } else {
+                    try {
+                        context.startActivity(confirmationIntent)
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        saveResult(context, "Android could not open the required installation confirmation.")
+                    } catch (_: SecurityException) {
+                        saveResult(context, "Android blocked installation confirmation. Finish or cancel the existing system request.")
+                    }
                 }
             }
 

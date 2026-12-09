@@ -636,9 +636,10 @@ internal sealed class AboutForm : Form
                 {
                     _updateStatus.Text = $"Downloading LouderMe v{_lastCheck.LatestVersion} · {p}%";
                 });
-                var installer = await _updates.DownloadInstallerAsync(_lastCheck.Manifest, progress);
+                var manifest = _lastCheck.Manifest;
+                var installer = await _updates.DownloadInstallerAsync(manifest, progress);
                 _updateStatus.Text = "Installer verified. Opening Windows installer…";
-                DesktopUpdateService.LaunchInstaller(installer);
+                _updates.LaunchInstaller(installer, manifest);
                 return;
             }
 

@@ -35,10 +35,11 @@ internal sealed class DesktopUpdateService
         "/michels-lab/LouderME-Releases/releases/tag/";
     private const long MaxInstallerBytes = 256L * 1024 * 1024;
 
-    private readonly HttpClient _http = new()
+    private readonly HttpClient _http = new(new HttpClientHandler { AllowAutoRedirect = false })
     {
         Timeout = TimeSpan.FromSeconds(30),
     };
+    private const int MaxManifestBytes = 64 * 1024;
 
     public string CurrentVersionText
     {
@@ -77,9 +78,24 @@ internal sealed class DesktopUpdateService
     private async Task<DesktopUpdateManifest> FetchUpdateManifestAsync(
         CancellationToken cancellationToken)
     {
-        using var response = await _http.GetAsync(FeedUrl, cancellationToken);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(30));
+        using var response = await _http.GetAsync(FeedUrl, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
         response.EnsureSuccessStatusCode();
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (response.Content.Headers.ContentLength > MaxManifestBytes)
+            throw new InvalidDataException("Update feed exceeds safe size.");
+        await using var input = await response.Content.ReadAsStreamAsync(deadline.Token);
+        using var bytes = new MemoryStream();
+        var buffer = new byte[4096];
+        while (true)
+        {
+            int count = await input.ReadAsync(buffer, deadline.Token);
+            if (count == 0) break;
+            if (bytes.Length + count > MaxManifestBytes)
+                throw new InvalidDataException("Update feed exceeds safe size.");
+            bytes.Write(buffer, 0, count);
+        }
+        var json = System.Text.Encoding.UTF8.GetString(bytes.ToArray());
         return JsonSerializer.Deserialize<DesktopUpdateManifest>(
             json,
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
@@ -92,7 +108,9 @@ internal sealed class DesktopUpdateService
         return Uri.TryCreate(candidate, UriKind.Absolute, out var uri) &&
             uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) &&
             uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) &&
-            uri.AbsolutePath.StartsWith(requiredPath, StringComparison.OrdinalIgnoreCase);
+            uri.IsDefaultPort && uri.UserInfo.Length == 0 &&
+            uri.Query.Length == 0 && uri.Fragment.Length == 0 &&
+            uri.AbsolutePath.StartsWith(requiredPath, StringComparison.Ordinal);
     }
 
     // Fail closed if the feed points at Michel's Life, a lookalike repository
@@ -117,16 +135,27 @@ internal sealed class DesktopUpdateService
             manifest.portableSha256 is null || manifest.portableSha256.Length != 64 ||
             !manifest.portableSha256.All(Uri.IsHexDigit))
             throw new InvalidDataException("LouderMe update feed contains an untrusted release URL or checksum.");
+        var release = new Uri(manifest.releaseUrl);
+        string tag = release.AbsolutePath[OfficialReleasePath.Length..];
+        string version = System.Text.RegularExpressions.Regex.Escape(manifest.versionName);
+        if (!System.Text.RegularExpressions.Regex.IsMatch(tag,
+            @"\A(?:louderme-desktop-v" + version +
+            @"|louderme-android-v[0-9]+\.[0-9]+\.[0-9]+-desktop-v" + version + @")\z") ||
+            new Uri(manifest.installerUrl).AbsolutePath !=
+                OfficialDownloadPath + tag + "/LouderMe-Setup-v" + manifest.versionName + ".exe" ||
+            new Uri(manifest.portableUrl).AbsolutePath !=
+                OfficialDownloadPath + tag + "/LouderMe-Portable-v" + manifest.versionName + ".exe")
+            throw new InvalidDataException("Update assets and release tag must bind the same LouderMe version.");
     }
 
     internal static void RunContractSelfTests()
     {
-        const string assetRoot = "https://github.com/michels-lab/LouderME-Releases/releases/download/v-test/";
+        const string assetRoot = "https://github.com/michels-lab/LouderME-Releases/releases/download/louderme-android-v0.1.15-desktop-v0.1.21/";
         var good = new DesktopUpdateManifest(
-            1, "LouderMe Desktop", "windows-x64", "stable", "0.1.11",
-            assetRoot + "LouderMe-Setup.exe", new string('a', 64),
-            assetRoot + "LouderMe-Portable.exe", new string('b', 64),
-            "https://github.com/michels-lab/LouderME-Releases/releases/tag/v-test");
+            1, "LouderMe Desktop", "windows-x64", "stable", "0.1.21",
+            assetRoot + "LouderMe-Setup-v0.1.21.exe", new string('a', 64),
+            assetRoot + "LouderMe-Portable-v0.1.21.exe", new string('b', 64),
+            "https://github.com/michels-lab/LouderME-Releases/releases/tag/louderme-android-v0.1.15-desktop-v0.1.21");
         ValidateManifest(good);
         var badFeeds = new[]
         {
@@ -138,7 +167,13 @@ internal sealed class DesktopUpdateService
             good with { installerUrl = "https://evil.example/michels-lab/LouderME-Releases/releases/download/v-test/LouderMe.exe" },
             good with { releaseUrl = "https://github.com/michels-lab/michel-s-life-releases/releases/tag/v-test" },
             good with { installerSha256 = "wrong" },
-            good with { versionName = "../other-app" }
+            good with { versionName = "../other-app" },
+            good with { installerUrl = good.portableUrl },
+            good with { installerUrl = good.installerUrl + "?download=1" },
+            good with { installerUrl = good.installerUrl.Replace("github.com", "github.com:8443") },
+            good with { installerUrl = good.installerUrl.Replace("v0.1.21.exe", "v0.1.20.exe") },
+            good with { releaseUrl = good.releaseUrl.Replace("android-v0.1.15", "android-v0.1.14") },
+            good with { versionName = "v0.1.21" }
         };
         foreach (var bad in badFeeds)
         {
@@ -147,7 +182,37 @@ internal sealed class DesktopUpdateService
             catch (InvalidDataException) { rejected = true; }
             if (!rejected) throw new InvalidOperationException("Cross-app or malformed update feed was accepted.");
         }
+        var initial = new Uri(good.installerUrl);
+        if (!IsTrustedAssetHop(initial, initial) ||
+            !IsTrustedAssetHop(new Uri("https://release-assets.githubusercontent.com/fixture?token=fixture"), initial) ||
+            IsTrustedAssetHop(new Uri("https://evil.example/fixture"), initial) ||
+            IsTrustedAssetHop(new Uri("http://release-assets.githubusercontent.com/fixture"), initial) ||
+            IsTrustedAssetHop(new Uri("https://release-assets.githubusercontent.com:8443/fixture"), initial) ||
+            IsTrustedAssetHop(new Uri("https://github.com/another-repo"), initial))
+            throw new InvalidOperationException("Installer redirect trust boundary failed.");
         RunAtomicInstallerDownloadTestsAsync().GetAwaiter().GetResult();
+        string launchFixture = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "LouderMe-Setup-v0.1.21.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(launchFixture)!);
+        try
+        {
+            byte[] data = [1, 2, 3, 4];
+            File.WriteAllBytes(launchFixture, data);
+            var manifest = good with { installerSha256 = Convert.ToHexStringLower(SHA256.HashData(data)) };
+            using (var verified = OpenVerifiedInstallerForLaunch(launchFixture, manifest, new Version(0, 1, 20)))
+            {
+                try { File.WriteAllBytes(launchFixture, [9]); throw new InvalidOperationException("Verified installer was writable."); }
+                catch (IOException) { }
+            }
+            foreach (var current in new[] { new Version(0, 1, 21), new Version(0, 1, 22) })
+            {
+                try { using var rejected = OpenVerifiedInstallerForLaunch(launchFixture, manifest, current); throw new InvalidOperationException("Non-newer installer accepted."); }
+                catch (InvalidDataException) { }
+            }
+            File.WriteAllBytes(launchFixture, [9]);
+            try { using var rejected = OpenVerifiedInstallerForLaunch(launchFixture, manifest, new Version(0, 1, 20)); throw new InvalidOperationException("Tampered launch accepted."); }
+            catch (InvalidDataException) { }
+        }
+        finally { Directory.Delete(Path.GetDirectoryName(launchFixture)!, true); }
         Console.WriteLine("PASS: official LouderMe feed, publisher URLs, SHA-256 and atomic installer download.");
     }
 
@@ -233,7 +298,10 @@ internal sealed class DesktopUpdateService
         IProgress<int>? progress = null,
         CancellationToken cancellationToken = default)
     {
+        StorePackageContext.RejectExternalInstaller();
         ValidateManifest(manifest);
+        if (ParseVersion(manifest.versionName) <= ParseVersion(CurrentVersionText))
+            throw new InvalidDataException("Installer is not newer than this installation.");
         var updateDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Michel's Lab",
@@ -245,16 +313,44 @@ internal sealed class DesktopUpdateService
             updateDirectory,
             $"LouderMe-Setup-v{manifest.versionName}.exe");
 
-        using var response = await _http.GetAsync(
-            manifest.installerUrl,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken);
-        response.EnsureSuccessStatusCode();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromMinutes(5));
+        using var response = await OpenOfficialAssetAsync(manifest.installerUrl, deadline.Token);
+        if (response.StatusCode != System.Net.HttpStatusCode.OK)
+            throw new InvalidDataException("Unexpected installer response status.");
 
-        await using var input = await response.Content.ReadAsStreamAsync(cancellationToken);
+        await using var input = await response.Content.ReadAsStreamAsync(deadline.Token);
         return await SaveVerifiedInstallerAsync(
             input, target, manifest.installerSha256,
-            response.Content.Headers.ContentLength, progress, cancellationToken);
+            response.Content.Headers.ContentLength, progress, deadline.Token);
+    }
+
+    private static bool IsTrustedAssetHop(Uri candidate, Uri initial) =>
+        candidate.IsAbsoluteUri && candidate.Scheme == Uri.UriSchemeHttps &&
+        candidate.IsDefaultPort && candidate.UserInfo.Length == 0 &&
+        candidate.Fragment.Length == 0 &&
+        (candidate.AbsoluteUri == initial.AbsoluteUri ||
+         candidate.Host is "release-assets.githubusercontent.com" or "objects.githubusercontent.com");
+
+    private async Task<HttpResponseMessage> OpenOfficialAssetAsync(string assetUrl, CancellationToken token)
+    {
+        var initial = new Uri(assetUrl);
+        var current = initial;
+        for (int hop = 0; hop < 6; hop++)
+        {
+            if (!IsTrustedAssetHop(current, initial))
+                throw new InvalidDataException("Installer redirect left the official GitHub asset hosts.");
+            var response = await _http.GetAsync(current, HttpCompletionOption.ResponseHeadersRead, token);
+            if ((int)response.StatusCode is not (301 or 302 or 303 or 307 or 308))
+                return response;
+            using (response)
+            {
+                var location = response.Headers.Location ??
+                    throw new InvalidDataException("Installer redirect has no destination.");
+                current = location.IsAbsoluteUri ? location : new Uri(current, location);
+            }
+        }
+        throw new InvalidDataException("Installer redirect limit exceeded.");
     }
 
     // Never truncate a previous verified executable. Stage untrusted bytes
@@ -318,9 +414,28 @@ internal sealed class DesktopUpdateService
         }
     }
 
-    public static void LaunchInstaller(string path)
+    private static FileStream OpenVerifiedInstallerForLaunch(string path, DesktopUpdateManifest manifest, Version current)
+    {
+        ValidateManifest(manifest);
+        if (ParseVersion(manifest.versionName) <= current ||
+            Path.GetFileName(path) != $"LouderMe-Setup-v{manifest.versionName}.exe")
+            throw new InvalidDataException("Refused stale or incorrectly named installer.");
+        // Hold a read-only, non-delete/non-write share across the launch call.
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            if (stream.Length <= 0 || stream.Length > MaxInstallerBytes ||
+                !Convert.ToHexStringLower(SHA256.HashData(stream)).Equals(manifest.installerSha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Installer changed after download; launch refused.");
+            return stream;
+        }
+        catch { stream.Dispose(); throw; }
+    }
+
+    public void LaunchInstaller(string path, DesktopUpdateManifest manifest)
     {
         StorePackageContext.RejectExternalInstaller();
+        using var verified = OpenVerifiedInstallerForLaunch(path, manifest, ParseVersion(CurrentVersionText));
         _ = Process.Start(new ProcessStartInfo
         {
             FileName = path,
@@ -340,8 +455,8 @@ internal sealed class DesktopUpdateService
 
     private static Version ParseVersion(string value)
     {
-        var clean = value.Trim().TrimStart('v', 'V');
-        if (Version.TryParse(clean, out var version))
+        if (value is not null && System.Text.RegularExpressions.Regex.IsMatch(value, @"\A[0-9]+\.[0-9]+\.[0-9]+\z") &&
+            Version.TryParse(value, out var version))
             return version;
 
         throw new InvalidDataException($"Invalid LouderMe version: {value}");

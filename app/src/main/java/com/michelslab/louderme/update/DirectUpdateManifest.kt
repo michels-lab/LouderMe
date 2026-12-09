@@ -38,6 +38,14 @@ data class DirectUpdateManifest(
         )) {
             "Invalid LouderMe release version."
         }
+        val path = requireNotNull(uri).rawPath
+        val version = Regex.escape(versionName)
+        require(path.matches(Regex(
+            "/michels-lab/LouderME-Releases/releases/download/" +
+                "louderme-android-v" + version +
+                "(?:-desktop-v[0-9]+\\.[0-9]+\\.[0-9]+)?/" +
+                "LouderMe-v" + version + "-sideload\\.apk"
+        ))) { "APK filename and stable release tag must match the manifest version." }
         require(sha256.matches(Regex("[0-9a-fA-F]{64}"))) {
             "Invalid LouderMe APK SHA-256."
         }

@@ -1744,13 +1744,14 @@ internal sealed class MainForm : Form
                 _updateStatus.Text = $"Downloading · {percent}%";
             });
 
+            var manifest = _lastUpdateCheck.Manifest;
             var installer = await _updates.DownloadInstallerAsync(
-                _lastUpdateCheck.Manifest,
+                manifest,
                 progress);
 
             _updateStatus.ForeColor = Cyan;
             _updateStatus.Text = "Verified · opening installer";
-            DesktopUpdateService.LaunchInstaller(installer);
+            _updates.LaunchInstaller(installer, manifest);
         }
         catch (Exception ex)
         {

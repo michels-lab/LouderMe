@@ -8,9 +8,9 @@
   "verified_milestones": 3,
   "total_milestones": 12,
   "previous_progress_percent": 25,
-  "current_phase": "Source reactivated in master; PR #185 integrated with six green workflows; native PCM/bridge candidate #186 under exact-head CI.",
+  "current_phase": "Source reactivated; #185 integrated; #186 native DSP/bridge software checks green on preceding code-identical native revision, converged public-only head awaiting exact-head CI.",
   "source_merge_sha": "29200c499fdf2553c7f4b9e1b829f957799d8e9a",
-  "candidate_source_sha": "7d2ed245d293f31624492919e45d60762d589894",
+  "candidate_source_sha": "9e34ac18829bd06f70d6487f7de7ffa874148a74",
   "owner_acceptance": false,
   "milestones": [
     {
@@ -112,9 +112,10 @@
       "evidence": [
         "https://github.com/michels-lab/LouderMe/pull/186",
         "https://github.com/michels-lab/LouderMe/actions/runs/48195197240",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48195508050"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48195508050",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48195896544"
       ],
-      "pending": "Native source-only PCM/ABI/bridge candidate. First run native C++ failures fixed; revised Linux DSP PASS, Windows and Android checks pending as of this record. Signed disposable VM, physical independent-source proof, production signing and rollback remain pending."
+      "pending": "Native preceding revision 3/3 jobs PASS (Linux and Windows DSP + managed bridge); current converged head 9e34ac18829bd06f70d6487f7de7ffa874148a74, Michel's Lab native audio DSP CI: in_progress (48195896544); LouderMe Android CI & Direct Release: in_progress (48195896717). Signed VM, external-app physical route, production signing and rollback remain pending."
     },
     {
       "id": "M12",
@@ -124,7 +125,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "BASELINE_SYNCED_CONTINUATION_PENDING",
-  "master_sync_reason": "Master admission and 3/12 baseline integrated in main at 10d145cf5c85f84f1d3b84e8396c8ddefdd1ed1d; current receipt will be reconciled on master main.",
-  "next_action": "Complete exact-head native CI and integrate source if all checks pass; historical signing admin retirement and authorized physical acceptance remain independent."
+  "master_sync_status": "BASELINE_SYNCED",
+  "master_sync_reason": "Master source admission and 3/12 baseline merged via #130. Continuation synchronized via linked master progress board; see current master receipt.",
+  "next_action": "Recheck exact PR #186 head and current base; merge only on green relevant CI. #40 retirement and authorized physical acceptance remain separate."
 }

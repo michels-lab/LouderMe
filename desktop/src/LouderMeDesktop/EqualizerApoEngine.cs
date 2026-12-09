@@ -159,7 +159,7 @@ internal sealed class EqualizerApoEngine
     // temporary suffix. Truncate just that suffix under a writer-exclusive
     // handle; preserve the original bytes, newline style and inherited ACL.
     // Never regenerate a gain file from changed preferences during recovery.
-    public bool RecoverInterruptedDiagnostic(DesktopAudioSettings settings)
+    public bool RecoverInterruptedDiagnostic(DesktopAudioSettings settings, string? expectedManagedHash = null)
     {
         byte[] before;
         try
@@ -192,6 +192,10 @@ internal sealed class EqualizerApoEngine
             NormalizeNewlines(Text(before[..prefixLength])) !=
                 NormalizeNewlines(EqualizerApoConfigBuilder.Build(settings)))
             throw new InvalidDataException("Temporary audio-path suffix could not be isolated without changing original bytes.");
+
+        if (expectedManagedHash is not null && !string.Equals(expectedManagedHash,
+                Convert.ToHexString(SHA256.HashData(before.AsSpan(0, prefixLength))), StringComparison.Ordinal))
+            throw new InvalidOperationException("Managed audio configuration bytes changed during the listening test; external content preserved.");
 
         using var write = new FileStream(LouderMeConfigPath, FileMode.Open,
             FileAccess.ReadWrite, FileShare.Read);

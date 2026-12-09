@@ -104,7 +104,7 @@ internal sealed class MainForm : Form
                     "Original Boost/EQ configuration restored; physical audio remains unverified.";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
-                                   or InvalidOperationException)
+                                   or InvalidOperationException or InvalidDataException)
         {
             _startupProbeRecoveryBlocked = true;
             _startupProbeRecoveryNotice =
@@ -165,7 +165,7 @@ internal sealed class MainForm : Form
             if (_activeListeningProbe is { } probe)
             {
                 try { probe.CancelAndRestore(); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException)
                 { Debug.WriteLine("LouderMe probe restoration unconfirmed during disposal."); }
                 finally { probe.Dispose(); _activeListeningProbe = null; }
             }
@@ -1635,7 +1635,7 @@ internal sealed class MainForm : Form
                 evidence.Matches(_audio.DeviceId, _audio.RouteRevision, fingerprint))
                 return evidence;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException) { }
         _lastAudioTestEvidence = null;
         return null;
     }
@@ -1664,7 +1664,7 @@ internal sealed class MainForm : Form
             outputName = _audio.DeviceName;
             fingerprint = _apo.CaptureListeningFingerprint(_settings);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException)
         {
             ShowEngineError(ex);
             return;
@@ -1708,9 +1708,12 @@ internal sealed class MainForm : Form
                 _engineStatus.ForeColor = Gold;
                 _engineStatus.Text = "TESTING -18 dB ATTENUATION · Existing audio should become quieter.";
                 // Notifications retain changes between these bounded checks.
-                for (int tick = 0; tick < 16; ++tick)
+                long started = Stopwatch.GetTimestamp();
+                while (Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(4))
                 {
-                    await Task.Delay(250, token);
+                    var remaining = TimeSpan.FromSeconds(4) - Stopwatch.GetElapsedTime(started);
+                    int delay = Math.Clamp((int)Math.Ceiling(remaining.TotalMilliseconds), 1, 250);
+                    await Task.Delay(delay, token);
                     if (_closingForProbe || IsDisposed || !RouteStillMatches(id, revision))
                         throw new InvalidOperationException("Playback route changed during attenuation.");
                 }

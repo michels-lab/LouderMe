@@ -50,7 +50,7 @@ internal sealed class ApoListeningProbe : IDisposable
     internal bool Restore()
     {
         if (!RestorationPending) return false;
-        bool removed = _engine.RecoverInterruptedDiagnostic(_snapshot);
+        bool removed = _engine.RecoverInterruptedDiagnostic(_snapshot, _fingerprint.Split(':')[1]);
         if (!removed && _engine.CaptureListeningFingerprint(_snapshot) != _fingerprint)
             throw new InvalidOperationException(
                 "Temporary attenuation was changed externally; original file was not overwritten.");
@@ -151,6 +151,16 @@ internal sealed class ApoListeningProbe : IDisposable
             {
                 pending.Start();
                 byte[] owned = File.ReadAllBytes(engine.LouderMeConfigPath);
+                // A newline-only external edit is equivalent for APO but
+                // does not belong to this exact consented byte snapshot.
+                var changedFormatting = System.Text.Encoding.UTF8.GetBytes(
+                    System.Text.Encoding.UTF8.GetString(owned).Replace("\r\n", "\n").Replace("\n", "\r\n"));
+                File.WriteAllBytes(engine.LouderMeConfigPath, changedFormatting);
+                try { pending.Restore(); throw new Exception("Changed formatting accepted as owned bytes."); }
+                catch (InvalidOperationException) { }
+                if (!pending.RestorationPending || !File.ReadAllBytes(engine.LouderMeConfigPath).SequenceEqual(changedFormatting))
+                    throw new InvalidOperationException("Byte-equivalent audio edit was overwritten.");
+                File.WriteAllBytes(engine.LouderMeConfigPath, owned);
                 File.AppendAllText(engine.LouderMeConfigPath, "# external edit\n");
                 byte[] edited = File.ReadAllBytes(engine.LouderMeConfigPath);
                 try { pending.CancelAndRestore(); throw new Exception("Edited probe overwritten."); }

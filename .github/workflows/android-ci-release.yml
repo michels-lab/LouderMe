@@ -100,9 +100,8 @@ jobs:
           grep -q 'create("sideload")' app/build.gradle.kts
           grep -q 'UPDATE_CHANNEL' app/build.gradle.kts
 
-          test "$(git hash-object app/src/main/res/drawable/michel_duarte_avatar.jpg)" = "18fe1a68722850c3d8f918dc0799f46ffeb6dbaf"
-          test "$(git hash-object app/src/main/assets/branding/michels-lab/official-mark.png)" = "f205c15c3b6bd7fe676ced83fd1ea2ae24c25586"
-          test "$(git hash-object app/src/main/assets/branding/michels-lab/official-lockup.png)" = "7819ef5c7d1a5c338c67c9bbd517e5448724a5cf"
+          python3 tools/verify_canonical_identity.py
+          python3 -m unittest discover -s tools -p test_canonical_identity.py -v
           grep -q 'SocialNetwork.FACEBOOK' app/src/main/java/com/michelslab/louderme/ui/LouderMeApp.kt
           grep -q 'branding/michels-lab/official-lockup.png' app/src/main/java/com/michelslab/louderme/ui/LouderMeApp.kt
           grep -q 'SOUND THAT LIFTS YOU' app/src/main/java/com/michelslab/louderme/ui/LouderMeApp.kt

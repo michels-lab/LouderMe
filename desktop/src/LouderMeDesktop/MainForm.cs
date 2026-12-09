@@ -264,8 +264,10 @@ internal sealed class MainForm : Form
             Application.DoEvents();
             var action = _aboutAction.RectangleToScreen(_aboutAction.ClientRectangle);
             var window = RectangleToScreen(ClientRectangle);
+            var logoBounds = _officialLogo.RectangleToScreen(_officialLogo.ClientRectangle);
             if (!_aboutAction.Visible || !_aboutAction.Enabled || action.IsEmpty ||
-                !window.Contains(action))
+                !window.Contains(action) || !_officialLogo.Visible || _officialLogo.Image is null ||
+                !window.Contains(logoBounds) || logoBounds.IntersectsWith(action))
                 throw new InvalidOperationException("About action is clipped in the rendered Home window.");
 
             SaveRenderedForm(this, Path.Combine(destination, $"home-{viewport}.png"));

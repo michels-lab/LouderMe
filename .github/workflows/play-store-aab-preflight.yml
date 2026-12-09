@@ -42,6 +42,10 @@ jobs:
             SDKMANAGER="/usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager"
           fi
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
+      - name: Verify shared canonical identity and negative byte fixtures
+        run: |
+          python3 tools/verify_canonical_identity.py
+          python3 -m unittest discover -s tools -p test_canonical_identity.py -v
       - name: Test Play bundle contracts (including negative fixtures)
         run: python3 -m unittest discover -s tools/tests -p test_play_bundle_verifier.py -v
       - name: Build real unsigned Play release AAB and run Play unit tests

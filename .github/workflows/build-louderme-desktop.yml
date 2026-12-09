@@ -75,6 +75,10 @@ jobs:
             $magickPath = $exe.FullName
           } else { $magickPath = $magick.Source }
           pwsh -File desktop/installer/prepare-branding.ps1 -MagickPath $magickPath
+          python tools/verify_canonical_identity.py
+          if ($LASTEXITCODE -ne 0) { throw 'Canonical master assets rejected.' }
+          python -m unittest discover -s tools -p test_canonical_identity.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Canonical master negative fixtures failed.' }
           python tools/test_louderme_desktop_logo.py
           if ($LASTEXITCODE -ne 0) { throw 'Official LouderMe logo raster/icon contract failed.' }
           python tools/test_louderme_release_gate_parity.py
@@ -272,7 +276,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Rendered Windows UI evidence capture failed" }
           python tools/visual_release_gate.py --manifest desktop/artifacts/visual-windows/manifest.json --source-sha $env:GITHUB_SHA --platforms windows-desktop --surfaces home,about,equalizer,splash
           if ($LASTEXITCODE -ne 0) { throw 'Rendered UI evidence gate failed.' }
-          Write-Host 'BRAND_VISUAL_GEOMETRY_PASS: live Home header, initial wide About contacts and startup splash measured; screenshot hashes verified.'
           if ($LASTEXITCODE -ne 0) { throw "Rendered Windows UI gate failed" }
           # This installed executable came from the EXACT final Inno Setup.
           # Verify its bytes are identical to the separately-shipped portable
@@ -286,6 +289,7 @@ jobs:
             --source-sha $env:GITHUB_SHA `
             --output desktop/artifacts/visual-windows/shipping-provenance.json
           if ($LASTEXITCODE -ne 0) { throw "Final Windows Setup/Portable/capture artifact provenance failed" }
+          Write-Host 'BRAND_VISUAL_GEOMETRY_PASS: live Home header, initial wide About contacts and startup splash measured; screenshot hashes verified.'
 
           $uninstaller=Join-Path $target 'unins000.exe'
           if (-not (Test-Path $uninstaller)) { throw 'Installer did not register an uninstaller.' }

@@ -7,6 +7,9 @@ $ErrorActionPreference = "Stop"
 $exe = (Resolve-Path $ExePath).Path
 New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
 $dir = (Resolve-Path $OutDir).Path
+if (@(Get-ChildItem -LiteralPath $dir -Force).Count -ne 0) {
+    throw 'Visual evidence directory must be empty; refusing stale capture files.'
+}
 $p = Start-Process -FilePath $exe -ArgumentList @('--visual-evidence', ('"' + $dir + '"')) -PassThru -Wait
 if ($p.ExitCode -ne 0) {
     $crashLog = Join-Path $env:LOCALAPPDATA "Michel's Lab\LouderMe\startup-crash.log"

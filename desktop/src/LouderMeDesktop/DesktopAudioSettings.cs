@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
@@ -14,6 +15,8 @@ internal sealed class DesktopAudioSettings
     public float[] EqualizerGainsDb { get; set; } = new float[7];
     // Runtime-only notice; never persist recovery as an enabled effect.
     internal string? RecoveryNotice { get; set; }
+    // Exact on-disk snapshot, not a portable field or an activation flag.
+    internal string? PersistedRevision { get; set; }
 }
 
 internal static class DesktopSettingsStore
@@ -111,6 +114,41 @@ internal static class DesktopSettingsStore
         { return new(ReadState.Unavailable); }
     }
 
+    // The revision binds the actual bytes (not normalized values). A valid
+    // primary is authoritative; when absent/damaged the fallback generations
+    // also participate so an older recovery preview cannot overwrite a newer one.
+    private static string RevisionOf(Candidate candidate)
+    {
+        string hash = candidate.Bytes is null ? "-" :
+            Convert.ToHexString(SHA256.HashData(candidate.Bytes));
+        return candidate.State.ToString() + ":" + hash;
+    }
+
+    private static string SnapshotRevision(Candidate primary, Candidate latest, Candidate older) =>
+        primary.State == ReadState.Valid ? RevisionOf(primary) :
+            RevisionOf(primary) + "|" + RevisionOf(latest) + "|" + RevisionOf(older);
+
+    private static void RequireCurrent(DesktopAudioSettings settings, Candidate primary,
+        Candidate latest, Candidate older)
+    {
+        if (settings.PersistedRevision is null ||
+            !string.Equals(settings.PersistedRevision, SnapshotRevision(primary, latest, older),
+                StringComparison.Ordinal))
+            throw new SettingsRevisionConflictException();
+    }
+
+    // Read-only validation for portable export/preview. No recovery writes or
+    // endpoint changes. Save repeats the comparison inside its writer lock.
+    internal static void VerifyCurrent(DesktopAudioSettings settings) =>
+        VerifyCurrentAtPath(SettingsPath, settings);
+
+    internal static void VerifyCurrentAtPath(string path, DesktopAudioSettings settings)
+    {
+        lock (Gate)
+            RequireCurrent(settings, ReadCandidate(path), ReadCandidate(RecoveryPath(path, 1)),
+                ReadCandidate(RecoveryPath(path, 2)));
+    }
+
     private static DesktopAudioSettings SafeRecovery(DesktopAudioSettings? candidate, string notice)
     {
         var settings = candidate is null ? new DesktopAudioSettings() : Normalize(candidate);
@@ -133,21 +171,25 @@ internal static class DesktopSettingsStore
                 // Migration must preserve the exact old primary and create
                 // recovery copies even if the owner never changes a slider.
                 TrySeedMissingGenerations(path, primary);
-                return primary.Settings!;
+                primary.Settings!.PersistedRevision = RevisionOf(primary);
+                return primary.Settings;
             }
             var latest = ReadCandidate(RecoveryPath(path, 1));
             var older = ReadCandidate(RecoveryPath(path, 2));
             if (primary.State == ReadState.Missing && latest.State == ReadState.Missing &&
-                older.State == ReadState.Missing) return new DesktopAudioSettings();
+                older.State == ReadState.Missing)
+                return new DesktopAudioSettings { PersistedRevision = SnapshotRevision(primary, latest, older) };
 
             var recovered = latest.State == ReadState.Valid ? latest :
                 older.State == ReadState.Valid ? older : null;
-            if (primary.State is ReadState.Incompatible or ReadState.Unavailable)
-                return SafeRecovery(recovered?.Settings,
-                    "Preferences could not be read safely. Original preserved; saving is blocked until resolved.");
-            return SafeRecovery(recovered?.Settings, recovered is null
-                ? "Preferences damaged or missing; no valid recovery copy. Original preserved."
-                : "Preferences recovered from a validated local copy; original preserved.");
+            var result = SafeRecovery(recovered?.Settings,
+                primary.State is ReadState.Incompatible or ReadState.Unavailable
+                ? "Preferences could not be read safely. Original preserved; saving is blocked until resolved."
+                : recovered is null
+                    ? "Preferences damaged or missing; no valid recovery copy. Original preserved."
+                    : "Preferences recovered from a validated local copy; original preserved.");
+            result.PersistedRevision = SnapshotRevision(primary, latest, older);
+            return result;
         }
     }
 
@@ -195,7 +237,34 @@ internal static class DesktopSettingsStore
         }
     }
 
-    public static void Save(DesktopAudioSettings settings) => SaveToPath(SettingsPath, settings);
+    public static void Save(DesktopAudioSettings settings) =>
+        SaveToPath(SettingsPath, settings, requireRevision: true);
+
+    // Revalidate under the same writer gate immediately before the ordinary
+    // managed APO write. Cooperating copies cannot commit settings mid-apply.
+    // This does not lock unrelated external APO tools or old app binaries.
+    internal static void ApplyIfCurrent(DesktopAudioSettings settings, Action apply) =>
+        ApplyIfCurrentAtPath(SettingsPath, settings, apply);
+
+    internal static void ApplyIfCurrentAtPath(string path, DesktopAudioSettings settings, Action apply)
+    {
+        ArgumentNullException.ThrowIfNull(apply);
+        string target = Path.GetFullPath(path);
+        lock (Gate)
+        {
+            using var writer = new FileStream(target + ".lock", FileMode.OpenOrCreate,
+                FileAccess.ReadWrite, FileShare.None);
+            var current = ReadCandidate(target);
+            RequireCurrent(settings, current, ReadCandidate(RecoveryPath(target, 1)),
+                ReadCandidate(RecoveryPath(target, 2)));
+            // The current snapshot must be a committed primary, not a
+            // recovery/default preview. Also bind the intended values.
+            byte[] desired = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(Normalize(settings), JsonOptions));
+            if (current.State != ReadState.Valid || !current.Bytes!.AsSpan().SequenceEqual(desired))
+                throw new SettingsRevisionConflictException();
+            apply();
+        }
+    }
 
     private static string StageBytes(string path, byte[] bytes)
     {
@@ -257,7 +326,7 @@ internal static class DesktopSettingsStore
 
     internal static void SaveToPath(
         string path, DesktopAudioSettings settings, Action? beforePublishForTest = null,
-        Action? beforePrimaryRenameForTest = null)
+        Action? beforePrimaryRenameForTest = null, bool requireRevision = false)
     {
         ArgumentNullException.ThrowIfNull(settings);
         string target = Path.GetFullPath(path);
@@ -275,13 +344,18 @@ internal static class DesktopSettingsStore
             RequireWritableGeneration(current);
             RequireWritableGeneration(latest);
             RequireWritableGeneration(older);
+            if (requireRevision) RequireCurrent(settings, current, latest, older);
             var normalized = Normalize(settings);
             byte[] bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(normalized, JsonOptions));
             if (bytes.Length > MaxSettingsBytes) throw new IOException("Preferences exceed size limit.");
 
             if (current.State == ReadState.Valid &&
                 current.Bytes!.AsSpan().SequenceEqual(bytes) &&
-                latest.State == ReadState.Valid && older.State == ReadState.Valid) return;
+                latest.State == ReadState.Valid && older.State == ReadState.Valid)
+            {
+                if (requireRevision) settings.PersistedRevision = RevisionOf(current);
+                return;
+            }
 
             // Stage and verify the candidate before touching either recovery generation.
             string primaryStage = StageBytes(target, bytes);
@@ -329,6 +403,13 @@ internal static class DesktopSettingsStore
                 // Primary is last: any prior exception leaves it untouched.
                 beforePrimaryRenameForTest?.Invoke();
                 File.Move(primaryStage, target, overwrite: true);
+                var committed = ReadCandidate(target);
+                if (committed.State != ReadState.Valid ||
+                    !committed.Bytes!.AsSpan().SequenceEqual(bytes) ||
+                    ReadCandidate(RecoveryPath(target, 1)).State != ReadState.Valid ||
+                    ReadCandidate(RecoveryPath(target, 2)).State != ReadState.Valid)
+                    throw new IOException("Preferences publication could not be verified.");
+                if (requireRevision) settings.PersistedRevision = RevisionOf(committed);
             }
             finally { CleanupStage(primaryStage); }
         }
@@ -560,6 +641,64 @@ internal static class DesktopSettingsStore
                 legacyRecovered.OutputDeviceId is not null)
                 throw new InvalidOperationException("Legacy backup recovery activated effects or lost settings.");
             Console.WriteLine("PASS: exact v0.1.19 five-field migration and recovery.");
+            // Reproduce sequential lost updates: the existing file-share
+            // lock alone permits a stale writer after the newer one exits.
+            string concurrent = Path.Combine(root, "revision", "desktop-settings.json");
+            var firstRun = LoadFromPath(concurrent);
+            firstRun.BoostPercent = 150;
+            SaveToPath(concurrent, firstRun, requireRevision: true);
+            var copyA = LoadFromPath(concurrent);
+            var copyB = LoadFromPath(concurrent);
+            copyB.BoostPercent = 250;
+            SaveToPath(concurrent, copyB, requireRevision: true);
+            byte[] committed = File.ReadAllBytes(concurrent);
+            byte[] backup1 = File.ReadAllBytes(RecoveryPath(concurrent, 1));
+            byte[] backup2 = File.ReadAllBytes(RecoveryPath(concurrent, 2));
+            void ExpectConflict(Action action)
+            {
+                try { action(); }
+                catch (SettingsRevisionConflictException) { return; }
+                throw new InvalidOperationException("Stale settings snapshot accepted.");
+            }
+            copyA.BoostPercent = 175;
+            ExpectConflict(() => SaveToPath(concurrent, copyA, requireRevision: true));
+            ExpectConflict(() => VerifyCurrentAtPath(concurrent, copyA));
+            var staleImport = PortableAudioPreferences.ForImport(old, copyA);
+            ExpectConflict(() => SaveToPath(concurrent, staleImport, requireRevision: true));
+            int applied = 0;
+            ExpectConflict(() => ApplyIfCurrentAtPath(concurrent, copyA, () => applied++));
+            if (applied != 0 || !File.ReadAllBytes(concurrent).AsSpan().SequenceEqual(committed) ||
+                !File.ReadAllBytes(RecoveryPath(concurrent, 1)).AsSpan().SequenceEqual(backup1) ||
+                !File.ReadAllBytes(RecoveryPath(concurrent, 2)).AsSpan().SequenceEqual(backup2))
+                throw new InvalidOperationException("Stale write changed primary, backups or audio callback.");
+            // Current token cannot authorize unsaved values or a stale import.
+            ApplyIfCurrentAtPath(concurrent, copyB, () => applied++);
+            copyB.BoostPercent = 225;
+            ExpectConflict(() => ApplyIfCurrentAtPath(concurrent, copyB, () => applied++));
+            SaveToPath(concurrent, copyB, requireRevision: true);
+            SaveToPath(concurrent, copyB, requireRevision: true); // idempotent commit preserves token
+            ApplyIfCurrentAtPath(concurrent, copyB, () => applied++);
+            if (applied != 2 || LoadFromPath(concurrent).BoostPercent != 225)
+                throw new InvalidOperationException("Current revision did not advance across writes.");
+            ExpectConflict(() => SaveToPath(concurrent, new DesktopAudioSettings(), requireRevision: true));
+            // A recovered preview binds all fallback generations if primary is absent.
+            File.Delete(concurrent);
+            var recoveredPreview = LoadFromPath(concurrent);
+            File.WriteAllBytes(RecoveryPath(concurrent, 1), backup1);
+            ExpectConflict(() => SaveToPath(concurrent, recoveredPreview, requireRevision: true));
+            ExpectConflict(() => VerifyCurrentAtPath(concurrent, recoveredPreview));
+            var freshRecovery = LoadFromPath(concurrent);
+            SaveToPath(concurrent, freshRecovery, requireRevision: true);
+            if (LoadFromPath(concurrent).BoostEnabled || LoadFromPath(concurrent).EqualizerEnabled)
+                throw new InvalidOperationException("Revision-aware recovery enabled processing.");
+            // Import with current consent still creates rollback generations.
+            var fresh = LoadFromPath(concurrent);
+            var accepted = PortableAudioPreferences.ForImport(next, fresh);
+            SaveToPath(concurrent, accepted, requireRevision: true);
+            if (accepted.PersistedRevision is null || LoadFromPath(concurrent).BoostPercent != 300 ||
+                LoadFromPath(concurrent).BoostEnabled || LoadFromPath(concurrent).EqualizerEnabled)
+                throw new InvalidOperationException("Revision-aware import failed.");
+            Console.WriteLine("PASS: stale sequential writers, import/export revision, committed-only APO callback and recovery generation fence.");
             PortableAudioPreferences.RunContractSelfTests();
             Console.WriteLine(
                 "PASS: atomic Boost/EQ prefs, two recovery generations, cache isolation, " +
@@ -570,4 +709,11 @@ internal static class DesktopSettingsStore
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
         }
     }
+}
+
+// Dedicated conflict: UI must reload, not silently retry stale edits.
+internal sealed class SettingsRevisionConflictException : IOException
+{
+    internal SettingsRevisionConflictException() : base(
+        "Preferences changed on disk. Reloaded selections must be reviewed before retrying.") { }
 }

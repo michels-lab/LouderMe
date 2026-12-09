@@ -198,7 +198,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "pending",
-  "master_sync_reason": "Integrated evidence pending central verification.",
+  "master_sync_status": "synchronized",
+  "master_sync_reason": "Central JSON and Markdown verified on master main f015e22ab1857b8642f60755f7a1865f1fd255af; child merge record 31692270ff63923d795e894b674408979b83f2b0, integrated 9b3776617be128597c46866a3d8c43f4e362f4a3, 4/12=33%.",
   "next_action": "Windows first: close normal APO listening-test route continuity and safe restoration gaps; then authorized signed disposable VM/external PCM and physical endpoint acceptance. Android features held; distribution standby."
 }

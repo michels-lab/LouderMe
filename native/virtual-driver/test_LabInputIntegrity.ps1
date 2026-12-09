@@ -151,7 +151,11 @@ try {
   if ($firstKit -lt 0 -or $firstBridge -le $firstKit) {
     throw 'Runtime kit trust boundary is missing before first bridge execution.'
   }
-  foreach ($match in [regex]::Matches($runner, '(?m)^[ \t]*Assert-LouderMeLabInputsUnchanged -Snapshot \$inputSnapshot -Phase (?<phase>[^\r\n]+)$')) {
+  $checks = [regex]::Matches($runner, '(?m)^[ \t]*Assert-LouderMeLabInputsUnchanged -Snapshot \$inputSnapshot -Phase (?<phase>[^\r\n]+)\r?$')
+  if ($checks.Count -lt 14) {
+    throw 'Expected all existing lab input phase checks; missing or unreadable source.'
+  }
+  foreach ($match in $checks) {
     $phase = $match.Groups['phase'].Value
     $prefix = $runner.Substring(0, $match.Index).TrimEnd()
     if (-not $prefix.EndsWith("Assert-LouderMeKitRuntime $phase")) {

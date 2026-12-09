@@ -6,6 +6,8 @@
 - Existing installed settings contract adds synthetic negative fixtures for conflicting commands, denial, readback failure and stale consent. Hosted-only historical upgrade script now verifies actual synthetic Run entries across Setup/Portable coexistence, opt-out, explicit opt-in and uninstall, with exact candidate Setup hash. Installed compact UI now verifies the actual other-copy indeterminate state, and a stale sign-in invocation must exit promptly. No owner-device registry access; no physical audio, Android features, Developer Edition, version or release change. Candidate tests not executed at commit time; no PASS claimed.
 - Perspective synthesis (single assistant, not separate agents): do not infer Windows sign-in from registry; preserve existing choices instead of auto-repairing; prefer simple explicit transfer and readback over new background service; no elevated or packaged workaround. #199 open until exact CI and remaining physical acceptance. Progress remains 4/12 (33%).
 
+- Exact candidate `fb946badfc6fc06ec9a13e453cb1ae7b1f101379` Windows run [48323505449](https://github.com/michels-lab/LouderMe/actions/runs/48323505449), job 148372238572: compile, startup/settings contract, APO, compact layout, portable publish PASS; package guard FAIL because the expanded installer label removed its expected literal. Restored approved original phrase and retained the explicit existing-entry qualifier; did not weaken the guard. Installer build/runtime not reached on that SHA. New exact-head CI required.
+
 ---
 
 ## 2026-12-09 — Granada Windows independent bridge continuity candidate (#48)

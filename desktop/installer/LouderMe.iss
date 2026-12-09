@@ -45,8 +45,8 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 [CustomMessages]
 english.DesktopShortcut=Create a desktop shortcut
 spanish.DesktopShortcut=Crear un acceso directo en el escritorio
-english.StartupOption=Register this copy for Windows sign-in (if no entry exists)
-spanish.StartupOption=Registrar esta copia al iniciar Windows (si no existe una entrada)
+english.StartupOption=Start LouderMe with Windows (if no startup entry exists)
+spanish.StartupOption=Iniciar LouderMe con Windows (si no existe una entrada de inicio)
 english.AdditionalOptions=Additional options:
 spanish.AdditionalOptions=Opciones adicionales:
 english.LaunchApp=Launch LouderMe

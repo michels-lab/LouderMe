@@ -74,7 +74,7 @@ internal static class NativeRouteReadiness
             return new("NATIVE_DIAGNOSTIC_TIMEOUT", false,
                 "The native audio check timed out; no route was approved.");
         }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException or
+        catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or
                                    System.ComponentModel.Win32Exception or JsonException)
         {
             return new("NATIVE_DIAGNOSTIC_FAILED", false,
@@ -98,7 +98,7 @@ internal static class NativeRouteReadiness
                 if (drain is not null)
                 {
                     try { await drain.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false); }
-                    catch (Exception ex) when (ex is IOException or InvalidOperationException or
+                    catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or
                         TimeoutException or OperationCanceledException) { }
                 }
             }
@@ -325,6 +325,35 @@ internal static class NativeRouteReadiness
             throw new Exception("Denied process termination accepted.");
         }
         catch (IOException) { }
+        // Real Windows child teardown with no device, audio or network access.
+        // cmd waits for the still-open redirected stdin; never enumerate or
+        // terminate a foreign process. The fixture shares the production reap.
+        if (OperatingSystem.IsWindows())
+        {
+            using var child = new Process
+            {
+                StartInfo = new ProcessStartInfo
+                {
+                    FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+                    UseShellExecute = false, CreateNoWindow = true,
+                    RedirectStandardInput = true, RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                }
+            };
+            foreach (var arg in new[] { "/d", "/q", "/c", "set /p LM_FIXTURE=" })
+                child.StartInfo.ArgumentList.Add(arg);
+            if (!child.Start()) throw new InvalidOperationException("Diagnostic cleanup fixture did not start.");
+            try
+            {
+                if (child.HasExited) throw new InvalidOperationException("Diagnostic cleanup fixture exited before cancellation.");
+            }
+            finally
+            {
+                ConfirmExitAsync(() => child.HasExited, () => child.Kill(entireProcessTree: true),
+                    () => child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(3))).GetAwaiter().GetResult();
+            }
+            if (!child.HasExited) throw new InvalidOperationException("Real diagnostic child was not reaped.");
+        }
         Console.WriteLine("PASS: bounded native diagnostic, exact JSON/exit, cancellation and owned termination policy (no audio device).");
 
         foreach (var forged in new[] {

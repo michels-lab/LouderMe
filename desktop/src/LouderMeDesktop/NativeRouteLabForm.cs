@@ -22,6 +22,7 @@ internal sealed class NativeRouteLabForm : Form
     private readonly Label _status = new() { AutoSize = true, MaximumSize = new Size(540, 0) };
     private readonly Label _transport = new() { AutoSize = true, MaximumSize = new Size(570, 0) };
     private readonly CancellationTokenSource _lifetime = new();
+    private Task<NativeRouteStatus>? _diagnosticTask;
     private bool _closing;
     private bool CanPublishUi => !_closing && !IsDisposed && !Disposing;
     private bool _changingBoost;
@@ -184,6 +185,13 @@ internal sealed class NativeRouteLabForm : Form
             UpdateControls();
             try
             {
+                // A standalone read-only check is not covered by the live
+                // session lifecycle gate. Wait for its owned reap separately.
+                if (_diagnosticTask is { } diagnostic)
+                {
+                    try { await diagnostic; }
+                    catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+                }
                 await _session.DisposeAsync();
                 _allowClose = true;
                 if (!IsDisposed) Close();
@@ -191,7 +199,7 @@ internal sealed class NativeRouteLabForm : Form
             catch
             {
                 _closing = false;
-                _status.Text = "Native process exit NOT confirmed. Retry Stop before closing.";
+                _status.Text = "Native shutdown NOT confirmed. Retry Close or Stop if a route remains owned.";
                 UpdateControls();
             }
         };
@@ -279,7 +287,9 @@ internal sealed class NativeRouteLabForm : Form
         _status.Text = "Checking selected endpoints (read-only; no audio started)…";
         try
         {
-            var result = await _session.InspectPairAsync(_snapshot, source.Id, sink.Id, _lifetime.Token);
+            var pending = _session.InspectPairAsync(_snapshot, source.Id, sink.Id, _lifetime.Token);
+            _diagnosticTask = pending;
+            var result = await pending;
             if (CanPublishUi) _status.Text = result.Code + ": " + result.Message;
         }
         catch (Exception)
@@ -288,6 +298,7 @@ internal sealed class NativeRouteLabForm : Form
         }
         finally
         {
+            _diagnosticTask = null;
             _busy = false;
             UpdateControls();
         }

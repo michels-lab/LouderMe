@@ -5,11 +5,15 @@ on:
     paths:
       - 'native/virtual-driver/build_vm_testkit.py'
       - 'native/virtual-driver/tests/test_vm_testkit.py'
+      - 'native/virtual-driver/package_wdk_lab.py'
+      - 'native/virtual-driver/tests/test_package_wdk_lab.py'
       - '.github/workflows/native-vm-testkit-ci.yml'
   pull_request:
     paths:
       - 'native/virtual-driver/build_vm_testkit.py'
       - 'native/virtual-driver/tests/test_vm_testkit.py'
+      - 'native/virtual-driver/package_wdk_lab.py'
+      - 'native/virtual-driver/tests/test_package_wdk_lab.py'
       - '.github/workflows/native-vm-testkit-ci.yml'
   workflow_dispatch:
 
@@ -18,11 +22,14 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - name: Verify VM kit boundaries against actual-shape unsigned WDK fixtures
-        run: python3 -m unittest discover -s native/virtual-driver/tests -p test_vm_testkit.py -v
+        run: python -m unittest discover -s native/virtual-driver/tests -p test_vm_testkit.py -v
       - name: Check test kit source syntax without kernel access
-        run: python3 -m py_compile native/virtual-driver/build_vm_testkit.py
+        run: python -m py_compile native/virtual-driver/build_vm_testkit.py

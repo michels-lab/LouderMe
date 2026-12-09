@@ -19,6 +19,26 @@ on:
         description: "ABSOLUTE path to WDK Actions ZIP.sha256 sidecar in VM"
         required: true
         type: string
+      kit_zip:
+        description: "ABSOLUTE original complete VM kit ZIP path"
+        required: true
+        type: string
+      kit_root:
+        description: "ABSOLUTE extracted complete VM kit root (not the containing directory)"
+        required: true
+        type: string
+      kit_sha256:
+        description: "Independently approved full kit ZIP SHA256 (64 lowercase hex)"
+        required: true
+        type: string
+      kit_source_sha:
+        description: "Exact source SHA from independently verified WDK Actions artifact"
+        required: true
+        type: string
+      kit_run_id:
+        description: "Exact approved WDK Actions run ID"
+        required: true
+        type: string
       signtool_exe:
         description: "ABSOLUTE path to Microsoft SDK SignTool.exe in VM"
         required: true
@@ -71,6 +91,11 @@ jobs:
           LAB_PACKAGE: ${{ inputs.signed_driver_package_dir }}
           LAB_ORIGINAL_WDK_ZIP: ${{ inputs.unsigned_lab_zip }}
           LAB_ORIGINAL_WDK_SHA256: ${{ inputs.unsigned_lab_sha256 }}
+          LAB_KIT_ZIP: ${{ inputs.kit_zip }}
+          LAB_KIT_ROOT: ${{ inputs.kit_root }}
+          LAB_KIT_SHA256: ${{ inputs.kit_sha256 }}
+          LAB_KIT_SOURCE_SHA: ${{ inputs.kit_source_sha }}
+          LAB_KIT_RUN_ID: ${{ inputs.kit_run_id }}
           LAB_SIGNTOOL: ${{ inputs.signtool_exe }}
           LAB_SIGNER_THUMBPRINT: ${{ inputs.signer_thumbprint }}
           LAB_DEVCON: ${{ inputs.devcon_exe }}
@@ -88,6 +113,11 @@ jobs:
             '-PhysicalEndpointId', $env:LAB_PHYSICAL,
             '-UnsignedLabZip', $env:LAB_ORIGINAL_WDK_ZIP,
             '-UnsignedLabSha256', $env:LAB_ORIGINAL_WDK_SHA256,
+            '-KitZip', $env:LAB_KIT_ZIP,
+            '-KitRoot', $env:LAB_KIT_ROOT,
+            '-KitSha256', $env:LAB_KIT_SHA256,
+            '-KitSourceSha', $env:LAB_KIT_SOURCE_SHA,
+            '-KitRunId', $env:LAB_KIT_RUN_ID,
             '-SignToolExe', $env:LAB_SIGNTOOL,
             '-SignerThumbprint', $env:LAB_SIGNER_THUMBPRINT,
             '-LabConsent', $env:LAB_CONSENT,

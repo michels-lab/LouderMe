@@ -2,6 +2,7 @@
 import json
 import pathlib
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -115,18 +116,123 @@ class VmKitTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.build()
         extra.unlink()
-        alias = self.stage / "bridge/louderme_aUdio_c.DLL"
-        alias.write_bytes(b"MZ")
-        with self.assertRaises(ValueError):
-            self.build()
-        alias.unlink()
+        # Model distinct case aliases at the exact shared validator,
+        # rather than overwriting the real DLL on ordinary Windows NTFS.
+        alias = "bridge/louderme_aUdio_c.DLL"
+        files = vm.collect(self.stage)
+        files[alias] = b"MZ"
+        with self.assertRaisesRegex(ValueError, "Case alias collision"):
+            vm.validate_contents(files, complete=False)
         sym = self.stage / "lab/junction.ps1"
         try:
             sym.symlink_to(self.stage / "lab/run_disposable_lab.ps1")
         except OSError:
+            pass
+        else:
+            with self.assertRaises(ValueError):
+                self.build()
+            sym.unlink()
+        # The real archive parser must independently reject both names,
+        # even when the extracting filesystem could collapse them.
+        self.build()
+        with zipfile.ZipFile(self.kit, "a") as z:
+            z.writestr(vm.PREFIX + alias, b"MZ")
+        with self.assertRaisesRegex(ValueError, "Case alias collision"):
+            vm.verify(self.kit)
+
+    def runtime_fixture(self):
+        self.build()
+        with zipfile.ZipFile(self.kit) as z:
+            z.extractall(self.root)
+        extracted = self.root / vm.PREFIX.rstrip("/")
+        trusted = self.root / "trusted-source"
+        shutil.copytree(extracted / "lab", trusted)
+        args = dict(archive=self.kit, expected_sha256=vm.sha(self.kit.read_bytes()),
+                    source_sha="0" * 40, run_id="43329002049", root=extracted,
+                    runner_dir=trusted,
+                    bridge=extracted / "bridge/LouderMeAudioBridge.dll",
+                    tone=extracted / "source/LouderMeIndependentTone.dll",
+                    inner=extracted / vm.INNER, sidecar=extracted / vm.SIDECAR)
+        return args
+
+    def test_runtime_complete_payload_and_exact_executed_paths(self):
+        args = self.runtime_fixture()
+        vm.verify_runtime(**args)
+        for key in ("bridge", "tone", "inner", "sidecar"):
+            other = self.root / ("different-" + key)
+            shutil.copyfile(args[key], other)
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                vm.verify_runtime(**{**args, key: other})
+        with self.assertRaises(ValueError):
+            vm.verify_runtime(**{**args, "runner_dir": args["root"] / "lab"})
+
+    def test_runtime_cli_receipt_is_fail_closed(self):
+        args = self.runtime_fixture()
+        command = [sys.executable, "-E", "-s", "-B", str(ROOT / "build_vm_testkit.py"),
+                   "--verify", str(args["archive"]),
+                   "--verify-runtime", str(args["root"]),
+                   "--expected-kit-sha256", args["expected_sha256"],
+                   "--source-sha", args["source_sha"], "--run-id", args["run_id"],
+                   "--runner-dir", str(args["runner_dir"]),
+                   "--bridge-path", str(args["bridge"]), "--source-path", str(args["tone"]),
+                   "--inner-zip-path", str(args["inner"]),
+                   "--inner-sidecar-path", str(args["sidecar"])]
+        passed = subprocess.run(command, capture_output=True, text=True, timeout=30)
+        self.assertEqual(passed.returncode, 0, passed.stderr)
+        self.assertEqual(passed.stdout.strip(), "VM_KIT_RUNTIME_PROVENANCE_PASS")
+        self.assertEqual(passed.stderr, "")
+        command[command.index("--expected-kit-sha256") + 1] = "b" * 64
+        denied = subprocess.run(command, capture_output=True, text=True, timeout=30)
+        self.assertNotEqual(denied.returncode, 0)
+        self.assertNotIn("VM_KIT_RUNTIME_PROVENANCE_PASS", denied.stdout)
+
+    def test_runtime_mixed_build_approval_and_archive_replacement(self):
+        args = self.runtime_fixture()
+        for key, wrong in (("source_sha", "b" * 40),
+                           ("run_id", "43342673254"),
+                           ("expected_sha256", "c" * 64)):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                vm.verify_runtime(**{**args, key: wrong})
+        self.alter("bridge/louderme_audio_c.dll", b"MZ different build")
+        with self.assertRaises(ValueError):
+            vm.verify_runtime(**args)
+
+    def test_runtime_dependency_and_script_mutation_detected_at_recheck(self):
+        (self.stage / "bridge/NAudio.Core.dll").write_bytes(b"MZ dependency")
+        args = self.runtime_fixture()
+        vm.verify_runtime(**args)
+        for path in (args["root"] / "bridge/NAudio.Core.dll",
+                     args["root"] / "source/LouderMeIndependentTone.deps.json",
+                     args["runner_dir"] / "probe_independent_app_route.ps1",
+                     args["runner_dir"] / "package_wdk_lab.py"):
+            original = path.read_bytes()
+            path.write_bytes(bytes([original[0] ^ 1]) + original[1:])
+            with self.subTest(path=path.name), self.assertRaises(ValueError):
+                vm.verify_runtime(**args)
+            path.write_bytes(original)
+            vm.verify_runtime(**args)
+        extra = args["root"] / "bridge/unapproved.dll"
+        extra.write_bytes(b"MZ extra")
+        with self.assertRaises(ValueError):
+            vm.verify_runtime(**args)
+        extra.unlink()
+        args["tone"].unlink()
+        with self.assertRaises(ValueError):
+            vm.verify_runtime(**args)
+
+    def test_runtime_reparse_and_windows_alias_paths_rejected(self):
+        args = self.runtime_fixture()
+        for name in ("bridge/CON.dll", "bridge/foo.dll:stream",
+                     "bridge/alias./evil.dll"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                vm.check_file_name(name)
+        link = self.root / "link"
+        try:
+            link.symlink_to(args["root"], target_is_directory=True)
+        except OSError:
             return
         with self.assertRaises(ValueError):
-            self.build()
+            vm.verify_runtime(**{**args, "root": link})
 
     def test_unexpected_zip_members_or_traversal_rejected(self):
         self.build()

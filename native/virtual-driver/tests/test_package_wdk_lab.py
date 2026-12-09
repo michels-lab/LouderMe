@@ -6,6 +6,7 @@ import pathlib
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import warnings
 import zipfile
 
@@ -113,11 +114,22 @@ class PinnedWdkArtifactTests(unittest.TestCase):
         pkg.verify_zip(self.output)
 
     def test_case_aliased_catalog_files_are_rejected(self):
-        # Never choose an ambiguous first-match catalog from a directory.
-        (self.package / "loudermevirtualrenderlab.cat").write_bytes(
-            self.cat.read_bytes())
+        # NTFS normally aliases case-only paths to the SAME directory entry.
+        # Exercise the ambiguous enumeration itself on every platform,
+        # without pretending that writing an alias created a second file.
+        entries = list(self.package.iterdir())
+        alias = self.package / "loudermevirtualrenderlab.cat"
+        with mock.patch.object(type(self.package), "iterdir",
+                               return_value=iter([*entries, alias])):
+            with self.assertRaisesRegex(ValueError, "case-aliased"):
+                self.build()
+        # ZIP members are case-sensitive regardless of host filesystem.
+        # Prove the same ambiguity cannot enter a distributed WDK package.
+        self.build()
+        with zipfile.ZipFile(self.output, "a") as z:
+            z.writestr(pkg.ZIP_PREFIX + alias.name, self.cat.read_bytes())
         with self.assertRaises(ValueError):
-            self.build()
+            pkg.verify_zip(self.output)
 
     def test_missing_extra_or_symlinked_kernel_files_refused(self):
         self.sys.unlink()

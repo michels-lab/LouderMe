@@ -20,6 +20,11 @@ param(
   [Parameter(Mandatory)][string]$PhysicalEndpointId,
   [Parameter(Mandatory)][string]$UnsignedLabZip,
   [Parameter(Mandatory)][string]$UnsignedLabSha256,
+  [Parameter(Mandatory)][string]$KitZip,
+  [Parameter(Mandatory)][string]$KitRoot,
+  [Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{64}$')][string]$KitSha256,
+  [Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$KitSourceSha,
+  [Parameter(Mandatory)][ValidatePattern('^[0-9]{5,20}$')][string]$KitRunId,
   [Parameter(Mandatory)][string]$SignToolExe,
   [Parameter(Mandatory)][ValidatePattern('^[A-Fa-f0-9]{40}$')][string]$SignerThumbprint,
   [Parameter(Mandatory)][ValidateSet('I_ACCEPT_DISPOSABLE_WINDOWS_VM_DRIVER_TEST')]
@@ -35,6 +40,23 @@ $installAttempted = $false
 $cleanupFailure = $null
 . (Join-Path $PSScriptRoot 'LabProcessGuard.ps1')
 
+# Run only from a separately trusted source checkout. The full kit digest,
+# SHA and run ID are externally approved inputs, not inferred from its manifest.
+function Assert-LouderMeKitRuntime([string]$Phase) {
+  $verifier = Join-Path $PSScriptRoot 'build_vm_testkit.py'
+  $result = Invoke-LouderMeLabFiniteProcess -Executable 'python' -Arguments @(
+    '-E', '-s', '-B', $verifier, '--verify', $KitZip, '--verify-runtime', $KitRoot,
+    '--expected-kit-sha256', $KitSha256, '--source-sha', $KitSourceSha,
+    '--run-id', $KitRunId, '--runner-dir', $PSScriptRoot,
+    '--bridge-path', $BridgeDll, '--source-path', $IndependentToneDll,
+    '--inner-zip-path', $UnsignedLabZip, '--inner-sidecar-path', $UnsignedLabSha256
+  ) -TimeoutMs 60000 -MaximumCharacters 4096
+  if ($result.ExitCode -ne 0 -or
+      $result.StdOut.Trim() -cne 'VM_KIT_RUNTIME_PROVENANCE_PASS' -or
+      -not [string]::IsNullOrWhiteSpace($result.StdErr)) {
+    throw "Complete VM kit provenance rejected during $Phase. Stop and restore the VM snapshot."
+  }
+}
 function Get-LabDevices {
   return @(Get-PnpDevice -ErrorAction Stop |
     Where-Object { $_.InstanceId -like $script:instancePattern })
@@ -89,6 +111,8 @@ Write-Warning "Disposable lab VM detected: $modelText. A RECENT RESTORABLE SNAPS
 Write-Warning 'This tool cannot verify a hypervisor snapshot or restore the Windows default output.'
 Write-Warning 'Never run this on a personal/work PC; stop if there is no VM snapshot.'
 
+# Before the first execution of any supplied bridge/tone/driver binary.
+Assert-LouderMeKitRuntime 'initial provenance preflight'
 $package = [IO.Path]::GetFullPath($PackageDir)
 $inf = Join-Path $package 'LouderMeVirtualRenderLab.inf'
 $cat = Join-Path $package 'LouderMeVirtualRenderLab.cat'
@@ -125,6 +149,7 @@ $inputSnapshot = New-LouderMeLabInputSnapshot -Files ([ordered]@{
   INDEPENDENT_TONE = $IndependentToneDll
   DEVCON = $DevconExe
 })
+Assert-LouderMeKitRuntime 'before first driver operation'
 Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase 'before first driver operation'
 $defaultBefore = Get-LouderMeDefaultRenderFingerprint -BridgeDll $BridgeDll
 Write-Host 'Preflight: existing Windows default multimedia playback identity captured (SHA256 only).'
@@ -141,6 +166,10 @@ $metadata = @(
   "VM=$modelText",
   "LAB_SESSION_ID=$sessionId",
   'DRIVER_PACKAGE_SIGNATURE=VALID_LOCAL_VM',
+  "KIT_APPROVED_SHA256=$KitSha256",
+  "KIT_SOURCE_SHA=$KitSourceSha",
+  "KIT_ACTIONS_RUN_ID=$KitRunId",
+  'KIT_RUNTIME_PROVENANCE=PASS',
   "DRIVER_ORIGINAL_ACTIONS_ZIP_SHA256=$($signatureEvidence.OriginalArchiveSha256)",
   "DRIVER_LAB_SIGNED_CATALOG_SHA256=$($signatureEvidence.CatalogSha256)",
   "CAT_SHA256=$((Get-FileHash -LiteralPath $cat -Algorithm SHA256).Hash.ToLowerInvariant())",
@@ -155,6 +184,7 @@ Write-LouderMeLabTextOnce -Path (Join-Path $evidence 'lab-metadata.txt') -Conten
 try {
   # Real physical native C++ DSP gain check must pass before privileged PnP.
   # A failed or missing amplitude comparison leaves SysVAD uninstalled.
+  Assert-LouderMeKitRuntime 'before preinstall physical gain A/B'
   Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase 'before preinstall physical gain A/B'
   $physicalGainEvidence = @(Invoke-Bridge -BridgeArgs @(
     '--probe-direct-gain', '--output-id', $PhysicalEndpointId,
@@ -165,10 +195,12 @@ try {
   if ($acceptedGainLines.Count -ne 1) {
     throw 'Physical output native DSP 100/150 comparison did not supply one accepted WASAPI loopback amplitude ratio; driver installation forbidden.'
   }
+  Assert-LouderMeKitRuntime 'after preinstall physical gain A/B'
   Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase 'after preinstall physical gain A/B'
   $defaultAfterDirectGain = Get-LouderMeDefaultRenderFingerprint -BridgeDll $BridgeDll
   Assert-LouderMeDefaultRenderUnchanged -Expected $defaultBefore -Actual $defaultAfterDirectGain -Phase 'preinstall physical gain A/B'
   Write-Host 'Preinstall DSP+physical WASAPI gain A/B passed. Does NOT prove virtual-driver PCM or acoustic SPL.'
+  Assert-LouderMeKitRuntime 'immediately before driver install'
   Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase 'immediately before driver install'
   # Recheck the catalog membership and selected certificate at the
   # privileged boundary, not only before independent audio preflight.
@@ -203,6 +235,7 @@ try {
   $defaultAfterInstall = Get-LouderMeDefaultRenderFingerprint -BridgeDll $BridgeDll
   Assert-LouderMeDefaultRenderUnchanged -Expected $defaultBefore -Actual $defaultAfterInstall -Phase 'driver installation'
 
+  Assert-LouderMeKitRuntime 'before WASAPI endpoint discovery'
   Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase 'before WASAPI endpoint discovery'
   $list = @(Invoke-Bridge -BridgeArgs @('--list-devices') -Label 'list-devices')
   $virtualIds = @()
@@ -225,11 +258,13 @@ try {
     throw 'Selected separate PHYSICAL playback endpoint was not listed by WASAPI.'
   }
   $virtualId = $virtualIds[0]
+  Assert-LouderMeKitRuntime 'before virtual tone'
   Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase 'before virtual tone'
   [void](Invoke-Bridge -BridgeArgs @('--probe-virtual', '--source-id',
     $virtualId, '--confirm-experimental') -Label 'virtual-440hz')
   # The self-tone probe cannot prove PCM from a separate process. Isolate
   # that exact causal boundary BEFORE native DSP or physical playback.
+  Assert-LouderMeKitRuntime 'before independent virtual PCM'
   Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase 'before independent virtual PCM'
   $isolatedVirtualProof = Join-Path $PSScriptRoot 'probe_independent_virtual_pcm.ps1'
   Require-File $isolatedVirtualProof
@@ -240,7 +275,9 @@ try {
       -not (Test-Path -LiteralPath (Join-Path $evidence 'independent-virtual-source-proof.json'))) {
     throw 'Independent Windows app PCM did not reach virtual loopback; physical/DSP tests forbidden.'
   }
+  Assert-LouderMeKitRuntime 'after independent virtual PCM'
   Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase 'after independent virtual PCM'
+  Assert-LouderMeKitRuntime 'before physical tone'
   Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase 'before physical tone'
   [void](Invoke-Bridge -BridgeArgs @('--probe-route', '--source-id',
     $virtualId, '--output-id', $PhysicalEndpointId, '--boost', '150',
@@ -257,6 +294,7 @@ try {
     }
   }
   # Real no-stimulus negative proof must pass BEFORE either renderer runs.
+  Assert-LouderMeKitRuntime 'before silence control'
   Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase 'before silence control'
   pwsh -NoProfile -File $separateProbe -BridgeDll $BridgeDll -IndependentToneDll $IndependentToneDll `
     -VirtualEndpointId $virtualId -PhysicalEndpointId $PhysicalEndpointId `
@@ -267,6 +305,7 @@ try {
     throw 'Silence baseline failed; external source gain measurement forbidden.'
   }
   foreach ($percent in @(100, 150)) {
+    Assert-LouderMeKitRuntime "before independent app $percent-percent probe"
     Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase "before independent app $percent-percent probe"
     pwsh -NoProfile -File $separateProbe -BridgeDll $BridgeDll -IndependentToneDll $IndependentToneDll `
       -VirtualEndpointId $virtualId -PhysicalEndpointId $PhysicalEndpointId `
@@ -276,9 +315,11 @@ try {
       throw "Independent APP PCM at $percent% did not reach the virtual→native DSP→physical monitor."
     }
   }
+  Assert-LouderMeKitRuntime 'after both independent source probes'
   Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase 'after both independent source probes'
   # The SAME real virtual and physical devices must reject silence again
   # after the sources exit, or 440Hz contamination makes the ratio suspect.
+  Assert-LouderMeKitRuntime 'before final silence control'
   pwsh -NoProfile -File $separateProbe -BridgeDll $BridgeDll -IndependentToneDll $IndependentToneDll `
     -VirtualEndpointId $virtualId -PhysicalEndpointId $PhysicalEndpointId `
     -LabConsent $LabConsent -EvidenceDir $evidence -SessionId $sessionId -BoostPercent 100 `
@@ -292,6 +333,7 @@ try {
   . $validator
   # Real measured source evidence must pass the same data guard exercised in
   # native CI adversarial fixtures. Only accepted comparisons can leave a PASS.
+  Assert-LouderMeKitRuntime 'after final silence control'
   Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase 'after final silence control'
   $ratio = Test-LouderMeIndependentGain -EvidenceDir $evidence -ExpectedSessionId $sessionId -RequireVirtualProof
   Write-LouderMeLabTextOnce -Path (Join-Path $evidence 'independent-app-boost-ratio.txt') -Content ($ratio.ToString('F3', [Globalization.CultureInfo]::InvariantCulture) + [Environment]::NewLine)
@@ -333,6 +375,10 @@ try {
   # cleanup SUCCESS without checking it again. Do NOT set defaults here:
   # changing the user's device behind their back is unacceptable.
   try {
+    # Remove the owned device first; never execute a changed bridge just
+    # to obtain a default-endpoint cleanup receipt.
+    Assert-LouderMeKitRuntime 'before cleanup endpoint query'
+    Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase 'before cleanup endpoint query'
     $defaultAfterCleanup = Get-LouderMeDefaultRenderFingerprint -BridgeDll $BridgeDll
     Assert-LouderMeDefaultRenderUnchanged -Expected $defaultBefore -Actual $defaultAfterCleanup -Phase 'driver cleanup'
     Write-LouderMeLabTextOnce -Path (Join-Path $evidence 'default-render-identity-after-cleanup.txt') -Content ("DEFAULT_RENDER_UNCHANGED=PASS" + [Environment]::NewLine + "SHA256=$defaultAfterCleanup" + [Environment]::NewLine)
@@ -343,8 +389,10 @@ try {
   # input was replaced before teardown. Check after cleaning the device so
   # this integrity failure never leaves a kernel instance installed.
   try {
+    Assert-LouderMeKitRuntime 'after driver cleanup'
     Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase 'after driver cleanup'
     Write-LouderMeLabTextOnce -Path (Join-Path $evidence 'lab-input-integrity-after-cleanup.txt') -Content ('INPUTS_UNCHANGED=PASS' + [Environment]::NewLine)
+    Write-LouderMeLabTextOnce -Path (Join-Path $evidence 'kit-provenance-after-cleanup.txt') -Content ('KIT_RUNTIME_PROVENANCE=PASS' + [Environment]::NewLine)
   } catch {
     $cleanupFailure = 'A critical lab binary changed or became unobservable during session; restore VM snapshot.'
   }

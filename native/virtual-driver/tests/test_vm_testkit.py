@@ -128,6 +128,80 @@ class VmKitTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.build()
 
+    def runtime_fixture(self):
+        self.build()
+        with zipfile.ZipFile(self.kit) as z:
+            z.extractall(self.root)
+        extracted = self.root / vm.PREFIX.rstrip("/")
+        trusted = self.root / "trusted-source"
+        shutil.copytree(extracted / "lab", trusted)
+        args = dict(archive=self.kit, expected_sha256=vm.sha(self.kit.read_bytes()),
+                    source_sha="0" * 40, run_id="43329002049", root=extracted,
+                    runner_dir=trusted,
+                    bridge=extracted / "bridge/LouderMeAudioBridge.dll",
+                    tone=extracted / "source/LouderMeIndependentTone.dll",
+                    inner=extracted / vm.INNER, sidecar=extracted / vm.SIDECAR)
+        return args
+
+    def test_runtime_complete_payload_and_exact_executed_paths(self):
+        args = self.runtime_fixture()
+        vm.verify_runtime(**args)
+        for key in ("bridge", "tone", "inner", "sidecar"):
+            other = self.root / ("different-" + key)
+            shutil.copyfile(args[key], other)
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                vm.verify_runtime(**{**args, key: other})
+        with self.assertRaises(ValueError):
+            vm.verify_runtime(**{**args, "runner_dir": args["root"] / "lab"})
+
+    def test_runtime_mixed_build_approval_and_archive_replacement(self):
+        args = self.runtime_fixture()
+        for key, wrong in (("source_sha", "b" * 40),
+                           ("run_id", "43342673254"),
+                           ("expected_sha256", "c" * 64)):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                vm.verify_runtime(**{**args, key: wrong})
+        self.alter("bridge/louderme_audio_c.dll", b"MZ different build")
+        with self.assertRaises(ValueError):
+            vm.verify_runtime(**args)
+
+    def test_runtime_dependency_and_script_mutation_detected_at_recheck(self):
+        (self.stage / "bridge/NAudio.Core.dll").write_bytes(b"MZ dependency")
+        args = self.runtime_fixture()
+        vm.verify_runtime(**args)
+        for path in (args["root"] / "bridge/NAudio.Core.dll",
+                     args["root"] / "source/LouderMeIndependentTone.deps.json",
+                     args["runner_dir"] / "probe_independent_app_route.ps1",
+                     args["runner_dir"] / "package_wdk_lab.py"):
+            original = path.read_bytes()
+            path.write_bytes(bytes([original[0] ^ 1]) + original[1:])
+            with self.subTest(path=path.name), self.assertRaises(ValueError):
+                vm.verify_runtime(**args)
+            path.write_bytes(original)
+            vm.verify_runtime(**args)
+        extra = args["root"] / "bridge/unapproved.dll"
+        extra.write_bytes(b"MZ extra")
+        with self.assertRaises(ValueError):
+            vm.verify_runtime(**args)
+        extra.unlink()
+        args["tone"].unlink()
+        with self.assertRaises(ValueError):
+            vm.verify_runtime(**args)
+
+    def test_runtime_reparse_and_windows_alias_paths_rejected(self):
+        args = self.runtime_fixture()
+        for name in ("bridge/CON.dll", "bridge/foo.dll:stream",
+                     "bridge/alias./evil.dll"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                vm.check_file_name(name)
+        link = self.root / "link"
+        try:
+            link.symlink_to(args["root"], target_is_directory=True)
+        except OSError:
+            return
+        with self.assertRaises(ValueError):
+            vm.verify_runtime(**{**args, "root": link})
+
     def test_unexpected_zip_members_or_traversal_rejected(self):
         self.build()
         with zipfile.ZipFile(self.kit, "a") as z:

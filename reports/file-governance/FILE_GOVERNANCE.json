@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 385,
-  "classified_files_total": 381,
+  "tracked_files_total": 387,
+  "classified_files_total": 383,
   "docs_content_inspected": 127,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
@@ -16,8 +16,8 @@
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
-    "source": 131,
-    "test": 54,
+    "source": 132,
+    "test": 55,
     "text_metadata": 2,
     "workflow": 15
   },
@@ -26,8 +26,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 3,
-  "inventory_fingerprint": "39b0dd90b93f12052e526534a5201b3c8535cd8a782f32299e4b7631ab179dfb",
-  "evidence_fingerprint": "548487d762a7c36a7083c0b137480b1e78e2e5789ce5facd67d3d169dee3b50e",
+  "inventory_fingerprint": "99ced05480cef4a1dd536b1c8b8c1bb7a68a468f086d32c164ec1168cb47aa0a",
+  "evidence_fingerprint": "5b55f5f9f3df5cd41b7a821a25dbc8ae28faac867ba6622452de0bebc1521f8f",
   "files": [
     {
       "path": ".gitattributes",
@@ -237,7 +237,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "2f2b491d93472a31828ec818ec8e338041718b78"
+      "blob": "b3cf53bfc6fb4b93d1e53db5e9b4c7be4ea11bac"
     },
     {
       "path": ".michelslab/project.yml",
@@ -279,14 +279,14 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "bd31b8c69045bdfdf32b531d6041835fe7f8add3"
+      "blob": "b3b034976432b526538276ac99e66f80638c00ec"
     },
     {
       "path": "README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "9c9ddfbb17a466ca50f3e5c1710b80c96a2bdea9"
+      "blob": "3f59afd65342f69eb18f89c401a74b303d4fc188"
     },
     {
       "path": "app/build.gradle.kts",
@@ -580,14 +580,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "010247788685c782f06aaaa3a208bff825b43840"
+      "blob": "940b8fd74b212969ae2456038c6629715b9d63c7"
     },
     {
       "path": "app/src/main/java/com/michelslab/louderme/update/DirectUpdateManifest.kt",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "247232fde23b25229785e697a84f78708026611e"
+      "blob": "efb95ffd97e356b224d69050aec23c8655ec470e"
     },
     {
       "path": "app/src/main/java/com/michelslab/louderme/update/PlayUpdateController.kt",
@@ -608,7 +608,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "14bd94624603b88e00f9d6b9ad2e7d48fbc8995a"
+      "blob": "d727363315ae49bbdcb3b389b6ef6e5e68c9bd53"
     },
     {
       "path": "app/src/main/java/com/michelslab/louderme/update/UpdateStatus.kt",
@@ -616,6 +616,13 @@
       "purpose": "code/test implementation",
       "certainty": "rule",
       "blob": "ce45ff4b49baac819e72385ab5e04441f86b9089"
+    },
+    {
+      "path": "app/src/main/java/com/michelslab/louderme/update/VerifiedApkTransfer.kt",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "df1fdf41c1a7fa3657d27181e7d13471a7306357"
     },
     {
       "path": "app/src/main/res/drawable/louderme_app_icon_legacy.xml",
@@ -839,7 +846,14 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "4c24806a70abcc96320fcec9224cdc4364614ae7"
+      "blob": "2ab6cd04059dbae1be64d7896df8e949f5c69f2e"
+    },
+    {
+      "path": "app/src/test/java/com/michelslab/louderme/update/VerifiedApkTransferTest.kt",
+      "role": "test",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "e3c6ad9e08d9f69768b2e788aa5ff35e65ee09c8"
     },
     {
       "path": "build.gradle.kts",
@@ -1014,7 +1028,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "2f83105aa01960437bab7a2df104a68a6d8bfb78"
+      "blob": "1fd6537aedba73d05bb9f9e604baea877be7940b"
     },
     {
       "path": "desktop/src/LouderMeDesktop/Assets/MichelDuarte.jpg",
@@ -1098,7 +1112,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "430ca286e85679eb97cdb9fc89041a6f2fc8cc80"
+      "blob": "fc1ec54d6e75da972a2c6263b35a06056afe6c88"
     },
     {
       "path": "desktop/src/LouderMeDesktop/DeveloperAudit.cs",
@@ -1175,7 +1189,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "e496faabb97a2b67a20cdd42dd601224edc0b1e5"
+      "blob": "efe88a3bd723745842bdea344ec9f9c816bc602b"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteControlProtocol.cs",
@@ -1336,7 +1350,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "ee9c6df591e5bebe27d36fcce9f32bc22d318f74"
+      "blob": "cf8265dda13b088e55f9f0fcf926ab384087ea63"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",
@@ -1364,7 +1378,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "48d2803dfe036cea7f5aa9d254a09af94801610b"
+      "blob": "91cb4773d8618a697c0add752ddd78477454fb7d"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -2717,11 +2731,11 @@
       "state": "REVIEW_REQUIRED"
     },
     {
-      "id": "41690987a9962359",
+      "id": "918e9c532a56193d",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "19 implementation/config paths changed since this log's last commit; examples: .gitattributes, .github/workflows/android-ci-release.yml, .github/workflows/build-louderme-desktop.yml, .github/workflows/play-store-aab-preflight.yml, .github/workflows/release-louderme-desktop.yml, app/src/main/java/com/michelslab/louderme/ui/LouderMeApp.kt",
+      "observation": "9 implementation/config paths changed since this log's last commit; examples: app/src/main/java/com/michelslab/louderme/update/DirectUpdateController.kt, app/src/main/java/com/michelslab/louderme/update/DirectUpdateManifest.kt, app/src/main/java/com/michelslab/louderme/update/UpdateInstallReceiver.kt, app/src/main/java/com/michelslab/louderme/update/VerifiedApkTransfer.kt, app/src/test/java/com/michelslab/louderme/update/DirectUpdateManifestTest.kt, app/src/test/java/com/michelslab/louderme/update/VerifiedApkTransferTest.kt",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

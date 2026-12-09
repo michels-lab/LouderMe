@@ -5,7 +5,7 @@ No file is auto-deleted or declared unused.
 
 ## Coverage
 
-Tracked: 385; classified: 381; readable documents: 127; above read cap: 1; findings: 3.
+Tracked: 387; classified: 383; readable documents: 127; above read cap: 1; findings: 3.
 
 ## File roles
 
@@ -20,8 +20,8 @@ Tracked: 385; classified: 381; readable documents: 127; above read cap: 1; findi
 | index | 7 |
 | installer_metadata | 1 |
 | license | 1 |
-| source | 131 |
-| test | 54 |
+| source | 132 |
+| test | 55 |
 | text_metadata | 2 |
 | workflow | 15 |
 
@@ -29,7 +29,7 @@ Tracked: 385; classified: 381; readable documents: 127; above read cap: 1; findi
 
 - **CONFIRMED / BROKEN_RELATIVE_LINK** docs/INFRASTRUCTURE_AUDIT.md: Missing: docs/docs/audits/GRANADA_2026-11-12_OWNER_ACCEPTANCE_LOUDERME_300PCT.md. Next: Fix link or restore target (ID add32cf1f0e74b20)
 - **CONFIRMED / BROKEN_RELATIVE_LINK** docs/RELEASE_NOTES_v0.1.14.md: Missing: docs/docs/audits/GRANADA_2026-11-12_OWNER_ACCEPTANCE_LOUDERME_300PCT.md. Next: Fix link or restore target (ID e899946628b4703e)
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 19 implementation/config paths changed since this log's last commit; examples: .gitattributes, .github/workflows/android-ci-release.yml, .github/workflows/build-louderme-desktop.yml, .github/workflows/play-store-aab-preflight.yml, .github/workflows/release-louderme-desktop.yml, app/src/main/java/com/michelslab/louderme/ui/LouderMeApp.kt. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 41690987a9962359)
+- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 9 implementation/config paths changed since this log's last commit; examples: app/src/main/java/com/michelslab/louderme/update/DirectUpdateController.kt, app/src/main/java/com/michelslab/louderme/update/DirectUpdateManifest.kt, app/src/main/java/com/michelslab/louderme/update/UpdateInstallReceiver.kt, app/src/main/java/com/michelslab/louderme/update/VerifiedApkTransfer.kt, app/src/test/java/com/michelslab/louderme/update/DirectUpdateManifestTest.kt, app/src/test/java/com/michelslab/louderme/update/VerifiedApkTransferTest.kt. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 918e9c532a56193d)
 
 Complete path → purpose/role/certainty list lives in FILE_GOVERNANCE.json. SUMMARY.json has counts only for master polling.
 A dated file, duplicate, or suspicious name is an **investigation candidate**, not unwanted material.

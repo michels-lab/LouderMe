@@ -1,6 +1,12 @@
 # LouderMe — project progress (2026-12-09 Monterrey)
 
-**33% → 33% (4/12 acceptance milestones).** #204 OS-default Multimedia source, three-role restoration and fail-closed receipt candidate; 1/5 exact PR workflows SUCCESS, 61 WDK derive tests PASS; full CI and physical acceptance pending. Stable Android 0.1.15 / Windows 0.1.21 unchanged.
+**33% → 33% (4/12 acceptance milestones).** #204 OS-default route and role restoration candidate; previous exact head: trust/MSIX SUCCESS, native CI FAIL on test variable collision (C++/.NET builds passed), WDK/Android incomplete. Harness fixed; new exact CI pending.
+
+## 2026-12-09 — Granada #204 native CI failure and test harness repair
+
+Prior head b5b306ec4a83ae61af6c65dbb60658032bc82f9b: trust and MSIX workflows SUCCESS, native [48355803785](https://github.com/michels-lab/LouderMe/actions/runs/48355803785) FAILURE in [managed/native job 148488564031](https://github.com/michels-lab/LouderMe/actions/runs/48355803785/job/148488564031), step 17. C++ Windows/Linux DSP, .NET bridge and independent source builds succeeded; device-free default selection, six role-transition negatives, eight final receipt negatives, exact input provenance and same-session default A/B six negative fixtures passed. PositiveSourceCheck legacy 36 adversarial cases passed, then script-scope boolean $rejected overwritten numeric counter; final downgrade negative reached increment and failed. Fix separates default-case flag from counter and asserts final numeric count 37; no production guard weakened. New candidate [badb65f6ae9b8d0035793761836917d7b0e33a51](https://github.com/michels-lab/LouderMe/commit/badb65f6ae9b8d0035793761836917d7b0e33a51), 5 commits, 13 files, +491/-26. WDK/Android old head still running at recheck; old evidence not promoted to new SHA. No merge, release, devices or owner acceptance. Exact new CI pending; 4/12 unchanged.
+
+---
 
 ## 2026-12-09 — Granada #204 candidate: OS-default source and reversible routing
 

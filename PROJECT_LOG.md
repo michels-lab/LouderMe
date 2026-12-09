@@ -1,3 +1,13 @@
+## 2026-12-09 — Granada Windows startup consent candidate (#199)
+
+- Base `7c05308a21c76f97a5df6e7e5726a354bf297c91`; Windows first under live master mandate, distribution standby. Existing File Steward claim excluded. Source defect: nonempty HKCU Run was incorrectly treated as this executable's registration; failed mutation left checkbox state unverified, read errors could interrupt loading saved audio settings. Prior Setup task replay and unconditional uninstall ownership were unsafe for coexistence with Portable. No field incident or physical sign-in claimed.
+- Windows normal app distinguishes absent/current/other/unreadable/packaged, verifies mutation readback, explicit transfer only with confirmation and exact preflight snapshot; stale or duplicate sign-in invocation exits quietly. Windows Startup Apps policy remains separate; registry compare/write is optimistic, not atomic across external writers. Store task integration is not changed.
+- Setup preserves existing startup registrations and never replays previously selected tasks by default; existing desktop shortcut is preserved by upgrade but task selection is no longer automatically replayed. Uninstall removes only exact current-copy command. Historical installers that already recorded unconditional removal, elevated different-user HKCU and physical sign-in remain separate gates.
+- Existing installed settings contract adds synthetic negative fixtures for conflicting commands, denial, readback failure and stale consent. Hosted-only historical upgrade script now verifies actual synthetic Run entries across Setup/Portable coexistence, opt-out, explicit opt-in and uninstall, with exact candidate Setup hash. No owner-device registry access; no physical audio, Android features, Developer Edition, version or release change. Candidate tests not executed at commit time; no PASS claimed.
+- Perspective synthesis (single assistant, not separate agents): do not infer Windows sign-in from registry; preserve existing choices instead of auto-repairing; prefer simple explicit transfer and readback over new background service; no elevated or packaged workaround. #199 open until exact CI and remaining physical acceptance. Progress remains 4/12 (33%).
+
+---
+
 ## 2026-12-09 — Granada Windows independent bridge continuity candidate (#48)
 
 - Baseline main `10510a601fdaf89891f1de387959ed6f62c19be8`, previous #194 integrated. Windows-first master contract v2026-12-09.3 remains current; Android feature work parked, distribution standby. #48 is tracked in product issues but not assigned a current master action-queue task ID; issue-level scope reservation recorded, no fabricated agent/claim. No independent analyst log located in tracked master/child trees; no separate live agent claimed.

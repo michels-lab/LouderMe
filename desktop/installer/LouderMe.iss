@@ -21,6 +21,8 @@ VersionInfoProductName=LouderMe Desktop
 DefaultDirName={autopf}\LouderMe
 DefaultGroupName=LouderMe
 DisableProgramGroupPage=yes
+; Never replay an old installer's opt-in after an owner opted out in the app.
+UsePreviousTasks=no
 OutputDir=..\artifacts
 OutputBaseFilename=LouderMe-Setup-v{#MyAppVersion}
 Compression=lzma2
@@ -71,8 +73,41 @@ Name: "desktopicon"; Description: "{cm:DesktopShortcut}"; GroupDescription: "{cm
 Name: "startup"; Description: "{cm:StartupOption}"; GroupDescription: "{cm:AdditionalOptions}"; Flags: unchecked
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "LouderMe"; ValueData: """{app}\LouderMe.exe"" --startup"; Tasks: startup; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "LouderMe"; ValueData: """{app}\LouderMe.exe"" --startup"; Tasks: startup; Check: StartupRegistrationAvailable
 
 [Run]
 Filename: "{app}\LouderMe.exe"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
 Filename: "{sys}\notepad.exe"; Parameters: """{app}\TaskbarPinning.txt"""; Description: "{cm:PinTaskbarHelp}"; Flags: nowait postinstall skipifsilent unchecked
+
+[Code]
+const
+  StartupRunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  StartupValueName = 'LouderMe';
+
+function InstalledStartupCommand: String;
+begin
+  Result := '"' + ExpandConstant('{app}\LouderMe.exe') + '" --startup';
+end;
+
+function StartupRegistrationAvailable: Boolean;
+begin
+  { Leave every preexisting entry untouched, including another copy or unknown type.
+    The normal app provides explicit transfer after reading the current state. }
+  Result := not RegValueExists(HKCU, StartupRunKey, StartupValueName);
+  if not Result then Log('Existing LouderMe startup registration preserved.');
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Existing: String;
+begin
+  if CurUninstallStep = usUninstall then begin
+    { Only remove the command for the copy actually being uninstalled. }
+    if RegQueryStringValue(HKCU, StartupRunKey, StartupValueName, Existing) then begin
+      if CompareText(Existing, InstalledStartupCommand) = 0 then begin
+        if not RegDeleteValue(HKCU, StartupRunKey, StartupValueName) then
+          Log('LouderMe startup registration cleanup could not be verified.');
+      end else Log('Different LouderMe startup registration preserved.');
+    end;
+  end;
+end;

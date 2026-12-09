@@ -21,6 +21,8 @@ internal sealed class MainForm : Form
     private readonly TrackBar _volume = new();
     private readonly CheckBox _mute = new();
     private readonly CheckBox _startWithWindows = new();
+    private readonly Label _startupRegistrationInfo = new();
+    private StartupRegistration _startupRegistration;
 
     private readonly CheckBox _boostEnabled = new();
     private readonly TrackBar _boost = new();
@@ -1060,36 +1062,22 @@ internal sealed class MainForm : Form
         var layout = (TableLayoutPanel)card.Controls[0];
 
         _startWithWindows.Text = "Start LouderMe with Windows";
-        if (DeveloperMode.Enabled || StorePackageContext.IsPackaged) _startWithWindows.Enabled = false; // Packaged apps use Store-managed startup tasks.
         _startWithWindows.AutoSize = true;
+        _startWithWindows.ThreeState = true;
+        _startWithWindows.AutoCheck = false; // Only verified registry state drives this control.
         _startWithWindows.ForeColor = TextPrimary;
-        _startWithWindows.CheckedChanged += (_, _) =>
-        {
-            if (_loading) return;
-            try { StartupManager.SetEnabled(_startWithWindows.Checked); }
-            catch (Exception ex)
-            {
-                MessageBox.Show(
-                    ex.Message,
-                    "LouderMe startup",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
-            }
-        };
+        _startWithWindows.Click += (_, _) => ChangeStartupRegistration();
+        Activated += (_, _) => RefreshStartupRegistration();
         layout.SetColumnSpan(_startWithWindows, 2);
         layout.Controls.Add(_startWithWindows, 0, 1);
 
-        var startupInfo = new Label
-        {
-            AutoSize = true,
-            ForeColor = Muted,
-            Text = "Uses the current user's Windows sign-in startup. No administrator privileges are required.",
-            Margin = new Padding(0, 8, 0, 0),
-        };
-        layout.SetColumnSpan(startupInfo, 2);
-        layout.Controls.Add(startupInfo, 0, 2);
+        _startupRegistrationInfo.AutoSize = true;
+        _startupRegistrationInfo.ForeColor = Muted;
+        _startupRegistrationInfo.Margin = new Padding(0, 8, 0, 0);
+        layout.SetColumnSpan(_startupRegistrationInfo, 2);
+        layout.Controls.Add(_startupRegistrationInfo, 0, 2);
         card.ClientSizeChanged += (_, _) =>
-            startupInfo.MaximumSize = new Size(
+            _startupRegistrationInfo.MaximumSize = new Size(
                 Math.Max(210, card.ClientSize.Width - card.Padding.Horizontal - 22), 0);
         var backupActions = new FlowLayoutPanel
         {
@@ -1476,7 +1464,7 @@ internal sealed class MainForm : Form
                 _mute.Enabled = false;
             }
             _deviceValue.Text = "MEDIA VOLUME";
-            _startWithWindows.Checked = StartupManager.IsEnabled();
+            RefreshStartupRegistration();
 
             _boostEnabled.Checked = _settings.BoostEnabled;
             _boost.Value = Math.Clamp(_settings.BoostPercent, 100, 300);
@@ -1508,6 +1496,59 @@ internal sealed class MainForm : Form
         }
 
         RefreshEngineStatus();
+    }
+
+    private void RefreshStartupRegistration()
+    {
+        _startupRegistration = StartupManager.ReadRegistration();
+        _startWithWindows.CheckState = _startupRegistration.State switch
+        {
+            StartupRegistrationState.Current => CheckState.Checked,
+            StartupRegistrationState.Absent or StartupRegistrationState.Packaged => CheckState.Unchecked,
+            _ => CheckState.Indeterminate
+        };
+        _startWithWindows.Enabled = !DeveloperMode.Enabled &&
+            (_startupRegistration.State is StartupRegistrationState.Current or StartupRegistrationState.Absent
+                or StartupRegistrationState.Other);
+        _startupRegistrationInfo.Text = _startupRegistration.State switch
+        {
+            StartupRegistrationState.Current => "This copy is registered for the current user's sign-in. Windows Startup Apps policy may still block it.",
+            StartupRegistrationState.Absent => "Not registered for sign-in. No administrator privileges are required.",
+            StartupRegistrationState.Other => "A different startup command exists. Select to explicitly transfer registration to this copy.",
+            StartupRegistrationState.Packaged => "Store installs use Windows-managed startup tasks; this control does not change them.",
+            _ => "Startup registration could not be read safely. Reopen the window or check Windows Startup Apps."
+        };
+    }
+
+    private void ChangeStartupRegistration()
+    {
+        if (_loading || !_startWithWindows.Enabled) return;
+        var expected = _startupRegistration;
+        if (StartupManager.ReadRegistration() != expected)
+        {
+            RefreshStartupRegistration();
+            MessageBox.Show(this, "Startup registration changed. Review the updated state and try again.",
+                "LouderMe startup", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        bool replaceOther = expected.State == StartupRegistrationState.Other;
+        if (replaceOther && MessageBox.Show(this,
+                "Another command is registered under LouderMe for Windows sign-in. Replace that registration with this copy? No files or audio settings will be changed.",
+                "Transfer startup registration?", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+        {
+            RefreshStartupRegistration();
+            return;
+        }
+        try
+        {
+            StartupManager.SetEnabled(expected, expected.State != StartupRegistrationState.Current, replaceOther);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "LouderMe startup", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        finally { RefreshStartupRegistration(); }
     }
 
     private void ScheduleBoostApply()

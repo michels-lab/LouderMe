@@ -22,7 +22,8 @@ internal static class RoutePreflight
         IReadOnlyCollection<Endpoint> endpoints, string? sourceId, string? sinkId)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-        if (endpoints.Any(x => x is null || string.IsNullOrWhiteSpace(x.Id)))
+        if (endpoints.Any(x => x is null || string.IsNullOrWhiteSpace(x.Id) ||
+            string.IsNullOrWhiteSpace(x.Name)))
             return Reject("INVALID_ENDPOINT_SNAPSHOT",
                 "Windows returned an incomplete audio-device identity.");
 
@@ -175,6 +176,8 @@ internal static class RoutePreflight
             }], "virtual-A", "physical-B");
         Expect("INVALID_ENDPOINT_SNAPSHOT",
             [virtualSource with { Id = "" }, physical], "virtual-A", "physical-B");
+        Expect("INVALID_ENDPOINT_SNAPSHOT",
+            [virtualSource, physical with { Name = null! }], "virtual-A", "physical-B");
 
         // No hardware or PnP/volume settings touched; no success banner may
         // imply signed, installed, audible, or third-party route proof.

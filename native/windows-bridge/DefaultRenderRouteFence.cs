@@ -15,15 +15,22 @@ internal sealed class DefaultRenderRouteFence
         string Console, string Multimedia, string Communications);
 
     private Snapshot? _pinned;
+    private bool _invalidated;
 
     internal void VerifyOrPin(Snapshot current)
     {
+        if (_invalidated)
+            throw new DefaultRenderRouteChangedException(
+                "This session already observed unsafe routing; create a new confirmed session.");
         if (string.IsNullOrWhiteSpace(current.Console) ||
             string.IsNullOrWhiteSpace(current.Multimedia) ||
             string.IsNullOrWhiteSpace(current.Communications))
+        {
+            _invalidated = true;
             throw new DefaultRenderRouteChangedException(
                 "One or more Windows default playback roles became unavailable. " +
                 "Stop the bridge and confirm the selected endpoints again.");
+        }
 
         if (_pinned is null)
         {
@@ -34,10 +41,13 @@ internal sealed class DefaultRenderRouteFence
         // Ordinal endpoint identities, NOT friendly names. A headphones
         // disconnect/reconnect can reuse a label but change its Windows ID.
         if (_pinned.Value != current)
+        {
+            _invalidated = true;
             throw new DefaultRenderRouteChangedException(
                 "Windows changed the Console, Multimedia or Communications " +
                 "default playback endpoint. Stop all bridge audio; do not " +
                 "automatically reconnect under a different default route.");
+        }
     }
 
     internal void VerifyOrPin(MMDeviceEnumerator enumerator)
@@ -50,14 +60,21 @@ internal sealed class DefaultRenderRouteFence
                 GetEndpointId(enumerator, Role.Multimedia),
                 GetEndpointId(enumerator, Role.Communications)));
         }
+        catch (DefaultRenderRouteChangedException)
+        {
+            _invalidated = true;
+            throw;
+        }
         catch (COMException ex)
         {
+            _invalidated = true;
             throw new DefaultRenderRouteChangedException(
                 "A Windows default playback endpoint became unreadable; " +
                 "end experimental playback without automatic rerouting.", ex);
         }
         catch (InvalidOperationException ex)
         {
+            _invalidated = true;
             throw new DefaultRenderRouteChangedException(
                 "Windows could not confirm an unchanged default playback route.", ex);
         }
@@ -91,18 +108,20 @@ internal sealed class DefaultRenderRouteFence
                 "Default playback drift was not rejected: " + caseName);
         }
 
-        Reject(fence, original with { Console = "headphones-C" }, "Console");
-        Reject(fence, original with { Multimedia = "headphones-C" }, "Multimedia");
-        Reject(fence, original with { Communications = "headphones-C" }, "Communications");
-        Reject(fence, original with { Console = "HEADPHONES-A" }, "case-sensitive identity");
-        Reject(fence, original with { Multimedia = "" }, "disconnected Multimedia");
-        Reject(fence, original with { Communications = " " }, "missing Communications");
-
-        // The fence deliberately survives a bounded same-endpoint retry.
-        // Reopening WASAPI cannot reset the default-role baseline.
-        fence.VerifyOrPin(original);
-        Reject(fence, new Snapshot("headphones-A", "speaker-B", "speaker-B"),
-            "attempted auto-reconnect after a new physical default");
+        foreach (var drift in new[] {
+            original with { Console = "headphones-C" },
+            original with { Multimedia = "headphones-C" },
+            original with { Communications = "headphones-C" },
+            original with { Console = "HEADPHONES-A" },
+            original with { Multimedia = "" },
+            original with { Communications = " " } })
+        {
+            var guard = new DefaultRenderRouteFence();
+            guard.VerifyOrPin(original);
+            guard.VerifyOrPin(original); // same-device reconnect before fault
+            Reject(guard, drift, "default-role drift");
+            Reject(guard, original, "returned to original after unsafe drift");
+        }
         var independentSession = new DefaultRenderRouteFence();
         independentSession.VerifyOrPin(new Snapshot("new-A", "new-A", "new-B"));
 

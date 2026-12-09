@@ -115,12 +115,17 @@ internal sealed class PcmFormatAdapter
                 BitOperations.PopCount(unchecked((uint)ext.ChannelMask)) != f.Channels)
                 return false;
             if (f.Channels > 2 && ext.ChannelMask == 0) return false;
+            // Mono and stereo conversion assumes front-center or front L/R.
+            // A valid popcount alone does not identify compatible speakers.
+            if (f.Channels <= 2 && ext.ChannelMask != 0 &&
+                ext.ChannelMask != (f.Channels == 1 ? 0x4 : 0x3)) return false;
         }
         else if (f.Channels > 2) return false;
         var isFloat = IsFloat(f);
         var isPcm = IsPcm16(f) || IsPcm24(f) || isPcm24In32;
         return (isFloat || isPcm) &&
-            f.BlockAlign == f.Channels * (f.BitsPerSample / 8);
+            f.BlockAlign == f.Channels * (f.BitsPerSample / 8) &&
+            f.AverageBytesPerSecond == f.SampleRate * f.BlockAlign;
     }
 
     internal static bool IsFloat(WaveFormat format) =>
@@ -161,6 +166,8 @@ internal sealed class PcmFormatAdapter
         int bytesNeeded = checked(samples * sizeof(float));
         if (destination.Length < bytesNeeded)
             throw new ArgumentException("Preallocated PCM decode scratch too small.", nameof(destination));
+        if (source.AsSpan(0, sourceBytes).Overlaps(destination))
+            throw new ArgumentException("Decode requires independent scratch.", nameof(destination));
         int sampleBytes = _input.BitsPerSample / 8;
         for (int i = 0; i < samples; i++)
         {
@@ -238,7 +245,7 @@ internal sealed class PcmFormatAdapter
     public int EncodeInto(byte[] floatPcm, int byteCount, Span<byte> output)
     {
         int floatFrameBytes = _channels * sizeof(float);
-        if (byteCount < 0 || byteCount > floatPcm.Length ||
+        if (floatPcm is null || byteCount < 0 || byteCount > floatPcm.Length ||
             byteCount % floatFrameBytes != 0 || byteCount > 4 * 1024 * 1024)
             throw new ArgumentException("Invalid native DSP packet size.", nameof(byteCount));
         int frames = byteCount / floatFrameBytes;
@@ -248,6 +255,9 @@ internal sealed class PcmFormatAdapter
         if (output.Length < RequiredOutputCapacity(frames))
             throw new ArgumentException(
                 "Preallocated render PCM scratch too small.", nameof(output));
+        if (output.Length % _output.BlockAlign != 0 ||
+            floatPcm.AsSpan(0, byteCount).Overlaps(output))
+            throw new ArgumentException("Render scratch must be independent and frame aligned.", nameof(output));
         _antiAlias?.ProcessInPlace(floatPcm.AsSpan(0, byteCount));
 
         // Capture side is the sole owner of Encode; the control loop
@@ -256,8 +266,6 @@ internal sealed class PcmFormatAdapter
             (1.0 + Volatile.Read(ref _rateAdjustmentPpm) * 0.000001);
         // The caller reserves a bound before entering WASAPI's callback.
         // Never allocate, resize, or wait for a larger output buffer here.
-        if (output.Length % _output.BlockAlign != 0)
-            throw new ArgumentException("Output scratch must hold complete PCM frames.", nameof(output));
         int capacityFrames = output.Length / _output.BlockAlign;
         int emitted = 0;
         while (_nextPosition <= frames - 1)

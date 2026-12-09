@@ -103,6 +103,7 @@ internal static class Program
                 RoutePreflight.RunSelfTests();
                 RouteFormatEpoch.RunSelfTests();
                 DefaultRenderRouteFence.RunSelfTests();
+                CaptureStopReceipt.RunSelfTests();
                 return 0;
             }
             if (args.Contains("--check-recovery"))
@@ -299,12 +300,13 @@ internal static class Program
 
             // Never fall back to the new Windows default device after a
             // Bluetooth/USB/HDMI hot-swap. Retry ONLY the exact supplied IDs.
-            var source = devices.FirstOrDefault(x => x.ID == sourceId)
-                ?? throw new AudioRouteRecoverableException(
-                    "Selected virtual source ID is unavailable; no alternate device selected.");
-            var physical = devices.FirstOrDefault(x => x.ID == outputId)
-                ?? throw new AudioRouteRecoverableException(
-                    "Selected physical output ID is unavailable; no alternate device selected.");
+            var sources = devices.Where(x => x.ID == sourceId).Take(2).ToArray();
+            var sinks = devices.Where(x => x.ID == outputId).Take(2).ToArray();
+            if (sources.Length != 1 || sinks.Length != 1)
+                throw new AudioRouteRecoverableException(
+                    "Selected endpoint IDs are missing or ambiguous; no alternate device selected.");
+            var source = sources[0];
+            var physical = sinks[0];
 
             // Fail closed: capturing arbitrary physical output would cause doubled sound/feedback.
             var routePreflight = RoutePreflight.Assess(
@@ -403,6 +405,9 @@ internal static class Program
             using var sourceToneOutput = ownTone
                 ? new WasapiOut(source, AudioClientShareMode.Shared, true, 75) : null;
             var monitorGate = new object();
+            var monitorStop = new CaptureStopReceipt();
+            var captureStop = new CaptureStopReceipt();
+            bool captureStarted = false, monitorStarted = false, playbackStarted = false, toneStarted = false;
             LoopbackToneVerifier? monitorVerifier = null;
             PcmFormatAdapter? monitorDecoder = null;
             Exception? monitorError = null;
@@ -424,6 +429,7 @@ internal static class Program
                 {
                     if (e.Exception is not null)
                         Interlocked.CompareExchange(ref monitorError, e.Exception, null);
+                    monitorStop.MarkStopped(e.Exception);
                 };
                 monitor.DataAvailable += (_, e) =>
                 {
@@ -463,17 +469,11 @@ internal static class Program
             long flushedOutputFrames = 0;
             long queueResets = 0;
             long overflowPackets = 0;
-            var recordingStopped = new ManualResetEventSlim(false);
-            Exception? recordingError = null;
             Exception? callbackError = null;
-            capture.RecordingStopped += (_, e) =>
-            {
-                recordingError = e.Exception;
-                recordingStopped.Set();
-            };
+            capture.RecordingStopped += (_, e) => captureStop.MarkStopped(e.Exception);
             capture.DataAvailable += (_, e) =>
             {
-                if (recordingStopped.IsSet) return;
+                if (captureStop.IsStopped || Volatile.Read(ref callbackError) is not null) return;
                 long processingStart = Stopwatch.GetTimestamp();
                 try
                 {
@@ -529,7 +529,7 @@ internal static class Program
                     // Managed exceptions must not escape a WASAPI callback;
                     // fail closed on the console thread and release endpoints.
                     Interlocked.CompareExchange(ref callbackError, error, null);
-                    recordingStopped.Set();
+                    // This is a processing fault, NOT the RecordingStopped event.
                 }
                 finally
                 {
@@ -616,10 +616,13 @@ internal static class Program
                 // pinned default-role tuple immediately before playback so
                 // a mid-initialization switch never starts bridge audio.
                 defaultRouteFence.VerifyOrPin(enumerator);
+                formatEpoch.EnsureUnchanged(source.AudioClient.MixFormat, physical.AudioClient.MixFormat);
                 playback.Play();
+                playbackStarted = true;
                 capture.StartRecording();
-                monitor?.StartRecording();
-                sourceToneOutput?.Play();
+                captureStarted = true;
+                if (monitor is not null) { monitor.StartRecording(); monitorStarted = true; }
+                if (sourceToneOutput is not null) { sourceToneOutput.Play(); toneStarted = true; }
                 // Stream activation ONLY. Does not claim third-party audio
                 // entered the virtual endpoint, native gain reached speakers,
                 // signed-driver readiness or acoustically measured output.
@@ -649,22 +652,17 @@ internal static class Program
                         Console.WriteLine($"NATIVE_CONTROL_APPLIED id={appliedId}");
                         lastNotifiedControlId = appliedId;
                     }
-                    if (monitorError is not null)
-                        throw new IOException("Physical PCM loopback observer failed.", monitorError);
-                    if (provePhysicalRoute &&
-                        Stopwatch.GetElapsedTime(routeStarted) >=
-                            TimeSpan.FromSeconds(proveExternalAppRoute ? 5 : 4))
-                        break;
-                    if (recordingStopped.IsSet)
-                    {
-                        if (callbackError is AudioRouteRecoverableException recoverable)
-                            throw recoverable;
-                        if (callbackError is not null)
-                            throw new IOException("PCM bridge callback failed.", callbackError);
+                    if (Volatile.Read(ref monitorError) is Exception observerFault)
+                        throw new IOException("Physical PCM loopback observer failed.", observerFault);
+                    if (monitorStarted && monitorStop.IsStopped)
+                        throw new IOException("Physical observer stopped before measurement completed.");
+                    if (Volatile.Read(ref callbackError) is AudioRouteRecoverableException recoverable)
+                        throw recoverable;
+                    if (Volatile.Read(ref callbackError) is Exception processingFault)
+                        throw new IOException("PCM bridge callback failed.", processingFault);
+                    if (captureStop.IsStopped)
                         throw new AudioRouteRecoverableException(
-                            "Virtual capture interrupted: " +
-                            (recordingError?.Message ?? "capture stopped without error."));
-                    }
+                            "Virtual capture interrupted before requested stop.");
                     if (playback.PlaybackState != PlaybackState.Playing)
                         throw new AudioRouteRecoverableException(
                             "Selected physical audio playback stopped.");
@@ -709,6 +707,11 @@ internal static class Program
                         }
                         lastFormatCheck = Stopwatch.GetTimestamp();
                     }
+                    // Evaluate deadline only AFTER checking faults and route health.
+                    if (provePhysicalRoute &&
+                        Stopwatch.GetElapsedTime(routeStarted) >=
+                            TimeSpan.FromSeconds(proveExternalAppRoute ? 5 : 4))
+                        break;
                     // A render device's real clock can run tens/hundreds of
                     // ppm faster/slower than the capture endpoint. Steer the
                     // output frame count gradually based on queue occupancy.
@@ -768,16 +771,26 @@ internal static class Program
             finally
             {
                 Console.CancelKeyPress -= cancel;
-                sourceToneOutput?.Stop();
-                monitor?.StopRecording();
-                capture.StopRecording();
-                recordingStopped.Wait(TimeSpan.FromSeconds(5));
-                playback.Stop();
+                // Always attempt all owned stops, even if an earlier stop fails.
+                // Stop render output first; a late capture callback cannot
+                // keep playing PCM during a failed teardown.
+                CaptureStopReceipt.StopAll(
+                    playbackStarted ? () => playback.Stop() : null,
+                    toneStarted ? () => sourceToneOutput!.Stop() : null,
+                    captureStarted ? () => capture.StopRecording() : null,
+                    monitorStarted ? () => monitor!.StopRecording() : null,
+                    captureStarted ? () => captureStop.RequireStopped(TimeSpan.FromSeconds(5)) : null,
+                    monitorStarted ? () => monitorStop.RequireStopped(TimeSpan.FromSeconds(5)) : null);
             }
             // The bounded 4/5-second physical lab window may end between
             // periodic polls. A final live role check is mandatory before
             // claiming any virtual->physical proof, including no-source.
             defaultRouteFence.VerifyOrPin(enumerator);
+            formatEpoch.EnsureUnchanged(source.AudioClient.MixFormat, physical.AudioClient.MixFormat);
+            if (Volatile.Read(ref callbackError) is Exception lateFault)
+                throw new IOException("PCM callback failed before teardown completed.", lateFault);
+            if (provePhysicalRoute && shutdown.IsSet)
+                throw new IOException("Cancelled physical lab attempt cannot certify proof.");
             if (provePhysicalRoute)
             {
                 if (monitorError is not null)

@@ -7,9 +7,9 @@
   "progress_percent": 33,
   "verified_milestones": 4,
   "total_milestones": 12,
-  "previous_progress_percent": 25,
-  "current_phase": "M08 verified (4/12); #189, #191 and #190 integrated after exact-head CI. Cross-platform stable updater integrity integrated; physical acceptance and administrative gates pending.",
-  "source_merge_sha": "ebb437ad03cd40760e4253e0f39d7a49183f0747",
+  "previous_progress_percent": 33,
+  "current_phase": "#193 integrated after six exact-head workflows passed; Windows two-generation settings and Android installed cache/relaunch and corrupt EQ safety verified; physical acceptance and independent export/Android recovery generations pending.",
+  "source_merge_sha": "0e3afed220d1ef8fc843321d71e5d0a14d9cd14c",
   "candidate_source_sha": null,
   "owner_acceptance": false,
   "milestones": [
@@ -67,9 +67,17 @@
         "https://github.com/michels-lab/LouderMe/actions/runs/48200378054",
         "https://github.com/michels-lab/LouderMe/actions/runs/48200941421",
         "https://github.com/michels-lab/LouderMe/actions/runs/48200941409",
-        "https://github.com/michels-lab/LouderMe/commit/594eb069fe990886ad44684c25972c67771b8929"
+        "https://github.com/michels-lab/LouderMe/commit/594eb069fe990886ad44684c25972c67771b8929",
+        "https://github.com/michels-lab/LouderMe/pull/193",
+        "https://github.com/michels-lab/LouderMe/commit/0e3afed220d1ef8fc843321d71e5d0a14d9cd14c",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48291045849",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48291046040",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48291046081",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48291046042",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48291046422",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48291045844"
       ],
-      "pending": "#188 integrated; Play/Direct unit/build and installed Android Home/About CI passed, no target device playback, restart or physical gain/EQ acceptance."
+      "pending": "#188 and #193 integrated; Windows two prior valid generations and interrupted-write recovery, Android installed synthetic 300/275% cache/relaunch and malformed EQ PASS. Physical playback/restart/gain/EQ, Android independent recovery generations and export/restore pending."
     },
     {
       "id": "M06",
@@ -172,6 +180,6 @@
     }
   ],
   "master_sync_status": "BASELINE_SYNCED",
-  "master_sync_reason": "33% baseline verified in central receipt; final source integration receipt to synchronize.",
-  "next_action": "Physical Windows/Android route and stable in-place update on authorized targets; signed disposable VM for independent native route; #40 administrative historical archive retirement. Distribution remains standby."
+  "master_sync_reason": "33% baseline verified centrally; current integrated receipt to reconcile with master dashboard.",
+  "next_action": "Continue #192 independent export/restore and Android recovery generations; sync latest master managed contract; authorized physical audio and in-place upgrades, signed VM native route, #40 administrative review. Distribution standby."
 }

@@ -5,6 +5,7 @@ WASAPI physical-loopback measurements. This module NEVER installs a driver,
 opens a device, changes system volume, or claims acoustic SPL.
 #>
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'VirtualSourceSilenceCheck.ps1')
 
 function Test-LouderMeIndependentGain {
   [CmdletBinding()]
@@ -132,6 +133,11 @@ function Test-LouderMeIndependentGain {
         [double]$virtual.virtual_coherence -gt 1.0) {
       throw 'Independent virtual-source PCM lacks complete and coherent 440 Hz evidence.'
     }
+    Assert-LouderMeVirtualPcmMetrics -Record $virtual
+    if ($virtual.virtual_monitor_frames -lt $virtual.independent_source_frames * 0.9 -or
+        $virtual.virtual_monitor_frames -gt $virtual.independent_source_frames * 10) {
+      throw 'Persisted virtual monitor duration does not match independent source.'
+    }
     # One fixed 440-Hz tone on every channel cannot prove correct physical
     # speaker positions: a Windows 7.1 lane swap also preserves 440Hz.
     # For every non-mono source, require the EXTRA independent frequency-map
@@ -210,6 +216,7 @@ function Test-LouderMeIndependentGain {
           [double]$negative.virtual_coherence -gt 1.0001) {
         throw "Residual virtual 440 Hz contaminated $controlPhase control."
       }
+      Assert-LouderMeVirtualPcmMetrics -Record $negative -Silence
     }
   }
   foreach ($phase in @('before', 'after')) {
@@ -223,7 +230,8 @@ function Test-LouderMeIndependentGain {
         $record.acoustic_spl_proven -cne $false) {
       throw "Missing valid $phase no-stimulus physical listener control."
     }
-    foreach ($field in @('matched440_amplitude', 'physical_monitor_frames')) {
+    foreach ($field in @('matched440_amplitude', 'physical_monitor_frames',
+                         'physical_rms', 'physical_peak', 'physical_coherence', 'dropped_frames')) {
       $value = $record.$field
       if ($null -eq $value -or $value -is [bool] -or $value -isnot [ValueType] -or
           -not [double]::IsFinite([double]$value)) {
@@ -232,6 +240,12 @@ function Test-LouderMeIndependentGain {
     }
     if ([double]$record.matched440_amplitude -lt 0 -or
         [double]$record.matched440_amplitude -gt 0.003 -or
+        [double]$record.physical_rms -lt 0 -or [double]$record.physical_rms -gt 0.003 -or
+        [double]$record.physical_peak -lt [double]$record.physical_rms -or
+        [double]$record.physical_peak -gt 0.012 -or
+        [double]$record.physical_coherence -lt 0 -or [double]$record.physical_coherence -gt 1.0 -or
+        [double]$record.matched440_amplitude -gt (2 * [double]$record.physical_peak + 0.00001) -or
+        [double]$record.dropped_frames -ne 0 -or
         [double]$record.physical_monitor_frames -lt 1 -or
         [double]$record.physical_monitor_frames % 1 -ne 0) {
       throw "Invalid $phase no-source physical monitor evidence."
@@ -269,7 +283,7 @@ function Test-LouderMeIndependentGain {
         [double]$record.boost_percent -ne [double]$boost) {
       throw "Invalid or swapped recorded boost value at $boost percent."
     }
-    foreach ($field in @('physical_matched440_amplitude', 'physical_coherence')) {
+    foreach ($field in @('physical_matched440_amplitude', 'physical_coherence', 'physical_rms', 'physical_peak')) {
       $value = $record.$field
       if ($null -eq $value -or $value -is [bool] -or
           $value -isnot [ValueType]) {
@@ -339,6 +353,13 @@ function Test-LouderMeIndependentGain {
     if ($amp -lt 0.007 -or $amp -ge 0.15 -or
         $coherence -lt 0.50 -or $coherence -gt 1.0) {
       throw "Invalid physical 440 Hz amplitude/coherence at $boost percent boost."
+    }
+    $rms = [double]$record.physical_rms
+    $peak = [double]$record.physical_peak
+    if ($rms -lt 0.005 -or $peak -lt 0.012 -or $peak -lt $rms -or $peak -gt 0.15 -or
+        $amp -gt (2 * $peak) -or
+        [Math]::Abs($coherence - $amp / ([Math]::Sqrt(2) * $rms)) -gt 0.005) {
+      throw "Physical amplitude, coherence, RMS or peak inconsistent at $boost percent."
     }
     $m[$boost] = $amp
   }

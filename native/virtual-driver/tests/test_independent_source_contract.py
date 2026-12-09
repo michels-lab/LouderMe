@@ -231,6 +231,12 @@ class IndependentSourceBoundaryTests(unittest.TestCase):
         self.assertIn("Assert-Rejected 'lingering 440 Hz above silence threshold'", harness)
         ci = (ROOT / ".github/workflows/native-audio-engine-ci.yml").read_text()
         self.assertIn("test_VirtualSourceSilenceCheck.ps1", ci)
+        self.assertIn("Assert-LouderMeVirtualPcmMetrics -Record $negative -Silence", validator)
+        self.assertIn("Test-LouderMeVirtualPositiveSource", runner)
+        self.assertIn("virtual_rms = $metrics.virtual_rms", runner)
+        self.assertIn("virtual_peak = $metrics.virtual_peak", runner)
+        self.assertIn("non-440 background energy", harness)
+        self.assertIn("legacy missing energy proof", harness)
 
     def test_opt_in_default_source_binds_real_os_selection_and_manual_restore(self):
         source, bridge, probe, lab = (p.read_text() for p in (APP, BRIDGE, RUNNER, LAB))

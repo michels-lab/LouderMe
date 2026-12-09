@@ -106,32 +106,14 @@ try {
   $resultBridge = Receive-LouderMeLabChildOutput -Child $bridge -TimeoutMs 8000
   $stdout = ($readyLines.ToArray() -join [Environment]::NewLine) +
     [Environment]::NewLine + $resultBridge.StdOut
-  if ($resultBridge.ExitCode -ne 0 -or
-      -not [string]::IsNullOrWhiteSpace($resultBridge.StdErr)) {
-    throw 'External virtual PCM bridge returned failure or unexpected error output.'
-  }
-  $lines = @($stdout -split '\r?\n')
-  if (@($lines | Where-Object { $_ -ceq 'EXTERNAL_VIRTUAL_READY' }).Count -ne 1 -or
-      @($lines | Where-Object {
-        $_ -ceq 'PASS: independent Windows process -> LouderMe virtual WASAPI loopback 440 Hz identity. No physical output or DSP was opened.'
-      }).Count -ne 1) {
-    throw 'Missing exactly one source-ready and independent virtual-PCM PASS marker.'
-  }
-  $matches = @($lines | Where-Object {
-    $_ -match '^VIRTUAL_EXTERNAL_PROOF frames=[0-9]+ matched440=[0-9]+\.[0-9]{6} coherence=[0-9]+\.[0-9]{4}$'
-  })
-  if ($matches.Count -ne 1) { throw 'Unique numeric virtual loopback evidence missing.' }
-  $proof = [regex]::Match($matches[0],
-    '^VIRTUAL_EXTERNAL_PROOF frames=(?<frames>[0-9]+) matched440=(?<amplitude>[0-9]+\.[0-9]{6}) coherence=(?<coherence>[0-9]+\.[0-9]{4})$')
-  $culture = [Globalization.CultureInfo]::InvariantCulture
-  $frames = [long]::Parse($proof.Groups['frames'].Value, $culture)
-  $amplitude = [double]::Parse($proof.Groups['amplitude'].Value, $culture)
-  $coherence = [double]::Parse($proof.Groups['coherence'].Value, $culture)
-  if ($frames -lt 4000 -or -not [double]::IsFinite($amplitude) -or
-      -not [double]::IsFinite($coherence) -or
-      $amplitude -lt 0.007 -or $amplitude -gt 0.15 -or
-      $coherence -lt 0.50 -or $coherence -gt 1.0) {
-    throw 'Virtual loopback lacks real numeric 440 Hz PCM evidence from the separate app.'
+  # VIRTUAL_EXTERNAL_PROOF frames= carries all-channel energy and peak.
+  $metrics = Test-LouderMeVirtualPositiveSource -ExitCode $resultBridge.ExitCode `
+    -StdOut $stdout -StdErr $resultBridge.StdErr
+  $frames = $metrics.virtual_monitor_frames
+  $amplitude = $metrics.virtual_matched440_amplitude
+  $coherence = $metrics.virtual_coherence
+  if ($frames -lt $sourceEvidence.frames * 0.9 -or $frames -gt $sourceEvidence.frames * 10) {
+    throw 'Virtual monitor window is not comparable to independent source duration.'
   }
   # A 440-Hz tone in every lane cannot reveal whether Windows swapped
   # the 5.1 back/side or 7.1 speakers. Repeat the real independent-process
@@ -209,6 +191,8 @@ try {
     virtual_monitor_frames = $frames
     virtual_matched440_amplitude = $amplitude
     virtual_coherence = $coherence
+    virtual_rms = $metrics.virtual_rms
+    virtual_peak = $metrics.virtual_peak
     speaker_map_verified = [bool]($null -ne $mapInfo)
     speaker_map_channels = $(if ($null -ne $mapInfo) { $mapInfo.channels } else { 0 })
     speaker_map_min_own_amplitude = $(if ($null -ne $mapInfo) { $mapInfo.min_own_amplitude } else { 0.0 })

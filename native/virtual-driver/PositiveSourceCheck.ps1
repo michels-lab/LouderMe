@@ -95,6 +95,8 @@ function Test-LouderMePositiveSourceRoute {
   return [ordered]@{
     physical_matched440_amplitude = $number.tone
     physical_coherence = $number.coherence
+    physical_rms = $number.rms
+    physical_peak = $number.peak
     physical_monitor_frames = [long]$number.frames
     virtual_processed_frames = [long]$number.virtual
     physical_queued_frames = [long]$number.queued

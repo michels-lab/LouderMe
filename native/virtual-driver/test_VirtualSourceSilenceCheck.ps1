@@ -6,7 +6,7 @@ Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'VirtualSourceSilenceCheck.ps1')
 $ready = 'EXTERNAL_VIRTUAL_READY'
 $failText = 'FAIL: no matching 440 Hz tone in the virtual WASAPI loopback. Unrelated energy, silence and synthetic driver tones do not qualify.'
-$valid = "EXTERNAL_VIRTUAL_READY`nVirtual PCM proof: frames=0 RMS=0.00000 peak=0.00000 matched440=0.00000 coherence=0.000`nVIRTUAL_EXTERNAL_PROOF frames=0 matched440=0.000000 coherence=0.0000"
+$valid = "EXTERNAL_VIRTUAL_READY`nVirtual PCM proof: frames=0 RMS=0.00000 peak=0.00000 matched440=0.00000 coherence=0.000`nVIRTUAL_EXTERNAL_PROOF frames=0 matched440=0.000000 coherence=0.0000 rms=0.000000 peak=0.000000"
 function Assert-Rejected([string]$name, [int]$code, [string]$stdout, [string]$stderr) {
   $failed = $false
   try {
@@ -21,8 +21,8 @@ if ($blank.control_phase -cne 'before' -or
   throw 'Correct idle virtual listener was rejected.'
 }
 $quiet = $valid.Replace('frames=0', 'frames=240000').Replace(
-  'matched440=0.000000', 'matched440=0.002999').Replace(
-  'coherence=0.0000', 'coherence=0.0300')
+  'matched440=0.000000 coherence=0.0000 rms=0.000000 peak=0.000000',
+  'matched440=0.001000 coherence=0.7071 rms=0.001000 peak=0.002000')
 $after = Test-LouderMeVirtualNoSource -ExitCode 3 -StdOut $quiet -StdErr $failText -Phase after
 if ($after.control_phase -cne 'after' -or
     $after.virtual_monitor_frames -ne 240000) {
@@ -45,4 +45,30 @@ Assert-Rejected 'coherence > 1' 3 ($valid.Replace('coherence=0.0000', 'coherence
 Assert-Rejected 'negative sign in amplitude' 3 ($valid.Replace('matched440=0.000000', 'matched440=-0.001000')) $failText
 Assert-Rejected 'nonfinite amplitude' 3 ($valid.Replace('matched440=0.000000', 'matched440=NaN')) $failText
 Assert-Rejected 'implausible sample count' 3 ($valid.Replace('frames=0', 'frames=10000001')) $failText
+Assert-Rejected 'non-440 background energy' 3 ($quiet.Replace('rms=0.001000 peak=0.002000','rms=0.014142 peak=0.020000')) $failText
+Assert-Rejected 'short high transient' 3 ($quiet.Replace('peak=0.002000','peak=0.020000')) $failText
+Assert-Rejected 'impossible RMS above peak' 3 ($quiet.Replace('peak=0.002000','peak=0.000100')) $failText
+Assert-Rejected 'zero frames but nonzero metrics' 3 ($valid.Replace('rms=0.000000 peak=0.000000','rms=0.001000 peak=0.002000')) $failText
+Assert-Rejected 'legacy missing energy proof' 3 ($valid.Replace(' rms=0.000000 peak=0.000000','')) $failText
+$positive = "EXTERNAL_VIRTUAL_READY" + [Environment]::NewLine +
+  "VIRTUAL_EXTERNAL_PROOF frames=192000 matched440=0.020000 coherence=0.8000 rms=0.017678 peak=0.025000" +
+  [Environment]::NewLine + "PASS: independent Windows process -> LouderMe virtual WASAPI loopback 440 Hz identity. No physical output or DSP was opened."
+$accepted = Test-LouderMeVirtualPositiveSource -ExitCode 0 -StdOut $positive -StdErr ''
+if ($accepted.virtual_rms -ne 0.017678 -or $accepted.virtual_peak -ne 0.025) {
+  throw 'Positive PCM receipt discarded the energy measurements.'
+}
+foreach ($bad in @(
+  $positive.Replace('peak=0.025000','peak=0.200000'),
+  $positive.Replace('rms=0.017678','rms=0.010000'),
+  $positive.Replace('coherence=0.8000','coherence=0.4000'),
+  $positive.Replace(' rms=0.017678 peak=0.025000',''),
+  ($positive + [Environment]::NewLine + 'VIRTUAL_EXTERNAL_PROOF malformed'),
+  ($positive + [Environment]::NewLine + 'PASS: physical output verified')
+)) {
+  $rejected = $false
+  try { [void](Test-LouderMeVirtualPositiveSource -ExitCode 0 -StdOut $bad -StdErr '') }
+  catch { $rejected = $true }
+  if (-not $rejected) { throw 'Unsafe positive virtual metric receipt was accepted.' }
+}
+Write-Host 'PASS: virtual positive evidence, energy/peak continuity and adversarial receipt checks (device-free).'
 Write-Host 'PASS: virtual no-source negative controls reject false tone, missing capture, duplicate evidence, invalid identity and crashes (device-free).'

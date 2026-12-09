@@ -22,6 +22,8 @@ function Get-Baseline([int]$boost) {
     source_binary_sha256 = ('d' * 64)
     physical_matched440_amplitude = $(if ($boost -eq 100) { 0.020 } else { 0.030 })
     physical_coherence = 0.81
+    physical_rms = $(if ($boost -eq 100) { 0.017459 } else { 0.026189 })
+    physical_peak = $(if ($boost -eq 100) { 0.034 } else { 0.051 })
     physical_monitor_frames = 192000
     virtual_processed_frames = 96000
     physical_queued_frames = 96000
@@ -42,6 +44,10 @@ function Get-Control([string]$phase) {
     stimulus_launched = $false
     bridge_failed_for_missing_tone = $true
     matched440_amplitude = 0.00001
+    physical_rms = 0.00001
+    physical_peak = 0.00002
+    physical_coherence = 0.012
+    dropped_frames = 0
     physical_monitor_frames = 96000
     virtual_processed_frames = 0
     physical_queued_frames = 0
@@ -92,6 +98,21 @@ try {
     throw "Correct 1.5x physical PCM gain evidence rejected: $good"
   }
 
+  $a = Get-Baseline 100; $b = Get-Baseline 150
+  $b.physical_peak = 0.2
+  Assert-Rejected 'persisted physical peak exceeds quiet bound' $a $b
+  $a = Get-Baseline 100; $b = Get-Baseline 150
+  $b.physical_rms = 0.01
+  Assert-Rejected 'persisted physical RMS inconsistent with coherence' $a $b
+  $a = Get-Baseline 100; $b = Get-Baseline 150
+  $b.Remove('physical_rms')
+  Assert-Rejected 'legacy physical evidence lacks all-channel energy' $a $b
+  $before = Get-Control before; $after = Get-Control after
+  $after.physical_rms = 0.014142; $after.physical_peak = 0.02
+  Assert-ControlRejected 'persisted non-440 physical control contamination' $before $after
+  $before = Get-Control before; $after = Get-Control after
+  $after.dropped_frames = 1
+  Assert-ControlRejected 'persisted physical control dropped PCM' $before $after
   $a = Get-Baseline 100; $b = Get-Baseline 150
   $a.physical_matched440_amplitude = 0.004
   $b.physical_matched440_amplitude = 0.006
@@ -332,6 +353,8 @@ try {
       independent_source_channels = 2
       virtual_matched440_amplitude = 0.011
       virtual_coherence = 0.75
+      virtual_rms = 0.010371
+      virtual_peak = 0.025
       speaker_map_verified = $true
       speaker_map_channels = 2
       speaker_map_min_own_amplitude = 0.011
@@ -359,6 +382,8 @@ try {
       virtual_monitor_frames = 0
       virtual_matched440_amplitude = 0.0
       virtual_coherence = 0.0
+      virtual_rms = 0.0
+      virtual_peak = 0.0
       physical_output_verified = $false
       global_windows_audio_verified = $false
       acoustic_spl_verified = $false
@@ -475,6 +500,21 @@ try {
     }
   }
 
+  $v = Get-VirtualProof; $v.virtual_peak = 0.2
+  Assert-VirtualRejected 'persisted virtual positive clipping' $v
+  $v = Get-VirtualProof; $v.virtual_rms = 0.005
+  Assert-VirtualRejected 'persisted virtual positive inconsistent coherence' $v
+  $v = Get-VirtualProof; $v.Remove('virtual_rms')
+  Assert-VirtualRejected 'legacy virtual positive omitted energy' $v
+  $v = Get-VirtualProof; $v.virtual_monitor_frames = 4000
+  Assert-VirtualRejected 'virtual receipt duration shorter than independent source' $v
+  $b = Get-VirtualSilence before; $a = Get-VirtualSilence after
+  $b.virtual_monitor_frames = 240000
+  $b.virtual_rms = 0.014142; $b.virtual_peak = 0.02
+  Assert-VirtualSilenceRejected 'non-440 virtual background retained in receipt' $b $a
+  $b = Get-VirtualSilence before; $a = Get-VirtualSilence after
+  $a.Remove('virtual_peak')
+  Assert-VirtualSilenceRejected 'legacy virtual silence lacks peak' $b $a
   $v = Get-VirtualProof; $v.virtual_monitor_frames = 0
   Assert-VirtualRejected 'no actual virtual monitor samples' $v
   $v = Get-VirtualProof; $v.virtual_matched440_amplitude = 0.001

@@ -8,7 +8,7 @@
   "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 33,
-  "current_phase": "#208 integrated 609bc1f2 after 4/4 exact workflows SUCCESS. #209 candidate 0a3131cc native and MSIX exact PR CI SUCCESS, push native SUCCESS; new contamination/route/cancel/dry-repeat regressions executed PASS and 21/21 EQ PCM revalidated. WDK 48412566095 and Android installed regression 48412566083 in progress at checkpoint; signed VM/external-app EQ/physical audio and stable updates pending.",
+  "current_phase": "#208 integrated 609bc1f2 after 4/4 exact workflows SUCCESS. #209 candidate 0a3131cc native and MSIX exact PR CI SUCCESS, push native SUCCESS; new contamination/route/cancel/dry-repeat regressions executed PASS and 21/21 EQ PCM revalidated. Android installed regression 48412566083 SUCCESS; WDK 48412566095 in progress at checkpoint; signed VM/external-app EQ/physical audio and stable updates pending.",
   "source_merge_sha": "609bc1f271cd66587ac70c53a76a5d218b95b2a3",
   "candidate_source_sha": "0a3131cceafa38f9ae5eda278138681a660b7f88",
   "owner_acceptance": false,
@@ -291,7 +291,7 @@
         "https://github.com/michels-lab/LouderMe/actions/runs/48412508915",
         "https://github.com/michels-lab/LouderMe/actions/runs/48412566119/job/148691842162"
       ],
-      "pending": "#208 integrated 609bc1f2 after 4/4 exact workflows SUCCESS. #209 candidate 0a3131cc native and MSIX exact PR CI SUCCESS, push native SUCCESS; new contamination/route/cancel/dry-repeat regressions executed PASS and 21/21 EQ PCM revalidated. WDK 48412566095 and Android installed regression 48412566083 in progress at checkpoint; signed VM/external-app EQ/physical audio and stable updates pending."
+      "pending": "#208 integrated 609bc1f2 after 4/4 exact workflows SUCCESS. #209 candidate 0a3131cc native and MSIX exact PR CI SUCCESS, push native SUCCESS; new contamination/route/cancel/dry-repeat regressions executed PASS and 21/21 EQ PCM revalidated. Android installed regression 48412566083 SUCCESS; WDK 48412566095 in progress at checkpoint; signed VM/external-app EQ/physical audio and stable updates pending."
     },
     {
       "id": "M12",
@@ -302,6 +302,6 @@
     }
   ],
   "master_sync_status": "MASTER_SYNC_BLOCKED",
-  "master_sync_reason": "Prior checkpoint verified on master 97cb3c60; reconcile latest #209 exact regression checkpoint.",
+  "master_sync_reason": "Synchronize current Android regression checkpoint against latest master row.",
   "next_action": "Reenter #209 exact WDK and installed Android CI; integrate only all applicable checks successful. Signed VM, real external-app gain/EQ, physical rollback and stable target updates still open."
 }

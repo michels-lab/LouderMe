@@ -1,6 +1,12 @@
 # LouderMe — project progress (2026-12-09 Monterrey)
 
-**33% → 33% (4/12 acceptance milestones).** #208 integrated 609bc1f2 after 4/4 exact workflows SUCCESS. #209 candidate 0a3131cc native and MSIX exact PR CI SUCCESS, push native SUCCESS; new contamination/route/cancel/dry-repeat regressions executed PASS and 21/21 EQ PCM revalidated. WDK 48412566095 and Android installed regression 48412566083 in progress at checkpoint; signed VM/external-app EQ/physical audio and stable updates pending.
+**33% → 33% (4/12 acceptance milestones).** #208 integrated 609bc1f2 after 4/4 exact workflows SUCCESS. #209 candidate 0a3131cc native and MSIX exact PR CI SUCCESS, push native SUCCESS; new contamination/route/cancel/dry-repeat regressions executed PASS and 21/21 EQ PCM revalidated. Android installed regression 48412566083 SUCCESS; WDK 48412566095 in progress at checkpoint; signed VM/external-app EQ/physical audio and stable updates pending.
+
+## 2026-12-09 — #209 Android regression checkpoint
+
+Exact candidate `0a3131cceafa38f9ae5eda278138681a660b7f88`: [Android CI 48412566083](https://github.com/michels-lab/LouderMe/actions/runs/48412566083) SUCCESS, including installed Home/About. 3/4 PR workflows successful (native, MSIX, Android); full WDK workflow still pending at this observation. No merge or new release; 4/12 acceptance milestones unchanged. Reenter existing #209, not a new implementation branch. The WDK gate and physical acceptance remain distinct.
+
+---
 
 ## 2026-12-09 — #209 exact native regression and handoff checkpoint
 

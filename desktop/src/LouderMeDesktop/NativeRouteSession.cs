@@ -24,7 +24,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
     internal bool ShutdownUnconfirmed => _shutdownUnconfirmed;
     internal OwnedBridgeShutdown.Outcome LastStopOutcome { get; private set; }
     internal int? LastExitCode { get; private set; }
-    private NativeRouteTransportReceipt? _childReceipt;
+    private TaskCompletionSource<NativeRouteTransportReceipt>? _childReceipt;
     internal NativeRouteTransportReceipt? LastTransportReceipt { get; private set; }
     internal bool CleanStopConfirmed => LastExitCode == 0 && LastTransportReceipt is not null &&
         LastStopOutcome != OwnedBridgeShutdown.Outcome.Terminated;
@@ -225,77 +225,81 @@ internal sealed class NativeRouteSession : IAsyncDisposable
         await _lifecycleGate.WaitAsync(cancellationToken);
         try
         {
-        if (_disposed) throw new ObjectDisposedException(nameof(NativeRouteSession));
-        if (IsRunning) throw new InvalidOperationException("Native audio route is already running or termination is unconfirmed.");
-        if (_process is not null) await StopOwnedAsync(); // only reap a confirmed exited child
-        // Always begin at unity. Higher boost requires an explicit later action.
-        var inspection = await InspectPairAsync(snapshot, sourceId, outputId, cancellationToken);
-        if (!inspection.StaticLabPreflightReady)
-            throw new InvalidOperationException(inspection.Message);
+            if (_disposed) throw new ObjectDisposedException(nameof(NativeRouteSession));
+            if (IsRunning) throw new InvalidOperationException("Native audio route is already running or termination is unconfirmed.");
+            if (_process is not null) await StopOwnedAsync(); // only reap a confirmed exited child
+            // Always begin at unity. Higher boost requires an explicit later action.
+            var inspection = await InspectPairAsync(snapshot, sourceId, outputId, cancellationToken);
+            if (!inspection.StaticLabPreflightReady)
+                throw new InvalidOperationException(inspection.Message);
 
-        var child = NewChild();
-        child.StartInfo.RedirectStandardInput = true;
-        foreach (var arg in new[] {
-            "--source-id", sourceId, "--output-id", outputId, "--boost", "100",
-            "--interactive-controls", "--confirm-experimental"
-        }) child.StartInfo.ArgumentList.Add(arg);
-        var started = new TaskCompletionSource<bool>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
-        // Every child starts with a fresh epoch; queued UI dispatches from a
-        // previous session must not appear as this session's live counters.
-        long epoch = Interlocked.Increment(ref _sessionEpoch);
-        try
-        {
-            if (!child.Start()) throw new InvalidOperationException("Own DSP bridge could not launch.");
-            _process = child; // retain ownership immediately after launch
-            _shutdownUnconfirmed = false;
-            LastExitCode = null;
-            _childReceipt = null;
-            LastTransportReceipt = null;
-            child.StandardInput.AutoFlush = true;
-            _stdoutDrain = DrainAsync(child.StandardOutput, line =>
+            var child = NewChild();
+            child.StartInfo.RedirectStandardInput = true;
+            foreach (var arg in new[] {
+                "--source-id", sourceId, "--output-id", outputId, "--boost", "100",
+                "--interactive-controls", "--confirm-experimental"
+            }) child.StartInfo.ArgumentList.Add(arg);
+            var started = new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            // Every child starts with a fresh epoch; queued UI dispatches from a
+            // previous session must not appear as this session's live counters.
+            long epoch = Interlocked.Increment(ref _sessionEpoch);
+            try
             {
-                if (ReferenceEquals(_process, child) && SessionEpoch == epoch &&
-                    !_shutdownUnconfirmed && NativeRouteControlProtocol.IsReady(line))
+                if (!child.Start()) throw new InvalidOperationException("Own DSP bridge could not launch.");
+                _process = child; // retain ownership immediately after launch
+                _shutdownUnconfirmed = false;
+                LastExitCode = null;
+                // The final receipt holder is per child, never shared across
+                // delayed stdout callbacks from a prior process.
+                var childReceipt = new TaskCompletionSource<NativeRouteTransportReceipt>(
+                    TaskCreationOptions.RunContinuationsAsynchronously);
+                _childReceipt = childReceipt;
+                LastTransportReceipt = null;
+                child.StandardInput.AutoFlush = true;
+                _stdoutDrain = DrainAsync(child.StandardOutput, line =>
                 {
-                    started.TrySetResult(true);
-                    StatusChanged?.Invoke(
-                        "WASAPI streams started at 100%. Real external-app audio and acoustic gain are not yet verified.", epoch);
-                }
-                else if (ReferenceEquals(_process, child) &&
-                    NativeRouteTransportReceipt.TryParse(line, out var finalReceipt))
-                {
-                    // Accept final accounting from the owned process even
-                    // after Stop has invalidated its live UI epoch.
-                    Interlocked.Exchange(ref _childReceipt, finalReceipt);
-                }
-                else if (NativeRouteControlProtocol.TryParseReceipt(
-                    line, out var receipt))
-                {
-                    AcceptReceipt(child, epoch, receipt);
-                }
-                else if (ReferenceEquals(_process, child) &&
-                    SessionEpoch == epoch &&
-                    NativeRouteTelemetry.TryParse(line, out var sample) && sample is not null)
-                {
-                    // Publish only strictly parsed counters from the current
-                    // child. A stale exited session cannot update the UI.
-                    // A PCM frame may be silent; never claim acoustic proof.
-                    TransportChanged?.Invoke(sample, epoch);
-                }
-            }, started);
-            _stderrDrain = DrainAsync(child.StandardError, _ => { }, null);
-            await started.Task.WaitAsync(TimeSpan.FromSeconds(12), cancellationToken);
-            if (child.HasExited)
-                throw new InvalidOperationException("Native bridge exited before a stable session.");
-            _ = ObserveExitAsync(child, epoch);
-        }
-        catch
-        {
-            if (ReferenceEquals(_process, child)) await StopOwnedAsync();
-            else child.Dispose();
-            throw;
-        }
+                    if (ReferenceEquals(_process, child) && SessionEpoch == epoch &&
+                        !_shutdownUnconfirmed && NativeRouteControlProtocol.IsReady(line))
+                    {
+                        started.TrySetResult(true);
+                        StatusChanged?.Invoke(
+                            "WASAPI streams started at 100%. Real external-app audio and acoustic gain are not yet verified.", epoch);
+                    }
+                    else if (ReferenceEquals(_process, child) &&
+                        NativeRouteTransportReceipt.TryParse(line, out var finalReceipt))
+                    {
+                        // Accept final accounting from the owned process even
+                        // after Stop has invalidated its live UI epoch.
+                        if (finalReceipt is not null) childReceipt.TrySetResult(finalReceipt);
+                    }
+                    else if (NativeRouteControlProtocol.TryParseReceipt(
+                        line, out var receipt))
+                    {
+                        AcceptReceipt(child, epoch, receipt);
+                    }
+                    else if (ReferenceEquals(_process, child) &&
+                        SessionEpoch == epoch &&
+                        NativeRouteTelemetry.TryParse(line, out var sample) && sample is not null)
+                    {
+                        // Publish only strictly parsed counters from the current
+                        // child. A stale exited session cannot update the UI.
+                        // A PCM frame may be silent; never claim acoustic proof.
+                        TransportChanged?.Invoke(sample, epoch);
+                    }
+                }, started);
+                _stderrDrain = DrainAsync(child.StandardError, _ => { }, null);
+                await started.Task.WaitAsync(TimeSpan.FromSeconds(12), cancellationToken);
+                if (child.HasExited)
+                    throw new InvalidOperationException("Native bridge exited before a stable session.");
+                _ = ObserveExitAsync(child, epoch);
+            }
+            catch
+            {
+                if (ReferenceEquals(_process, child)) await StopOwnedAsync();
+                else child.Dispose();
+                throw;
+            }
         }
         finally { _lifecycleGate.Release(); }
     }
@@ -489,7 +493,8 @@ internal sealed class NativeRouteSession : IAsyncDisposable
                     try { await _stdoutDrain.WaitAsync(TimeSpan.FromSeconds(2)); }
                     catch (Exception ex) when (ex is TimeoutException or IOException) { }
                 }
-                LastTransportReceipt = Volatile.Read(ref _childReceipt);
+                LastTransportReceipt = _childReceipt?.Task.IsCompletedSuccessfully == true
+                    ? _childReceipt.Task.Result : null;
             }
             catch
             {
@@ -498,6 +503,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
             }
 
             _process = null;
+            _childReceipt = null;
             _shutdownUnconfirmed = false;
             child.Dispose();
             StatusChanged?.Invoke(CleanStopConfirmed

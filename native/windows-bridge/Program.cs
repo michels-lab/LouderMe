@@ -48,16 +48,16 @@ internal static class Program
         RouteContinuityGuard? continuity = null;
         try
         {
-        for (int attempt = 1; attempt <= attempts; attempt++)
-        {
-            int exit = RunSingleSession(args, defaultRouteFence, ref continuity);
-            if (exit != 75 || attempt == attempts) return exit;
-            Console.Error.WriteLine(
-                $"Experimental route interrupted. Same endpoint IDs only; " +
-                $"retry {attempt}/{attempts - 1} after 2 seconds.");
-            Thread.Sleep(TimeSpan.FromSeconds(2));
-        }
-        return 75;
+            for (int attempt = 1; attempt <= attempts; attempt++)
+            {
+                int exit = RunSingleSession(args, defaultRouteFence, ref continuity);
+                if (exit != 75 || attempt == attempts) return exit;
+                Console.Error.WriteLine(
+                    $"Experimental route interrupted. Same endpoint IDs only; " +
+                    $"retry {attempt}/{attempts - 1} after 2 seconds.");
+                Thread.Sleep(TimeSpan.FromSeconds(2));
+            }
+            return 75;
         }
         finally { continuity?.Dispose(); }
     }
@@ -852,9 +852,12 @@ internal static class Program
             routeGuard.RequireSafe();
             defaultRouteFence.VerifyOrPin(enumerator);
             formatEpoch.EnsureUnchanged(source.AudioClient.MixFormat, physical.AudioClient.MixFormat);
+            int remainingBytes = buffer.BufferedBytes;
+            if (remainingBytes % outputFormat.BlockAlign != 0)
+                throw new InvalidDataException("Stopped render queue has a partial PCM frame.");
             var transport = PcmTransportReceipt.Validate(
                 Interlocked.Read(ref outputFrames), playbackReader.PayloadFramesRead,
-                playbackReader.SuppressedPayloadFrames, buffer.BufferedBytes / outputFormat.BlockAlign,
+                playbackReader.SuppressedPayloadFrames, remainingBytes / outputFormat.BlockAlign,
                 Interlocked.Read(ref queueResets));
             Console.WriteLine($"NATIVE_PCM_TRANSPORT_RECEIPT queued={transport.Enqueued} " +
                 $"submitted={transport.Submitted} suppressed={transport.Suppressed} " +

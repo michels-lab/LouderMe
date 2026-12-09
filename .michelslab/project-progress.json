@@ -309,7 +309,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "MASTER_SYNC_BLOCKED",
-  "master_sync_reason": "Reconcile latest #210 checkpoint against current master row; local source receipt first.",
+  "master_sync_status": "synchronized",
+  "master_sync_reason": "Verified live master commit 381a34b29c18cd33fa9915ae1b2cedebbd279ce8: same phase, merge, candidate and 4/12.",
   "next_action": "Verify #210 exact native, WDK, MSIX and Android compatibility CI; repair red gates, merge only when complete. Signed VM and physical acceptance remain separate."
 }

@@ -4,6 +4,8 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'IndependentGainCheck.ps1')
+. (Join-Path $PSScriptRoot 'LabEvidenceDirectory.ps1')
+. (Join-Path $PSScriptRoot 'DefaultRenderGuard.ps1')
 
 $dir = Join-Path ([IO.Path]::GetTempPath()) "LouderMe-IndependentProof-$([guid]::NewGuid())"
 [void](New-Item -ItemType Directory -Path $dir -Force)
@@ -547,6 +549,118 @@ try {
   Write-Pair (Get-Baseline 100) (Get-Baseline 150)
   Reject-Default 'historical explicit receipt' $roles
   Write-Host 'PASS: same-session default-selected A/B and six adversarial source/role fixtures (no hardware).'
+
+  # Complete synthetic v2 bundle: no VM/device, all four physical and three
+  # virtual records plus independently approved kit and cleanup metadata.
+  Write-DefaultPair $lo $hi $roles $roles
+  Write-Virtual (Get-VirtualProof)
+  Write-ValidVirtualSilence
+  $kitHash = '7' * 64; $kitSource = '8' * 40; $kitRun = '123456'
+  $orig = "DEFAULT_RENDER_ROLES console=$('1'*64) multimedia=$('2'*64) communications=$('e'*64)"
+  $defaultHash = '3' * 64
+  $syntheticFiles = [ordered]@{
+    'lab-session.lock' = $SessionId
+    'lab-metadata.txt' = (@(
+      "LAB_SESSION_ID=$SessionId", "KIT_APPROVED_SHA256=$kitHash",
+      "KIT_SOURCE_SHA=$kitSource", "KIT_ACTIONS_RUN_ID=$kitRun",
+      'KIT_RUNTIME_PROVENANCE=PASS', 'DRIVER_PACKAGE_SIGNATURE=VALID_LOCAL_VM',
+      'WINDOWS_DEFAULT_DEVICE_CHANGE=MANUAL_OPERATOR_ONLY',
+      'SPEAKER_AUDIO_MEASUREMENT=NOT_PERFORMED', 'PRODUCTION_SIGNING=NOT_VERIFIED',
+      "DEFAULT_RENDER_SHA256_BEFORE=$defaultHash"
+    ) -join [Environment]::NewLine)
+    'independent-app-boost-ratio.txt' = '1.500'
+    'operator-default-route-restored.txt' = 'MANUAL_DEFAULT_ROUTE_RESTORED=PASS'
+    'default-render-identity-after-cleanup.txt' = "DEFAULT_RENDER_UNCHANGED=PASS`nSHA256=$defaultHash"
+    'lab-input-integrity-after-cleanup.txt' = 'INPUTS_UNCHANGED=PASS'
+    'kit-provenance-after-cleanup.txt' = 'KIT_RUNTIME_PROVENANCE=PASS'
+  }
+  foreach ($name in $syntheticFiles.Keys) {
+    Set-Content -LiteralPath (Join-Path $dir $name) -Value $syntheticFiles[$name]
+  }
+  $allNames = @(Get-LouderMeDefaultRouteEvidenceNames -IncludeCleanup)
+  $bundle = New-LouderMeDefaultRouteReceipt -SessionId $SessionId -Original $orig -Approved $roles `
+    -Restored $orig -AfterCleanup $orig -VirtualHash ('a'*64) -KitSha256 $kitHash `
+    -KitSourceSha $kitSource -KitRunId $kitRun -GainRatio 1.5
+  $bundle.schema_version = 2
+  $bundle.evidence_sha256 = Get-LouderMeLabEvidenceDigests -EvidenceDir $dir -Names $allNames
+  # Also exercise actual JSON serialization/deserialization, not just a live hashtable.
+  $bundle = $bundle | ConvertTo-Json -Depth 5 | ConvertFrom-Json -AsHashtable
+  function Invoke-Bundle($proof, [string]$expectedKit = $kitHash) {
+    Test-LouderMeDefaultRouteBundle -EvidenceDir $dir -Receipt $proof -ExpectedSessionId $SessionId `
+      -ExpectedKitSha256 $expectedKit -ExpectedKitSourceSha $kitSource -ExpectedKitRunId $kitRun
+  }
+  if ([Math]::Abs((Invoke-Bundle $bundle) - 1.5) -gt 0.000001) {
+    throw 'Complete evidence-bound default-route bundle rejected.'
+  }
+  function Reject-Bundle([string]$label, [scriptblock]$action) {
+    $failed = $false
+    try { & $action | Out-Null } catch { $failed = $true }
+    if (-not $failed) { throw "Default-route bundle false positive: $label" }
+  }
+  function Copy-Bundle($proof) { return ($proof | ConvertTo-Json -Depth 5 | ConvertFrom-Json -AsHashtable) }
+  Reject-Bundle 'wrong independently approved kit' { Invoke-Bundle $bundle ('9'*64) }
+  $bad = Copy-Bundle $bundle; $bad.schema_version = 1
+  Reject-Bundle 'historical unbound receipt' { Invoke-Bundle $bad }
+  $bad = Copy-Bundle $bundle; $bad.equalizer_proven = $true
+  Reject-Bundle 'inflated EQ claim' { Invoke-Bundle $bad }
+  $bad = Copy-Bundle $bundle; $bad.owned_device_cleanup_verified = 'true'
+  Reject-Bundle 'string instead of cleanup boolean' { Invoke-Bundle $bad }
+  $bad = Copy-Bundle $bundle; $bad.gain_ratio_150_to_100 = 1.55
+  Reject-Bundle 'ratio does not match samples' { Invoke-Bundle $bad }
+  $bad = Copy-Bundle $bundle; $bad.evidence_sha256.Remove('virtual-no-source-after.json')
+  Reject-Bundle 'omitted negative evidence digest' { Invoke-Bundle $bad }
+  $bad = Copy-Bundle $bundle; $bad.evidence_sha256['unknown.txt'] = ('a'*64)
+  Reject-Bundle 'unexpected evidence digest' { Invoke-Bundle $bad }
+  $target = Join-Path $dir 'independent-source-result-150.json'
+  $originalMeasurements = @{}
+  foreach ($name in @(Get-LouderMeDefaultRouteEvidenceNames)) {
+    $originalMeasurements[$name] = [IO.File]::ReadAllBytes((Join-Path $dir $name))
+  }
+  try {
+    [IO.File]::AppendAllText($target, ' ')
+    Reject-Bundle 'changed otherwise valid measurement bytes after acceptance' { Invoke-Bundle $bundle }
+    $hi.physical_matched440_amplitude = 0.021
+    Write-DefaultPair $lo $hi $roles $roles
+    $bad = Copy-Bundle $bundle
+    $bad.evidence_sha256 = Get-LouderMeLabEvidenceDigests -EvidenceDir $dir -Names $allNames
+    Reject-Bundle 'rehashing ineffective gain cannot bypass numeric gate' { Invoke-Bundle $bad }
+  } finally {
+    $hi.physical_matched440_amplitude = 0.030
+    foreach ($name in $originalMeasurements.Keys) {
+      [IO.File]::WriteAllBytes((Join-Path $dir $name), $originalMeasurements[$name])
+    }
+  }
+  $metadataPath = Join-Path $dir 'lab-metadata.txt'
+  $originalBytes = [IO.File]::ReadAllBytes($metadataPath)
+  try {
+    Add-Content -LiteralPath $metadataPath -Value "kit_source_sha=$kitSource"
+    $bad = Copy-Bundle $bundle
+    $bad.evidence_sha256 = Get-LouderMeLabEvidenceDigests -EvidenceDir $dir -Names $allNames
+    Reject-Bundle 'duplicate case-alias intake field despite new digests' { Invoke-Bundle $bad }
+  } finally { [IO.File]::WriteAllBytes($metadataPath, $originalBytes) }
+  $cleanupPath = Join-Path $dir 'default-render-identity-after-cleanup.txt'
+  $originalBytes = [IO.File]::ReadAllBytes($cleanupPath)
+  try {
+    Set-Content -LiteralPath $cleanupPath -Value "DEFAULT_RENDER_UNCHANGED=PASS`nSHA256=$('4'*64)"
+    $bad = Copy-Bundle $bundle
+    $bad.evidence_sha256 = Get-LouderMeLabEvidenceDigests -EvidenceDir $dir -Names $allNames
+    Reject-Bundle 'wrong cleanup fingerprint despite new digests' { Invoke-Bundle $bad }
+  } finally { [IO.File]::WriteAllBytes($cleanupPath, $originalBytes) }
+  $lockPath = Join-Path $dir 'lab-session.lock'
+  $originalBytes = [IO.File]::ReadAllBytes($lockPath)
+  try {
+    Set-Content -LiteralPath $lockPath -Value ([guid]::NewGuid().ToString('D'))
+    $bad = Copy-Bundle $bundle
+    $bad.evidence_sha256 = Get-LouderMeLabEvidenceDigests -EvidenceDir $dir -Names $allNames
+    Reject-Bundle 'cross-session lock despite new digests' { Invoke-Bundle $bad }
+  } finally { [IO.File]::WriteAllBytes($lockPath, $originalBytes) }
+  Reject-Bundle 'path traversal evidence filename' { Get-LouderMeLabEvidenceDigests -EvidenceDir $dir -Names @('../lab-session.lock') }
+  Reject-Bundle 'duplicate evidence filename' { Get-LouderMeLabEvidenceDigests -EvidenceDir $dir -Names @('lab-session.lock','lab-session.lock') }
+  if ([Math]::Abs((Invoke-Bundle $bundle) - 1.5) -gt 0.000001) {
+    throw 'Original evidence bundle did not survive adversarial fixtures.'
+  }
+  Write-Host 'PASS: evidence-bound v2 default route bundle, exact digest set, independent metadata, cleanup and numeric replay; 14 adversarial fixtures (no devices).'
+
   Write-Host 'PASS: Windows source gain validates session-bound 100/150 records, before/after silence controls and 41+ adversarial fixtures; no audio device used.'
 } finally {
   Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue

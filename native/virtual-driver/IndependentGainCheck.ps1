@@ -338,3 +338,102 @@ function Test-LouderMeIndependentGain {
   }
   return $ratio
 }
+
+# Offline review of a complete schema-v2 default-route receipt. The caller
+# supplies kit and session identities from independent trusted intake, never
+# infers them from the receipt being reviewed. No device/audio operations.
+# Requires DefaultRenderGuard.ps1 and LabEvidenceDirectory.ps1 loaded.
+function Test-LouderMeDefaultRouteBundle {
+  param(
+    [Parameter(Mandatory)][string]$EvidenceDir,
+    [Parameter(Mandatory)][System.Collections.IDictionary]$Receipt,
+    [Parameter(Mandatory)][string]$ExpectedSessionId,
+    [Parameter(Mandatory)][string]$ExpectedKitSha256,
+    [Parameter(Mandatory)][string]$ExpectedKitSourceSha,
+    [Parameter(Mandatory)][string]$ExpectedKitRunId
+  )
+  if ($Receipt.schema_version -isnot [ValueType] -or $Receipt.schema_version -is [bool] -or
+      $Receipt.schema_version -ne 2 -or
+      $Receipt.evidence_sha256 -isnot [System.Collections.IDictionary]) {
+    throw 'A complete schema-v2 evidence-bound receipt is required.'
+  }
+  $names = @(Get-LouderMeDefaultRouteEvidenceNames -IncludeCleanup)
+  $before = Get-LouderMeLabEvidenceDigests -EvidenceDir $EvidenceDir -Names $names
+  Assert-LouderMeLabEvidenceDigests -Expected $before -Actual $Receipt.evidence_sha256
+  if ((Get-Content -LiteralPath (Join-Path $EvidenceDir 'lab-session.lock') -Raw).Trim() -cne $ExpectedSessionId) {
+    throw 'Evidence directory session lock mismatch.'
+  }
+  # Check the independently approved identities against the original intake
+  # and refuse missing, duplicated, or case-alias metadata keys.
+  $metadata = @(Get-Content -LiteralPath (Join-Path $EvidenceDir 'lab-metadata.txt'))
+  $required = [ordered]@{
+    LAB_SESSION_ID = $ExpectedSessionId
+    KIT_APPROVED_SHA256 = $ExpectedKitSha256
+    KIT_SOURCE_SHA = $ExpectedKitSourceSha
+    KIT_ACTIONS_RUN_ID = $ExpectedKitRunId
+    KIT_RUNTIME_PROVENANCE = 'PASS'
+    DRIVER_PACKAGE_SIGNATURE = 'VALID_LOCAL_VM'
+    WINDOWS_DEFAULT_DEVICE_CHANGE = 'MANUAL_OPERATOR_ONLY'
+    SPEAKER_AUDIO_MEASUREMENT = 'NOT_PERFORMED'
+    PRODUCTION_SIGNING = 'NOT_VERIFIED'
+  }
+  foreach ($key in $required.Keys) {
+    $keyMatches = @($metadata | Where-Object { $_ -imatch ('^' + [regex]::Escape($key) + '=') })
+    if ($keyMatches.Count -ne 1 -or $keyMatches[0] -cne "$key=$($required[$key])") {
+      throw "Missing, duplicate or mismatched intake metadata: $key"
+    }
+  }
+  $fingerprint = @($metadata | Where-Object { $_ -imatch '^DEFAULT_RENDER_SHA256_BEFORE=' })
+  if ($fingerprint.Count -ne 1 -or $fingerprint[0] -cnotmatch '\ADEFAULT_RENDER_SHA256_BEFORE=([a-f0-9]{64})\z') {
+    throw 'Original default fingerprint missing or ambiguous.'
+  }
+  $defaultHash = $fingerprint[0].Substring('DEFAULT_RENDER_SHA256_BEFORE='.Length)
+  $cleanup = @(Get-Content -LiteralPath (Join-Path $EvidenceDir 'default-render-identity-after-cleanup.txt'))
+  if ($cleanup.Count -ne 2 -or $cleanup[0] -cne 'DEFAULT_RENDER_UNCHANGED=PASS' -or
+      $cleanup[1] -cne "SHA256=$defaultHash") { throw 'Default cleanup fingerprint mismatch.' }
+  foreach ($entry in @(
+    @('operator-default-route-restored.txt', 'MANUAL_DEFAULT_ROUTE_RESTORED=PASS'),
+    @('lab-input-integrity-after-cleanup.txt', 'INPUTS_UNCHANGED=PASS'),
+    @('kit-provenance-after-cleanup.txt', 'KIT_RUNTIME_PROVENANCE=PASS')
+  )) {
+    if ((Get-Content -LiteralPath (Join-Path $EvidenceDir $entry[0]) -Raw).Trim() -cne $entry[1]) {
+      throw "Missing exact cleanup marker: $($entry[0])"
+    }
+  }
+  $ratio = Test-LouderMeIndependentGain -EvidenceDir $EvidenceDir -ExpectedSessionId $ExpectedSessionId `
+    -RequireVirtualProof -ExpectedDefaultRoles $Receipt.approved_roles
+  if ((Get-Content -LiteralPath (Join-Path $EvidenceDir 'independent-app-boost-ratio.txt') -Raw).Trim() -cne
+      $ratio.ToString('F3', [Globalization.CultureInfo]::InvariantCulture)) {
+    throw 'Stored gain ratio differs from validated samples.'
+  }
+  $canonical = New-LouderMeDefaultRouteReceipt -SessionId $ExpectedSessionId `
+    -Original $Receipt.original_roles -Approved $Receipt.approved_roles `
+    -Restored $Receipt.restored_roles -AfterCleanup $Receipt.after_owned_device_removal_roles `
+    -VirtualHash $Receipt.virtual_endpoint_sha256 -KitSha256 $ExpectedKitSha256 `
+    -KitSourceSha $ExpectedKitSourceSha -KitRunId $ExpectedKitRunId -GainRatio $ratio
+  $canonical.schema_version = 2
+  $canonical.evidence_sha256 = $before
+  if ($Receipt.Count -ne $canonical.Count) { throw 'Unexpected default-route receipt fields.' }
+  foreach ($key in $canonical.Keys) {
+    if (@($Receipt.Keys | Where-Object { $_ -ceq $key }).Count -ne 1) {
+      throw "Missing or aliased receipt field: $key"
+    }
+    if ($key -ceq 'evidence_sha256') { continue }
+    $expected = $canonical[$key]
+    $actual = $Receipt[$key]
+    if ($key -ceq 'gain_ratio_150_to_100') {
+      if ($actual -isnot [ValueType] -or $actual -is [bool] -or
+          -not [double]::IsFinite([double]$actual) -or
+          [Math]::Abs([double]$actual - $ratio) -gt 0.000000001) {
+        throw 'Receipt gain does not match measured A/B.'
+      }
+    } elseif ($expected -is [bool]) {
+      if ($actual -isnot [bool] -or $actual -ne $expected) { throw "Receipt claim mismatch: $key" }
+    } elseif ($expected -is [string]) {
+      if ($actual -isnot [string] -or $actual -cne $expected) { throw "Receipt identity mismatch: $key" }
+    } elseif ($actual -ne $expected) { throw "Receipt value mismatch: $key" }
+  }
+  $after = Get-LouderMeLabEvidenceDigests -EvidenceDir $EvidenceDir -Names $names
+  Assert-LouderMeLabEvidenceDigests -Expected $before -Actual $after
+  return $ratio
+}

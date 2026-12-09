@@ -471,3 +471,33 @@ The command is **read-only**; it prints only one SHA-256 and returns a failure w
 Initialization and shutdown are PASSIVE_LEVEL lifecycle operations. PCM copies and buffer detachment share the spin lock; retired storage is wiped and freed outside the lock. Callers must still retain the miniport object through all callbacks and serialize lifecycle activation with teardown. A nonempty null input invalidates old FIFO content. Host fixtures race callbacks against shutdown and check zero output after shutdown/reinitialize. No driver installation or physical acceptance is implied.
 
 Lab teardown now removes only a uniquely observed, confirmed instance after this session's install attempt. If Devcon fails before a specific instance is confirmed, the script does not guess based on the root-ID pattern; revert the required disposable VM snapshot. Final route PASS is emitted only after successful cleanup and default/input integrity checks. Default fingerprint subprocesses have bounded deadlines. No test-signing or installation is performed by source CI.
+
+### Review the default-route evidence bundle offline (schema 2)
+
+The optional manual-default mode now emits a final `default-route-session-proof.json`
+only after the original measurement bytes survive manual restoration and owned
+PnP cleanup, the exact 14-record digest manifest matches, and the numerical
+100/150 + virtual/physical before/after silence gate is replayed. The receipt
+is not an authenticated signature; an untrusted producer could fabricate
+an entire consistent bundle. It detects missing, modified or mixed records
+relative to a trusted intake and prior receipt, and does not prove acoustic
+SPL, EQ, production signing or arbitrary applications.
+
+Review from a trusted checkout, with independently recorded session UUID,
+kit SHA-256, kit source SHA and Actions run ID (not values copied from the
+receipt under review):
+
+```powershell
+. ./LabEvidenceDirectory.ps1
+. ./DefaultRenderGuard.ps1
+. ./IndependentGainCheck.ps1
+$proof = Get-Content -LiteralPath (Join-Path $EvidenceDir 'default-route-session-proof.json') -Raw |
+  ConvertFrom-Json -AsHashtable
+Test-LouderMeDefaultRouteBundle -EvidenceDir $EvidenceDir -Receipt $proof `
+  -ExpectedSessionId $ExpectedSessionId -ExpectedKitSha256 $ExpectedKitSha256 `
+  -ExpectedKitSourceSha $ExpectedKitSourceSha -ExpectedKitRunId $ExpectedKitRunId
+```
+
+Schema-1 historical receipts remain historical, not equivalent to this gate.
+Keep evidence local/redacted; no recording, upload, device access or new
+VM operation is needed for this read-only review.

@@ -29,9 +29,10 @@ function Get-LouderMeDefaultRenderFingerprint {
   if (-not (Test-Path -LiteralPath $BridgeDll -PathType Leaf)) {
     throw 'The read-only WASAPI bridge is not present; refusing driver installation.'
   }
-  $lines = @(& dotnet $BridgeDll --default-render-fingerprint 2>&1)
-  $exitCode = $LASTEXITCODE
-  return Test-LouderMeDefaultRenderFingerprint -ExitCode $exitCode -Output ($lines -join "`n")
+  . (Join-Path $PSScriptRoot 'LabProcessGuard.ps1')
+  $result = Invoke-LouderMeLabFiniteProcess -Executable 'dotnet' `
+    -Arguments @($BridgeDll, '--default-render-fingerprint') -TimeoutMs 15000 -MaximumCharacters 4096
+  return Test-LouderMeDefaultRenderFingerprint -ExitCode $result.ExitCode -Output ($result.StdOut + "`n" + $result.StdErr)
 }
 
 function Assert-LouderMeDefaultRenderUnchanged {
@@ -46,4 +47,29 @@ function Assert-LouderMeDefaultRenderUnchanged {
       $Expected -cne $Actual) {
     throw "Windows default render changed or became unobservable during $Phase. Stop LAB audio, remove only the owned driver, and restore the VM snapshot."
   }
+}
+
+# Pure ownership decision. No PnP calls, no automatic cleanup of a merely
+# matching root ID. An absent confirmed instance requires no deletion.
+function Get-LouderMeLabCleanupPlan {
+  [CmdletBinding()]
+  param(
+    [Parameter(Mandatory)][bool]$InstallAttempted,
+    [AllowNull()][AllowEmptyString()][string]$ConfirmedInstance,
+    [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$ObservedIds
+  )
+  $failure = $null
+  $remove = $false
+  if (-not $InstallAttempted -or [string]::IsNullOrWhiteSpace($ConfirmedInstance)) {
+    if ($ObservedIds.Count -ne 0) {
+      $failure = 'Unowned or partial LAB install detected; no device removal. Restore VM snapshot.'
+    }
+  } else {
+    $matching = @($ObservedIds | Where-Object { $_ -ceq $ConfirmedInstance })
+    if ($matching.Count -eq 1) { $remove = $true }
+    if ($matching.Count -gt 1 -or $ObservedIds.Count -ne $matching.Count) {
+      $failure = 'Ambiguous LAB device inventory; leave unrelated instances alone and restore VM snapshot.'
+    }
+  }
+  return [pscustomobject]@{ RemoveConfirmed = $remove; Failure = $failure }
 }

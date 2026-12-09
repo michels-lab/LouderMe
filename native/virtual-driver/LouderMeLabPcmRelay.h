@@ -152,24 +152,51 @@ public:
     _IRQL_requires_max_(PASSIVE_LEVEL)
     NTSTATUS Initialize()
     {
-        if (m_Buffer != NULL)
+        // Lifetime management runs at PASSIVE_LEVEL. Publish/Consume
+        // access the buffer only under the spin lock, including teardown.
+        KIRQL oldIrql;
+        KeAcquireSpinLock(&m_Lock, &oldIrql);
+        const BOOLEAN alreadyInitialized = m_Buffer != NULL;
+        KeReleaseSpinLock(&m_Lock, oldIrql);
+        if (alreadyInitialized)
             return STATUS_INVALID_DEVICE_STATE;
-        m_Buffer = (BYTE*)ExAllocatePool2(
+        BYTE* fresh = (BYTE*)ExAllocatePool2(
             POOL_FLAG_NON_PAGED, Capacity, MINWAVERT_POOLTAG);
-        if (m_Buffer == NULL)
+        if (fresh == NULL)
             return STATUS_INSUFFICIENT_RESOURCES;
-        RtlZeroMemory(m_Buffer, Capacity);
+        RtlZeroMemory(fresh, Capacity);
+        KeAcquireSpinLock(&m_Lock, &oldIrql);
+        if (m_Buffer != NULL)
+        {
+            KeReleaseSpinLock(&m_Lock, oldIrql);
+            RtlSecureZeroMemory(fresh, Capacity);
+            ExFreePoolWithTag(fresh, MINWAVERT_POOLTAG);
+            return STATUS_INVALID_DEVICE_STATE;
+        }
+        m_Read = m_Write = m_Count = 0;
+        m_HaveFormat = FALSE;
+        m_Buffer = fresh;
+        KeReleaseSpinLock(&m_Lock, oldIrql);
         return STATUS_SUCCESS;
     }
 
     _IRQL_requires_max_(PASSIVE_LEVEL)
     VOID Shutdown()
     {
-        if (m_Buffer != NULL)
+        // Detach under the SAME lock used by all PCM copies. After
+        // detachment, no new callback can dereference the retired buffer.
+        // Wipe/free at PASSIVE_LEVEL outside the spin lock.
+        KIRQL oldIrql;
+        KeAcquireSpinLock(&m_Lock, &oldIrql);
+        BYTE* retired = m_Buffer;
+        m_Buffer = NULL;
+        m_Read = m_Write = m_Count = 0;
+        m_HaveFormat = FALSE;
+        KeReleaseSpinLock(&m_Lock, oldIrql);
+        if (retired != NULL)
         {
-            RtlSecureZeroMemory(m_Buffer, Capacity);
-            ExFreePoolWithTag(m_Buffer, MINWAVERT_POOLTAG);
-            m_Buffer = NULL;
+            RtlSecureZeroMemory(retired, Capacity);
+            ExFreePoolWithTag(retired, MINWAVERT_POOLTAG);
         }
     }
 
@@ -189,9 +216,9 @@ public:
         _In_ ULONG bytes,
         _In_ const WAVEFORMATEXTENSIBLE* format)
     {
-        if (m_Buffer == NULL || data == NULL || bytes == 0)
+        if (bytes == 0)
             return;
-        if (!Supported(format) ||
+        if (data == NULL || !Supported(format) ||
             bytes % format->Format.nBlockAlign != 0)
         {
             // Unaligned DMA packet would irreversibly shift sample boundaries.
@@ -205,6 +232,11 @@ public:
         }
         KIRQL oldIrql;
         KeAcquireSpinLock(&m_Lock, &oldIrql);
+        if (m_Buffer == NULL)
+        {
+            KeReleaseSpinLock(&m_Lock, oldIrql);
+            return;
+        }
         if (!SameFormat(format))
         {
             m_Read = m_Write = m_Count = 0;
@@ -238,8 +270,6 @@ public:
         if (output == NULL || bytes == 0)
             return;
         RtlZeroMemory(output, bytes);
-        if (m_Buffer == NULL)
-            return;
         if (!Supported(format) ||
             bytes % format->Format.nBlockAlign != 0)
         {
@@ -248,6 +278,11 @@ public:
         }
         KIRQL oldIrql;
         KeAcquireSpinLock(&m_Lock, &oldIrql);
+        if (m_Buffer == NULL)
+        {
+            KeReleaseSpinLock(&m_Lock, oldIrql);
+            return;
+        }
         if (!SameFormat(format))
         {
             // Do not release old frames if render/capture negotiated

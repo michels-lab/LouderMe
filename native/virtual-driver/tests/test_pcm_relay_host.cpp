@@ -417,8 +417,44 @@ int main() {
     assert(g_allocations == 1); // no callback allocations in kernel FIFO
     relay.Consume(quiet.data(), (ULONG)quiet.size(), &stereo);
     Zeros(quiet);
+    // Invalid nonempty source packets destroy old content, rather than
+    // leaving unrelated PCM available to a later capture.
+    relay.Publish(data.data(), (ULONG)data.size(), &stereo);
+    relay.Publish(nullptr, (ULONG)data.size(), &stereo);
+    relay.Consume(quiet.data(), (ULONG)quiet.size(), &stereo);
+    Zeros(quiet);
+
+    // Lifetime manager may detach the buffer while a callback is active.
+    // The host test reuses exactly the WDK header and checks post-shutdown
+    // silence, reinitialization, balanced allocations and secure wipes.
+    for (unsigned round = 0; round < 50; ++round) {
+        std::thread writer([&] {
+            for (unsigned i = 0; i < 300; ++i) {
+                relay.Publish(data.data(), (ULONG)data.size(), &stereo);
+                if (i % 2 == 0) std::this_thread::yield();
+            }
+        });
+        std::thread reader([&] {
+            std::vector<BYTE> packet(16);
+            for (unsigned i = 0; i < 300; ++i) {
+                relay.Consume(packet.data(), (ULONG)packet.size(), &stereo);
+                assert(packet == data || std::all_of(packet.begin(), packet.end(),
+                    [](BYTE value) { return value == 0; }));
+            }
+        });
+        relay.Shutdown();
+        writer.join();
+        reader.join();
+        relay.Shutdown(); // idempotent
+        relay.Consume(quiet.data(), (ULONG)quiet.size(), &stereo);
+        Zeros(quiet);
+        assert(relay.Initialize() == STATUS_SUCCESS);
+        relay.Consume(quiet.data(), (ULONG)quiet.size(), &stereo);
+        Zeros(quiet); // old epoch is not restored by reopening the buffer
+    }
     relay.Shutdown();
-    assert(g_wipes == 1);
+    assert(g_wipes == 51);
+    assert(g_allocations == 51);
     std::cout << "PASS: bounded native relay FIFO, 24-bit frame alignment, 22-byte extensible format, DRM epoch reset, normalized PCM/float wrapper types and concurrent frame integrity, float32, stale-format rejection, wrap, overflow, "
                  "format isolation, reset, and no callback allocation\n";
 }

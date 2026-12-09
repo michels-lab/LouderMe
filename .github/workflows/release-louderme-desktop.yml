@@ -242,7 +242,9 @@ jobs:
             -SourceSha $env:GITHUB_SHA `
             -OutDir desktop/artifacts/visual-windows
           if ($LASTEXITCODE -ne 0) { throw "Rendered Windows UI evidence capture failed" }
-          python tools/visual_release_gate.py --manifest desktop/artifacts/visual-windows/manifest.json --source-sha $env:GITHUB_SHA --platforms windows-desktop --surfaces home,about,equalizer
+          python tools/visual_release_gate.py --manifest desktop/artifacts/visual-windows/manifest.json --source-sha $env:GITHUB_SHA --platforms windows-desktop --surfaces home,about,equalizer,splash
+          if ($LASTEXITCODE -ne 0) { throw 'Rendered UI evidence gate failed.' }
+          Write-Host 'BRAND_VISUAL_GEOMETRY_PASS: live Home header, initial wide About contacts and startup splash measured; screenshot hashes verified.'
           if ($LASTEXITCODE -ne 0) { throw "Rendered Windows UI gate failed" }
           # This installed executable came from the EXACT final Inno Setup.
           # Verify its bytes are identical to the separately-shipped portable

@@ -1448,7 +1448,7 @@ private fun AboutScreen(
                                 .height(48.dp),
                             contentScale = ContentScale.Fit,
                         )
-                        Text("Tools with identity", color = LouderMeColors.Gold)
+                        Text("TOOLS WITH IDENTITY.", color = LouderMeColors.Gold)
                     }
                 }
 

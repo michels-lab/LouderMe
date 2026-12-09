@@ -72,8 +72,11 @@ def verify(installed: Path, portable: Path, setup: Path, manifest: Path,
     if visual.get("artifact_sha256", {}).get("windows-desktop") != installed_hash:
         raise ValueError("Visual manifest captured a DIFFERENT Windows executable")
     images = visual.get("screenshots")
-    if not isinstance(images, list) or len(images) != 6:
-        raise ValueError("Six actual installed WinForms screenshots are mandatory")
+    expected = {(v, s): dims for v, dims in (("compact", (600, 520)), ("wide", (1024, 700)))
+                for s in ("home", "about", "equalizer")}
+    expected[("startup", "splash")] = (560, 330)
+    if not isinstance(images, list) or len(images) != len(expected):
+        raise ValueError("Seven actual installed WinForms screenshots are mandatory")
     coverage = set()
     verified_shots: dict[str, str] = {}
     base = manifest.parent.resolve()
@@ -85,9 +88,9 @@ def verify(installed: Path, portable: Path, setup: Path, manifest: Path,
         ):
             raise ValueError("Screenshot was not captured from exact installed Windows binary")
         viewport, surface = shot.get("viewport"), shot.get("surface")
-        if viewport not in {"compact", "wide"} or surface not in {"home", "about", "equalizer"}:
-            raise ValueError("Unsupported or missing installed screenshot viewport/surface")
         key = (viewport, surface)
+        if key not in expected:
+            raise ValueError("Unsupported or missing installed screenshot viewport/surface")
         if key in coverage:
             raise ValueError("Duplicate WinForms screenshot replaces actual missing surface")
         # Bind real image FILE BYTES to the final installed EXE, not merely the
@@ -100,9 +103,7 @@ def verify(installed: Path, portable: Path, setup: Path, manifest: Path,
         png = (base / rel).resolve()
         if not png.is_relative_to(base) or not png.is_file() or png.is_symlink():
             raise ValueError("Windows screenshot escaped proof bundle or disappeared")
-        expected_width, expected_height = (
-            (600, 520) if viewport == "compact" else (900, 700)
-        )
+        expected_width, expected_height = expected[key]
         if (shot.get("width"), shot.get("height")) != (
             expected_width, expected_height
         ):
@@ -116,8 +117,8 @@ def verify(installed: Path, portable: Path, setup: Path, manifest: Path,
             raise ValueError("Same screenshot bytes reused for two distinct UI surfaces")
         verified_shots[expected_name] = image_sha
         coverage.add(key)
-    if coverage != {(v, s) for v in ("compact", "wide") for s in ("home", "about", "equalizer")}:
-        raise ValueError("Missing full compact/wide installed Home/About/EQ coverage")
+    if coverage != set(expected):
+        raise ValueError("Missing full compact/wide installed Home/About/EQ and startup splash coverage")
 
     result = {
         "schema": "louderme-windows-shipping-provenance-v1",
@@ -129,7 +130,7 @@ def verify(installed: Path, portable: Path, setup: Path, manifest: Path,
         "installed_executable_matches_portable": True,
         "installed_executable_verified_by": "actual tested Inno Setup installation",
         "screenshot_manifest_sha256": hash_file(manifest),
-        "screenshots": 6,
+        "screenshots": len(expected),
         "rendered_screenshot_sha256": dict(sorted(verified_shots.items())),
         "rendered_screenshot_files_verified": True,
         "automated_binary_and_visual_identity": "PASS",
@@ -154,7 +155,7 @@ def main() -> int:
     report = verify(args.installed_exe, args.portable_exe, args.installer_exe,
                     args.visual_manifest, args.source_sha, args.output)
     print("PASS: installed Windows screenshot EXE matches published Portable byte for byte;")
-    print("      tested Setup, two sidecars and six current screenshot FILE HASHES match source evidence.")
+    print("      tested Setup, two sidecars and seven current screenshot FILE HASHES match source evidence.")
     print("      Signature, human review, and physical acoustic tests: NOT CERTIFIED.")
     return 0
 

@@ -50,7 +50,8 @@ def check_gates(build: str, release: str, about: str, project: str) -> None:
         "desktop/tools/check_developer_installed.ps1",
         "tools/verify_windows_shipping_provenance.py",
         "tools/visual_release_gate.py",
-        "windows-desktop --surfaces home,about,equalizer",
+        "windows-desktop --surfaces home,about,equalizer,splash",
+        "BRAND_VISUAL_GEOMETRY_PASS",
         "gh release view $tag",
         "gh release create $tag",
     ):

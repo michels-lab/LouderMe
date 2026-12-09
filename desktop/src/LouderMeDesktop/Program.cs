@@ -131,6 +131,14 @@ internal static class Program
                 Thread.Sleep(16);
             }
 
+            if (visualEvidence)
+            {
+                if (visualArgument + 1 >= args.Length || string.IsNullOrWhiteSpace(args[visualArgument + 1]))
+                    throw new ArgumentException("--visual-evidence requires a destination directory.");
+                var splashDestination = Path.GetFullPath(args[visualArgument + 1]);
+                Directory.CreateDirectory(splashDestination);
+                splash.CaptureMeasuredEvidence(splashDestination);
+            }
             splash.Close();
             if (visualEvidence)
             {

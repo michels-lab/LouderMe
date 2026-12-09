@@ -51,6 +51,7 @@ internal sealed class SplashForm : Form
         stack.Controls.Add(new Label
         {
             AutoSize = false,
+            Name = "splash-studio-caption",
             Width = 490,
             Height = 24,
             Text = "MICHEL'S LAB · WINDOWS AUDIO WORKSPACE",
@@ -61,5 +62,23 @@ internal sealed class SplashForm : Form
 
         panel.Controls.Add(stack);
         Controls.Add(panel);
+    }
+    internal void CaptureMeasuredEvidence(string destination)
+    {
+        PerformLayout();
+        Application.DoEvents();
+        var logo = Controls.Find("splash-official-louderme-lockup", true).OfType<PictureBox>().Single();
+        var caption = Controls.Find("splash-studio-caption", true).Single();
+        var viewport = RectangleToScreen(ClientRectangle);
+        var logoBounds = logo.RectangleToScreen(logo.ClientRectangle);
+        var captionBounds = caption.RectangleToScreen(caption.ClientRectangle);
+        if (!Visible || !logo.Visible || !caption.Visible || logo.Image is null ||
+            logo.SizeMode != PictureBoxSizeMode.Zoom || !viewport.Contains(logoBounds) ||
+            !viewport.Contains(captionBounds) || logoBounds.IntersectsWith(captionBounds) ||
+            logoBounds.Width < 180 || logoBounds.Height < 60)
+            throw new InvalidOperationException("Startup logo or caption clipped/overlapping.");
+        using var shot = new Bitmap(Width, Height);
+        DrawToBitmap(shot, new Rectangle(Point.Empty, Size));
+        shot.Save(Path.Combine(destination, "splash-startup.png"), System.Drawing.Imaging.ImageFormat.Png);
     }
 }

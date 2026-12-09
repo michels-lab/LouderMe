@@ -256,7 +256,7 @@ internal sealed class MainForm : Form
         foreach (var (viewport, width, height) in new[]
         {
             ("compact", 600, 520),
-            ("wide", 900, 700),
+            ("wide", 1024, 700),
         })
         {
             Size = new Size(width, height);
@@ -281,6 +281,7 @@ internal sealed class MainForm : Form
             if (!about.Visible || !about.IsHandleCreated)
                 throw new InvalidOperationException("Real WinForms About could not be shown.");
             about.AssertVisibleContent();
+            if (viewport == "wide") about.AssertInitialShowcaseContacts();
             SaveRenderedForm(about, Path.Combine(destination, $"about-{viewport}.png"));
             about.Close();
 

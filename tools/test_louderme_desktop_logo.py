@@ -56,6 +56,19 @@ def main() -> None:
         if white < 400 or blue < 300:
             raise AssertionError("Transparent dark lockup lost white/blue identity")
 
+    def blob_sha(path):
+        data = path.read_bytes()
+        return hashlib.sha1(f"blob {len(data)}".encode() + bytes([0]) + data).hexdigest()
+
+    for relative, expected in (
+        ("app/src/main/assets/branding/michels-lab/official-mark.png", "d92418d1525a47fe6c1a8374a622b9497697cf63"),
+        ("desktop/src/LouderMeDesktop/Assets/MichelsLabMark.png", "d92418d1525a47fe6c1a8374a622b9497697cf63"),
+        ("app/src/main/assets/branding/michels-lab/official-lockup.png", "7fd48093968b31ddacd3098f5b15d962de580652"),
+        ("desktop/src/LouderMeDesktop/Assets/MichelsLabLockup.png", "7fd48093968b31ddacd3098f5b15d962de580652"),
+    ):
+        if blob_sha(ROOT / relative) != expected:
+            raise AssertionError(f"Canonical master asset mismatch: {relative}")
+
     canonical_studio = ROOT / "desktop/src/LouderMeDesktop/Assets/MichelsLabCanonicalLockup.png"
     if not canonical_studio.is_file() or canonical_studio.stat().st_size != 526482:
         raise AssertionError("Original verified Michel's Lab studio PNG missing")

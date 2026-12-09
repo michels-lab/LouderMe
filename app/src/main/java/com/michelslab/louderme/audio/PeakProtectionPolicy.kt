@@ -13,7 +13,9 @@ object PeakProtectionPolicy {
     const val ENABLE_FROM_PERCENT = 175
 
     fun forPercent(percent: Int): PeakProtectionProfile {
-        val safePercent = percent.coerceIn(100, 250)
+        // 250–300% share the strongest available profile; the gain itself
+        // is still the requested 100–300%, never reduced to 250% here.
+        val safePercent = BoostLevelPolicy.clamp(percent)
 
         return when {
             safePercent >= 250 -> PeakProtectionProfile(

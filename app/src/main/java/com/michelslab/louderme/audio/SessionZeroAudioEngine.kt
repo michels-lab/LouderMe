@@ -21,7 +21,11 @@ class SessionZeroAudioEngine : AudioEngine {
         val safePercent = BoostLevelPolicy.clamp(percent)
         val gainDb = BoostMath.percentToDb(safePercent)
 
+        // Keep the already selected fallback for subsequent level changes.
+        // Probing Loudness again while Dynamics is enabled would briefly
+        // stack two independent global gains on the same output.
         val loudnessResult = runCatching {
+            check(dynamicsProcessing == null) { "Dynamics fallback already selected" }
             val effect = loudnessEnhancer ?: LoudnessEnhancer(0).also {
                 loudnessEnhancer = it
             }
@@ -51,9 +55,9 @@ class SessionZeroAudioEngine : AudioEngine {
                     hasControl,
                 )) {
                     if (safePercent >= PeakProtectionPolicy.ENABLE_FROM_PERCENT) {
-                        "Engine attached. Android LoudnessEnhancer compresses samples that would exceed the supported sample range; this path was audibly validated on the target Samsung device."
+                        "Engine attached. Android LoudnessEnhancer provides compression; current route and audible gain remain device-dependent."
                     } else {
-                        "Engine attached. This path was audibly validated on the target Samsung device."
+                        "Engine attached. Audible gain on the current route remains device-dependent."
                     }
                 } else {
                     "Effect exists, but LouderMe does not have full control of the engine."
@@ -69,42 +73,51 @@ class SessionZeroAudioEngine : AudioEngine {
 
         // A created effect that reports no ownership is not a working Boost.
         // Release it before trying DynamicsProcessing to avoid stacking effects.
-        runCatching { loudnessEnhancer?.setEnabled(false) }
-        runCatching { loudnessEnhancer?.release() }
-        loudnessEnhancer = null
+        val previousLoudness = loudnessEnhancer
+        if (previousLoudness != null) {
+            runCatching { previousLoudness.setEnabled(false) }
+            val released = runCatching { previousLoudness.release() }
+            if (released.isFailure) {
+                return AudioEngineResult(
+                    AudioEngineStatus.ERROR, safePercent, gainDb,
+                    "Effect teardown failed",
+                    "Could not release the previous effect; refused to stack a second Boost backend.",
+                )
+            }
+            loudnessEnhancer = null
+        }
 
         val dynamicsResult = runCatching {
             val effect = dynamicsProcessing ?: DynamicsProcessing(0).also {
                 dynamicsProcessing = it
             }
 
-            effect.setInputGainAllChannelsTo(gainDb.toFloat())
-
             val protection = PeakProtectionPolicy.forPercent(safePercent)
-            val protectionNote = if (protection.enabled) {
-                runCatching {
+            // Apply the limiter (including explicit OFF) at unity before
+            // raising gain. If any setter throws, never claim or apply the
+            // requested high gain without its configured protection.
+            DynamicsGainTransition.apply(
+                percent = safePercent,
+                setGainDb = { effect.setInputGainAllChannelsTo(it) },
+                setProtection = { profile ->
                     effect.setLimiterAllChannelsTo(
                         DynamicsProcessing.Limiter(
                             true,
-                            true,
+                            profile.enabled,
                             0,
-                            protection.attackMs,
-                            protection.releaseMs,
-                            protection.ratio,
-                            protection.thresholdDbfs,
+                            profile.attackMs,
+                            profile.releaseMs,
+                            profile.ratio,
+                            profile.thresholdDbfs,
                             0f,
                         )
                     )
-                }.fold(
-                    onSuccess = {
-                        "Peak limiter ${protection.label.lowercase()} · ${protection.thresholdDbfs} dBFS · ${protection.ratio}:1"
-                    },
-                    onFailure = { error ->
-                        "Peak limiter unavailable (${error.message ?: error::class.java.simpleName})"
-                    }
-                )
+                },
+            )
+            val protectionNote = if (protection.enabled) {
+                "Peak limiter ${protection.label.lowercase()} configured · ${protection.thresholdDbfs} dBFS · ${protection.ratio}:1"
             } else {
-                "Peak limiter off below ${PeakProtectionPolicy.ENABLE_FROM_PERCENT}%"
+                "Peak limiter disabled below ${PeakProtectionPolicy.ENABLE_FROM_PERCENT}%"
             }
 
             val enableCode = effect.setEnabled(true)
@@ -150,6 +163,10 @@ class SessionZeroAudioEngine : AudioEngine {
                 .joinToString { "${it.name} (${it.implementor})" }
         }.getOrDefault("none reported")
 
+        // Clear gain before disabling/releasing a partially configured
+        // fallback, including when the vendor rejects its limiter.
+        runCatching { dynamicsProcessing?.setInputGainAllChannelsTo(0f) }
+        runCatching { dynamicsProcessing?.setEnabled(false) }
         release()
 
         return AudioEngineResult(
@@ -175,7 +192,7 @@ class SessionZeroAudioEngine : AudioEngine {
                     append(it)
                 }
                 dynamicsResult.exceptionOrNull()?.message?.let {
-                    append(". Dynamics: ")
+                    append(". Dynamics configuration rejected (gain/limiter/control): ")
                     append(it)
                 }
             },

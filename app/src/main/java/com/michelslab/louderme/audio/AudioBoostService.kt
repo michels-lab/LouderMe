@@ -61,7 +61,7 @@ class AudioBoostService : Service() {
         if (action == null) {
             if (lastState.isRunning) {
                 activate(lastState.percent)
-                return START_STICKY
+                return if (lastState.isRunning) START_STICKY else START_NOT_STICKY
             }
             stopSelf()
             return START_NOT_STICKY
@@ -125,6 +125,7 @@ class AudioBoostService : Service() {
             AudioBoostContract.ACTION_DISABLE -> deactivate()
         }
 
+        if (!lastState.isRunning) stopSelf()
         return if (lastState.isRunning) START_STICKY else START_NOT_STICKY
     }
 
@@ -153,6 +154,7 @@ class AudioBoostService : Service() {
                 )
             )
         }
+        AudioRuntimeState.clear()
         super.onDestroy()
     }
 
@@ -283,9 +285,11 @@ class AudioBoostService : Service() {
         stopSelf()
     }
 
-    private fun publishState(state: AudioEngineUiState) {
+    private fun publishState(candidate: AudioEngineUiState) {
+        val state = AudioBoostStateStore.normalizeForWrite(candidate)
         lastState = state
         AudioBoostStateStore.write(this, state)
+        AudioRuntimeState.boost = state
 
         sendBroadcast(
             Intent(AudioBoostContract.ACTION_STATE)
@@ -301,6 +305,7 @@ class AudioBoostService : Service() {
 
     private fun publishEqualizerState(state: EqualizerUiState) {
         equalizerState = state
+        AudioRuntimeState.equalizer = state
 
         sendBroadcast(
             Intent(AudioBoostContract.ACTION_EQ_STATE)
@@ -426,10 +431,11 @@ class AudioBoostService : Service() {
             return
         }
         transientEmptyReadAttempts = 0
-        if (!MediaRouteRecoveryPolicy.hasChanged(currentMediaRoute, next)) return
-
+        val changed = MediaRouteRecoveryPolicy.hasChanged(currentMediaRoute, next)
         currentMediaRoute = next
 
+        // A callback can report the same route identities even after
+        // another effect client took control. Do not skip ownership checks.
         val owned = (engine as? SessionZeroAudioEngine)?.hasActiveEffect() == true
         if (MediaRouteRecoveryPolicy.mustReattachBoost(
                 lastState.isRunning, engine != null, owned,
@@ -442,7 +448,7 @@ class AudioBoostService : Service() {
         }
 
         val refreshed = lastState.copy(outputRoute = next.label)
-        publishState(refreshed)
+        if (changed) publishState(refreshed)
 
         if (equalizerState.enabled && equalizer?.hasActiveEffect() != true) {
             // The Boost may still be owned when only the EQ was lost.

@@ -54,4 +54,18 @@ class AudioBoostStateStoreTest {
                 AudioBoostStateStore.decode(mapOf("status" to status, "percent" to 300))))
         }
     }
+    @Test fun invalidRuntimeWriteNeverBecomesAnActiveMaximumGain() {
+        val invalid = AudioBoostStateStore.normalizeForWrite(
+            AudioEngineUiState(status = AudioEngineStatus.ATTACHED, percent = 999))
+        assertEquals(AudioEngineStatus.OFF, invalid.status)
+        assertEquals(100, invalid.percent)
+        assertEquals(0.0, invalid.gainDb, 0.0)
+        for (level in listOf(275, 300)) {
+            val valid = AudioBoostStateStore.normalizeForWrite(
+                AudioEngineUiState(status = AudioEngineStatus.ATTACHED, percent = level, gainDb = Double.NaN))
+            assertEquals(level, valid.percent)
+            assertEquals(AudioEngineStatus.ATTACHED, valid.status)
+            assertEquals(BoostLevelPolicy.targetGainDb(level), valid.gainDb, 0.000001)
+        }
+    }
 }

@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import com.michelslab.louderme.audio.AudioBoostContract
 import com.michelslab.louderme.audio.AudioBoostService
 import com.michelslab.louderme.audio.AudioBoostStateStore
+import com.michelslab.louderme.audio.AudioRuntimeState
 import com.michelslab.louderme.audio.BoostLevelPolicy
 import com.michelslab.louderme.audio.AudioEngineStatus
 import com.michelslab.louderme.audio.AudioEngineUiState
@@ -87,8 +88,10 @@ class MainActivity : ComponentActivity() {
     private val audioStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
-                AudioBoostContract.ACTION_STATE -> receiveAudioState(intent)
-                AudioBoostContract.ACTION_EQ_STATE -> receiveEqualizerState(intent)
+                // Broadcasts are invalidation signals only, not trusted
+                // status/gain payloads (especially on older Android).
+                AudioBoostContract.ACTION_STATE,
+                AudioBoostContract.ACTION_EQ_STATE -> refreshAudioState()
             }
         }
     }
@@ -96,8 +99,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        audioState.value = AudioBoostStateStore.read(this)
-        equalizerState.value = EqualizerStateStore.read(this)
+        refreshAudioState()
         startOnBoot.value = StartupPreferences.isStartOnBootEnabled(this)
 
         if (BuildConfig.DEVELOPER_EDITION) {
@@ -230,18 +232,7 @@ class MainActivity : ComponentActivity() {
             audioReceiverRegistered = true
         }
 
-        audioState.value = AudioBoostStateStore.read(this)
-
-        val storedEq = EqualizerStateStore.read(this)
-        equalizerState.value = if (audioState.value.isRunning) {
-            storedEq.copy(
-                status = equalizerState.value.status,
-                implementation = equalizerState.value.implementation,
-                message = equalizerState.value.message,
-            )
-        } else {
-            storedEq
-        }
+        refreshAudioState()
     }
 
     override fun onStop() {
@@ -267,69 +258,11 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private fun receiveAudioState(intent: Intent) {
-        val status = runCatching {
-            AudioEngineStatus.valueOf(
-                intent.getStringExtra(AudioBoostContract.EXTRA_STATUS)
-                    ?: AudioEngineStatus.ERROR.name
-            )
-        }.getOrDefault(AudioEngineStatus.ERROR)
-
-        audioState.value = AudioEngineUiState(
-            status = status,
-            percent = intent.getIntExtra(
-                AudioBoostContract.EXTRA_PERCENT,
-                audioState.value.percent,
-            ),
-            gainDb = intent.getDoubleExtra(
-                AudioBoostContract.EXTRA_GAIN_DB,
-                audioState.value.gainDb,
-            ),
-            outputRoute = intent.getStringExtra(
-                AudioBoostContract.EXTRA_ROUTE
-            ) ?: "System output",
-            implementation = intent.getStringExtra(
-                AudioBoostContract.EXTRA_IMPLEMENTATION
-            ) ?: "Unknown",
-            message = intent.getStringExtra(
-                AudioBoostContract.EXTRA_MESSAGE
-            ) ?: "",
-        )
-    }
-
-    private fun receiveEqualizerState(intent: Intent) {
-        val status = runCatching {
-            EqualizerStatus.valueOf(
-                intent.getStringExtra(AudioBoostContract.EXTRA_EQ_STATUS)
-                    ?: EqualizerStatus.ERROR.name
-            )
-        }.getOrDefault(EqualizerStatus.ERROR)
-
-        val preset = runCatching {
-            EqualizerPreset.valueOf(
-                intent.getStringExtra(AudioBoostContract.EXTRA_EQ_PRESET)
-                    ?: EqualizerPreset.CUSTOM.name
-            )
-        }.getOrDefault(EqualizerPreset.CUSTOM)
-
-        val gains = intent.getFloatArrayExtra(
-            AudioBoostContract.EXTRA_EQ_GAINS
-        )?.toList() ?: equalizerState.value.gainsDb
-
-        equalizerState.value = EqualizerUiState(
-            enabled = intent.getBooleanExtra(
-                AudioBoostContract.EXTRA_EQ_ENABLED,
-                equalizerState.value.enabled,
-            ),
-            preset = preset,
-            gainsDb = EqualizerPresets.sanitize(gains),
-            status = status,
-            implementation = intent.getStringExtra(
-                AudioBoostContract.EXTRA_EQ_IMPLEMENTATION
-            ) ?: "Unknown",
-            message = intent.getStringExtra(
-                AudioBoostContract.EXTRA_EQ_MESSAGE
-            ) ?: "",
+    private fun refreshAudioState() {
+        val observed = AudioBoostStateStore.readForDisplay(this)
+        audioState.value = observed
+        equalizerState.value = AudioRuntimeState.displayEqualizer(
+            EqualizerStateStore.read(this), AudioRuntimeState.equalizer, observed,
         )
     }
 

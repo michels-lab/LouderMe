@@ -21,12 +21,10 @@
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1
-  },
-  "finding_total": 1,
-  "inventory_fingerprint": "5e11ef5ba9ed64f35fe5ad14528dbead8a75724c219431022cabe43a72dd527f",
-  "evidence_fingerprint": "3472420a5244d38a57ea10385d798c0010cc86ae6708b9929ee18f2b67234bc6",
+  "finding_counts": {},
+  "finding_total": 0,
+  "inventory_fingerprint": "894c143d732032d52a5b660155e77214cdc19e9ed6370f32da8dad6ea887e9b3",
+  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "files": [
     {
       "path": ".gitattributes",
@@ -236,7 +234,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "5fb18c90c9c65417d5294b53a4e3384065444391"
+      "blob": "d488de2410e9544a6a65931eaf9118087016f588"
     },
     {
       "path": ".michelslab/project.yml",
@@ -278,14 +276,14 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "d5dff090695d5eca578bce77258d9163e1f6d672"
+      "blob": "33e34da4e07642ddabe7c327d32b8e5e51e9e4db"
     },
     {
       "path": "README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "cdb3ac47b04513825ed84227c819dd0e2283532c"
+      "blob": "3d6d87ac783b68d1edae49ba5255b983524f7988"
     },
     {
       "path": "app/build.gradle.kts",
@@ -1412,7 +1410,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "7eff397b7c7ddd1f3a31c8ea7728a8c4e6df53b0"
+      "blob": "c924b98cf5e6ca3236e20a1ebe0880f80cc58cb4"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",
@@ -1440,7 +1438,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "d72f58e13738552ca083060cd8b04aec15902bd5"
+      "blob": "0e854b2946c84873253e455d08b0c2dbabf7766f"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -2871,17 +2869,7 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [
-    {
-      "id": "b9d2e7d5408bc426",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "PROJECT_LOG.md",
-      "observation": "12 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, native/independent-tone/Program.cs, native/virtual-driver/DefaultRenderGuard.ps1, native/virtual-driver/IndependentGainCheck.ps1, native/virtual-driver/PositiveSourceCheck.ps1, native/virtual-driver/probe_independent_app_route.ps1",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    }
-  ],
+  "findings": [],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

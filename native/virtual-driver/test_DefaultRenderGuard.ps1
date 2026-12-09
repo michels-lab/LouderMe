@@ -50,3 +50,19 @@ foreach ($fixture in @(
   }
 }
 Write-Host 'PASS: eight exact PnP cleanup ownership fixtures; no device calls.'
+
+# Synthetic canonical role tuples: manual selection changes only the two
+# ordinary playback roles, never the communications endpoint.
+$original = "DEFAULT_RENDER_ROLES console=$('1'*64) multimedia=$('2'*64) communications=$('3'*64)"
+$selected = New-LouderMeApprovedDefaultRoles -Original $original -VirtualHash ('4'*64)
+$wanted = "DEFAULT_RENDER_ROLES console=$('4'*64) multimedia=$('4'*64) communications=$('3'*64)"
+if ($selected -cne $wanted) { throw 'Manual default transition tuple lost role identity.' }
+Assert-LouderMeRenderRoles -Expected $wanted -Actual $selected
+Reject 'communications changed' { Assert-LouderMeRenderRoles -Expected $wanted -Actual ($wanted.Replace(('3'*64),('5'*64))) }
+Reject 'only one playback role changed' { Assert-LouderMeRenderRoles -Expected $wanted -Actual ($wanted.Replace("console=$('4'*64)","console=$('1'*64)")) }
+Reject 'already original virtual' { New-LouderMeApprovedDefaultRoles -Original $original -VirtualHash ('1'*64) }
+Reject 'ambiguous tuple' { ConvertFrom-LouderMeRenderRoles -ExitCode 0 -Output "$original`n$original" }
+Reject 'failed query' { ConvertFrom-LouderMeRenderRoles -ExitCode 1 -Output $original }
+Reject 'role alias' { ConvertFrom-LouderMeRenderRoles -ExitCode 0 -Output ($original.Replace('multimedia=', 'console=')) }
+if ($script:rejectCount -ne 20) { throw 'Default-role transition negative fixture count mismatch.' }
+Write-Host 'PASS: manual default role selection and six fail-closed transition controls (no devices).'

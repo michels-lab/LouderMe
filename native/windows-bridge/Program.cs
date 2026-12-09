@@ -138,6 +138,21 @@ internal static class Program
             }
 
             using var enumerator = new MMDeviceEnumerator();
+            if (args.Contains("--default-render-roles"))
+            {
+                if (args.Length != 1)
+                    throw new ArgumentException("Read-only default role query accepts no other arguments.");
+                var hashes = new List<string>();
+                foreach (var role in new[] { Role.Console, Role.Multimedia, Role.Communications })
+                {
+                    using var endpoint = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, role);
+                    if (endpoint is null || endpoint.State != DeviceState.Active || string.IsNullOrWhiteSpace(endpoint.ID))
+                        throw new InvalidOperationException("An active default render role is unavailable.");
+                    hashes.Add(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(endpoint.ID))));
+                }
+                Console.WriteLine($"DEFAULT_RENDER_ROLES console={hashes[0]} multimedia={hashes[1]} communications={hashes[2]}");
+                return 0;
+            }
             if (args.Contains("--default-render-fingerprint"))
             {
                 // Read-only metadata-only preflight for an isolated VM. Never

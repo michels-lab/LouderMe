@@ -1,4 +1,6 @@
 using System.Buffers.Binary;
+using System.Security.Cryptography;
+using System.Text;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
 
@@ -6,7 +8,8 @@ namespace LouderMeIndependentTone;
 
 /// <summary>
 /// Intentionally separate Windows process and project from LouderMeAudioBridge.
-/// Plays a low-level, exact 440 Hz signal to one explicit virtual endpoint.
+/// Plays a low-level, exact 440 Hz signal to an explicitly approved virtual endpoint.
+/// Optional default mode resolves the OS Multimedia default, never an override.
 /// This tool contains NO DSP, no physical speaker output, no default-device
 /// switch, no driver installation, microphone capture, files or networking.
 /// </summary>
@@ -31,6 +34,7 @@ internal static class Program
             {
                 TestTone();
                 TestSpeakerMap();
+                TestDefaultSelection();
                 return 0;
             }
             if (!args.Contains("--confirm-experimental") ||
@@ -38,20 +42,48 @@ internal static class Program
                 throw new ArgumentException(
                     "Use --device-id <EXACT_VIRTUAL_RENDER_ID> " +
                     "--external-app-source --confirm-experimental (isolated VM only).");
-            var index = Array.IndexOf(args, "--device-id");
+            bool useDefault = args.Contains("--expected-default-id");
+            bool explicitId = args.Contains("--device-id");
+            bool speakerMap = args.Contains("--speaker-map");
+            if (useDefault == explicitId || (useDefault && speakerMap) ||
+                args.Length != (speakerMap ? 5 : 4) ||
+                args.Distinct(StringComparer.Ordinal).Count() != args.Length)
+                throw new ArgumentException("Use exactly one approved endpoint selection mode.");
+            var index = Array.IndexOf(args, useDefault ? "--expected-default-id" : "--device-id");
             if (index < 0 || index + 1 >= args.Length ||
                 string.IsNullOrWhiteSpace(args[index + 1]))
-                throw new ArgumentException("An exact explicit virtual endpoint ID is required.");
+                throw new ArgumentException("An exact approved virtual endpoint ID is required.");
             var id = args[index + 1];
             using var enumerator = new MMDeviceEnumerator();
-            var devices = enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active);
-            var device = devices.SingleOrDefault(x => x.ID == id)
-                ?? throw new InvalidOperationException("Selected virtual endpoint is not active.");
-            if (!device.FriendlyName.Contains("LouderMe Virtual", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException(
-                    "Independent tone may play ONLY into LouderMe's named virtual render endpoint.");
+            // Default mode never opens the approved ID by enumeration. It
+            // opens the actual OS-selected Multimedia endpoint and rejects
+            // any mismatch with the independently approved virtual ID.
+            using var device = useDefault
+                ? enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia)
+                : enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active)
+                    .SingleOrDefault(x => x.ID == id)
+                    ?? throw new InvalidOperationException("Selected virtual endpoint is not active.");
+            ValidateSelection(id, device.ID, device.FriendlyName, device.State);
+            // The bridge's existing sticky route-notification guard also
+            // monitors all render roles during the complete measurement.
+            int defaultChanged = 0;
+            using var notifications = useDefault
+                ? enumerator.CreateNotificationClient(useSynchronizationContext: false) : null;
+            if (notifications is not null)
+                notifications.DefaultDeviceChanged += (_, e) =>
+                {
+                    if (e.Flow == DataFlow.Render) Interlocked.Exchange(ref defaultChanged, 1);
+                };
+            void RequireDefaultUnchanged()
+            {
+                if (!useDefault) return;
+                using var current = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+                ValidateSelection(id, current.ID, current.FriendlyName, current.State);
+                if (Volatile.Read(ref defaultChanged) != 0)
+                    throw new InvalidOperationException("Default render changed during source playback.");
+            }
+            RequireDefaultUnchanged();
             var format = device.AudioClient.MixFormat;
-            bool speakerMap = args.Contains("--speaker-map");
             var pcm = CreateTone(format, speakerMap);
             using var reader = new RawSourceWaveStream(
                 new MemoryStream(pcm, writable: false), format);
@@ -64,11 +96,20 @@ internal static class Program
                 complete.Set();
             };
             playback.Init(reader);
+            RequireDefaultUnchanged();
             playback.Play();
-            if (!complete.Wait(TimeSpan.FromSeconds(5)))
-                throw new TimeoutException("Separate application did not finish the 2 s tone.");
+            var deadline = Environment.TickCount64 + 5000;
+            while (!complete.Wait(50))
+            {
+                RequireDefaultUnchanged();
+                if (Environment.TickCount64 >= deadline)
+                    throw new TimeoutException("Separate application did not finish the 2 s tone.");
+            }
+            RequireDefaultUnchanged();
             if (playbackError is not null)
                 throw new IOException("Independent application audio endpoint failed.", playbackError);
+            if (useDefault)
+                Console.WriteLine($"EXTERNAL_APP_DEFAULT_MULTIMEDIA_SHA256={HashId(device.ID)}");
             if (speakerMap)
                 Console.WriteLine(
                     $"EXTERNAL_APP_SPEAKER_MAP_FINISHED frames={format.SampleRate * DurationSeconds} " +
@@ -84,6 +125,34 @@ internal static class Program
             Console.Error.WriteLine("EXTERNAL_APP_TONE_FAILED " + e.Message);
             return 4;
         }
+    }
+
+    private static string HashId(string id) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)));
+
+    private static void ValidateSelection(string expected, string observed, string name, DeviceState state)
+    {
+        if (string.IsNullOrWhiteSpace(expected) || observed != expected ||
+            state != DeviceState.Active ||
+            !name.Contains("LouderMe Virtual", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Approved virtual render identity is missing or changed.");
+    }
+
+    private static void TestDefaultSelection()
+    {
+        ValidateSelection("virtual-A", "virtual-A", "LouderMe Virtual Render", DeviceState.Active);
+        foreach (var (id, name, state) in new[] {
+            ("virtual-B", "LouderMe Virtual Render", DeviceState.Active),
+            ("VIRTUAL-A", "LouderMe Virtual Render", DeviceState.Active),
+            ("virtual-A", "Speakers", DeviceState.Active),
+            ("virtual-A", "LouderMe Virtual Render", DeviceState.Unplugged)
+        })
+        {
+            try { ValidateSelection("virtual-A", id, name, state); }
+            catch (InvalidOperationException) { continue; }
+            throw new Exception("Unapproved default selection accepted.");
+        }
+        Console.WriteLine("PASS: independent Multimedia default selection refuses mismatched, renamed and inactive routes (no devices).");
     }
 
     // Preserve the original normal 440-Hz standalone test/signal API.

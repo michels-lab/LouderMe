@@ -21,6 +21,8 @@ def check_gates(build: str, release: str, about: str, project: str) -> None:
     for label, script in (("build", build), ("stable release", release)):
         for required in (
             "python tools/test_louderme_desktop_logo.py",
+            "python tools/verify_canonical_identity.py",
+            "BRAND_VISUAL_GEOMETRY_PASS",
             "MichelsLabCanonicalLockup.png",
             EXPECTED_SHA,
             "MichelsLabDarkLockup",
@@ -50,7 +52,8 @@ def check_gates(build: str, release: str, about: str, project: str) -> None:
         "desktop/tools/check_developer_installed.ps1",
         "tools/verify_windows_shipping_provenance.py",
         "tools/visual_release_gate.py",
-        "windows-desktop --surfaces home,about,equalizer",
+        "windows-desktop --surfaces home,about,equalizer,splash",
+        "BRAND_VISUAL_GEOMETRY_PASS",
         "gh release view $tag",
         "gh release create $tag",
     ):

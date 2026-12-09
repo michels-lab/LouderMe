@@ -27,7 +27,7 @@ internal sealed class AboutForm : Form
         MinimumSize = new Size(480, 440);
         var workArea = Screen.FromPoint(Cursor.Position).WorkingArea;
         Size = new Size(
-            Math.Min(860, Math.Max(480, workArea.Width - 48)),
+            Math.Min(1024, Math.Max(480, workArea.Width - 48)),
             Math.Min(840, Math.Max(440, workArea.Height - 48)));
         BackColor = Bg;
         ForeColor = TextPrimary;
@@ -63,6 +63,8 @@ internal sealed class AboutForm : Form
         {
             if (root.IsDisposed || fittingCards) return;
             fittingCards = true;
+            var showcase = root.ClientSize.Width >= 980 && root.ClientSize.Height >= 620;
+            root.Padding = new Padding(showcase ? 12 : 22);
             var available = Math.Max(310, root.ClientSize.Width - root.Padding.Horizontal - 22);
             root.SuspendLayout();
             try
@@ -71,6 +73,13 @@ internal sealed class AboutForm : Form
                 {
                     if (card is not Panel) continue;
                     card.Width = available;
+                    var productCard = root.Controls.IndexOf(card) == 0;
+                    var authorCard = root.Controls.IndexOf(card) == 1;
+                    if (productCard || authorCard)
+                    {
+                        card.Padding = new Padding(showcase ? 12 : productCard ? 24 : 18);
+                        card.Margin = new Padding(0, 0, 0, showcase ? 6 : 14);
+                    }
                     foreach (var row in card.Controls.OfType<TableLayoutPanel>())
                     {
                         foreach (var mark in row.Controls.OfType<WaveformMarkControl>())
@@ -87,10 +96,17 @@ internal sealed class AboutForm : Form
                                 foreach (var panel in social.Controls.OfType<Panel>())
                                 {
                                     panel.Width = Math.Max(260, available - card.Padding.Horizontal - 12);
+                                    panel.Height = showcase ? 36 : 46;
+                                    panel.Margin = new Padding(0, showcase ? 1 : 4, 0, 0);
+                                    foreach (var glyph in panel.Controls.OfType<SocialGlyphControl>())
+                                        glyph.Top = showcase ? 1 : 6;
                                     foreach (var label in panel.Controls.OfType<Label>())
                                     {
                                         if (label.Text is "Instagram" or "Facebook" or "LinkedIn" or "GitHub" or "Email")
+                                        {
                                             label.Width = Math.Max(120, panel.Width - 102);
+                                            label.Height = panel.Height;
+                                        }
                                     }
                                 }
                             }
@@ -105,6 +121,9 @@ internal sealed class AboutForm : Form
                         var contentWidth = Math.Max(250, available - card.Padding.Horizontal);
                         if (root.Controls.IndexOf(card) == 0)
                         {
+                            var official = inner.Controls.OfType<PictureBox>().First();
+                            official.Height = showcase ? 76 : 120;
+                            official.Margin = new Padding(0, 2, 0, showcase ? 2 : 6);
                             foreach (var label in inner.Controls.OfType<Label>())
                             {
                                 label.MaximumSize = new Size(contentWidth, 0);
@@ -112,10 +131,11 @@ internal sealed class AboutForm : Form
                                 if (label.Text == "LouderMe Desktop")
                                 {
                                     label.AutoSize = false;
-                                    label.Height = 70;
-                                    label.Padding = new Padding(0, 6, 0, 6);
+                                    label.Height = showcase ? 42 : 70;
+                                    label.Margin = showcase ? new Padding(0) : new Padding(0, 12, 0, 7);
+                                    label.Padding = new Padding(0, showcase ? 1 : 6, 0, showcase ? 1 : 6);
                                     label.Font = new Font("Segoe UI Semibold",
-                                        contentWidth < 490 ? 21f : 26f, FontStyle.Bold);
+                                        showcase || contentWidth < 490 ? 21f : 26f, FontStyle.Bold);
                                     label.TextAlign = ContentAlignment.MiddleCenter;
                                     label.Anchor = AnchorStyles.Left | AnchorStyles.Right;
                                 }
@@ -123,7 +143,7 @@ internal sealed class AboutForm : Form
                                     StringComparison.Ordinal))
                                 {
                                     label.AutoSize = false;
-                                    label.Height = contentWidth < 490 ? 60 : 40;
+                                    label.Height = showcase ? 27 : contentWidth < 490 ? 60 : 40;
                                     label.TextAlign = ContentAlignment.MiddleCenter;
                                     label.Anchor = AnchorStyles.Left | AnchorStyles.Right;
                                 }
@@ -143,16 +163,20 @@ internal sealed class AboutForm : Form
                             if (portrait is not null && author is not null && studio is not null)
                             {
                                 var compact = contentWidth < 520;
-                                var portraitWidth = compact ? 148 : 196;
-                                var portraitHeight = compact ? 194 : 250;
+                                var portraitWidth = showcase ? 160 : compact ? 148 : 196;
+                                var portraitHeight = showcase ? 190 : compact ? 194 : 250;
                                 var leftWidth = portraitWidth + 18;
                                 inner.ColumnStyles[0].Width = leftWidth;
-                                inner.RowStyles[0].Height = compact ? 244 : 282;
+                                inner.RowStyles[0].Height = showcase ? 196 : compact ? 244 : 282;
                                 portrait.Size = new Size(portraitWidth, portraitHeight);
                                 author.Width = Math.Max(170, contentWidth - leftWidth - 2);
-                                author.Height = compact ? 242 : 280;
+                                author.Height = showcase ? 194 : compact ? 242 : 280;
                                 studio.Size = new Size(Math.Min(285, author.Width - 8),
-                                    compact ? 80 : 110);
+                                    showcase || compact ? 80 : 110);
+                                studio.Margin = new Padding(0, showcase ? 4 : 12, 0, 2);
+                                var socials = inner.Controls.OfType<FlowLayoutPanel>()
+                                    .FirstOrDefault(x => x.Name == "about-social-contacts");
+                                if (socials is not null) socials.Margin = new Padding(0, showcase ? 2 : 12, 0, 0);
                                 var name = author.Controls.OfType<Label>()
                                     .FirstOrDefault(p => p.Name == "about-author-name");
                                 if (name is not null)
@@ -268,9 +292,43 @@ internal sealed class AboutForm : Form
                     $"About text is horizontally clipped: {label.Text}");
             if (label.Text == "LouderMe Desktop" &&
                 (bounds.Top <= brand.Top || bounds.Top < brand.Bottom - 8 ||
-                 label.Height < label.Font.Height + 12))
+                 label.Height < label.Font.Height + label.Padding.Vertical))
                 throw new InvalidOperationException(
                     "About product title is clipped or overlaps the product logo.");
+        }
+    }
+
+    internal void AssertInitialShowcaseContacts()
+    {
+        var root = Controls.OfType<FlowLayoutPanel>().Single();
+        root.AutoScrollPosition = Point.Empty;
+        root.PerformLayout();
+        Application.DoEvents();
+        if (root.AutoScrollPosition.Y != 0 || root.ClientSize.Width < 980 ||
+            root.ClientSize.Height < 620)
+            throw new InvalidOperationException("Normal About viewport not at initial top.");
+        var view = root.RectangleToScreen(root.ClientRectangle);
+        var social = Controls.Find("about-social-contacts", true).OfType<FlowLayoutPanel>().Single();
+        var rows = social.Controls.OfType<Panel>().ToArray();
+        string[] names = ["Instagram", "Facebook", "LinkedIn", "GitHub", "Email"];
+        if (rows.Length != names.Length) throw new InvalidOperationException("Missing social rows.");
+        for (int i = 0; i < names.Length; ++i)
+        {
+            var label = rows[i].Controls.OfType<Label>().Single(x => x.Text == names[i]);
+            var glyph = rows[i].Controls.OfType<SocialGlyphControl>().Single();
+            foreach (Control target in new Control[] { rows[i], label, glyph })
+            {
+                var bounds = target.RectangleToScreen(target.ClientRectangle);
+                if (!target.Visible || bounds.Width < 24 || bounds.Height < 24 ||
+                    !view.Contains(bounds))
+                    throw new InvalidOperationException($"Initial About contact clipped: {names[i]} {bounds}, viewport {view}");
+            }
+        }
+        foreach (var name in new[] { "about-author-portrait", "about-michels-lab-logo", "about-author-name" })
+        {
+            var target = Controls.Find(name, true).Single();
+            if (!target.Visible || !view.Contains(target.RectangleToScreen(target.ClientRectangle)))
+                throw new InvalidOperationException($"Initial About identity clipped: {name}");
         }
     }
 
@@ -399,6 +457,8 @@ internal sealed class AboutForm : Form
             ForeColor = Muted,
         });
 
+        // The exact MichelsLabLockup.png sync target is checked against the master.
+        // This separately named derivative is generated from the verified canonical source.
         // This is the canonical Michel's Lab lockup, not a typographic
         // substitute. The build precomposites its alpha against the actual
         // author-card surface to avoid WinForms magenta DrawToBitmap artifacts.
@@ -417,7 +477,7 @@ internal sealed class AboutForm : Form
         author.Controls.Add(new Label
         {
             AutoSize = true,
-            Text = "Tools with identity",
+            Text = "TOOLS WITH IDENTITY.",
             ForeColor = Gold,
             Font = new Font("Consolas", 9f, FontStyle.Bold),
             Margin = new Padding(0, 4, 0, 4),
@@ -426,6 +486,7 @@ internal sealed class AboutForm : Form
 
         var socials = new FlowLayoutPanel
         {
+            Name = "about-social-contacts",
             AutoSize = true,
             Dock = DockStyle.Top,
             FlowDirection = FlowDirection.TopDown,

@@ -38,13 +38,16 @@ try {
   Remove-Item $darkPath -Force -ErrorAction SilentlyContinue
 }
 
-# The former LouderMe 7,527-byte "MichelsLabLockup.png" is CORRUPTED
+# The historical 7,527-byte Michel\x27s Lab lockup was corrupt
 # (libpng: PLTE CRC). The approved parent-brand PNG is now VENDORED unchanged
 # from the private Michel-Software-Standards Git blob (official source SHA
 # 7fd48093968b31ddacd3098f5b15d962de580652). Build fully offline.
 # Do not modify, recompress or overwrite the approved source bytes.
 $studioSha256 = 'd03e8549af2cbcb04c2329029a02f0cd078972ce1b1ff948ef66c3aebe7d10f4'
 $studioSource = "$assets/MichelsLabCanonicalLockup.png"
+if ((Get-FileHash "$assets/MichelsLabLockup.png" -Algorithm SHA256).Hash.ToLowerInvariant() -ne $studioSha256) {
+  throw 'Master sync target does not match canonical Michel''s Lab PNG.'
+}
 $studioPrepared = "$assets/MichelsLabDarkLockup.png"
 if (-not (Test-Path $studioSource)) {
   throw 'Approved Michel''s Lab canonical image is missing from LouderMe source.'

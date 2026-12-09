@@ -56,6 +56,9 @@ def main() -> None:
         if white < 400 or blue < 300:
             raise AssertionError("Transparent dark lockup lost white/blue identity")
 
+    from verify_canonical_identity import verify
+    verify()
+
     canonical_studio = ROOT / "desktop/src/LouderMeDesktop/Assets/MichelsLabCanonicalLockup.png"
     if not canonical_studio.is_file() or canonical_studio.stat().st_size != 526482:
         raise AssertionError("Original verified Michel's Lab studio PNG missing")

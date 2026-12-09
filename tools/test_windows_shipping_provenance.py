@@ -39,8 +39,10 @@ class WindowsShippingBinaryProvenanceTests(unittest.TestCase):
                 {"platform": "windows-desktop", "viewport": viewport, "surface": surface,
                  "capture_method": "running-desktop-app",
                  "candidate_artifact_sha256": digest}
-                for viewport in ("compact", "wide")
-                for surface in ("home", "about", "equalizer")
+                for viewport, surfaces in (("compact", ("home", "about", "equalizer")),
+                                           ("wide", ("home", "about", "equalizer")),
+                                           ("startup", ("splash",)))
+                for surface in surfaces
             ],
         }
         for shot in self.doc["screenshots"]:
@@ -49,7 +51,7 @@ class WindowsShippingBinaryProvenanceTests(unittest.TestCase):
             file.write_bytes((f"hermetic pixels {name} ".encode()) * 180)
             shot["path"] = name
             shot["width"], shot["height"] = (
-                (600, 520) if shot["viewport"] == "compact" else (900, 700)
+                {"compact": (600, 520), "wide": (1024, 700), "startup": (560, 330)}[shot["viewport"]]
             )
             shot["sha256"] = provenance.hash_file(file)
         self.write_manifest()
@@ -79,9 +81,9 @@ class WindowsShippingBinaryProvenanceTests(unittest.TestCase):
         self.assertEqual(result["installed_executable_sha256"], result["shipped_portable_sha256"])
         self.assertEqual(result["tested_installer_sha256"], provenance.hash_file(self.setup))
         self.assertEqual(result["source_commit"], self.SOURCE)
-        self.assertEqual(result["screenshots"], 6)
+        self.assertEqual(result["screenshots"], 7)
         self.assertTrue(result["rendered_screenshot_files_verified"])
-        self.assertEqual(len(result["rendered_screenshot_sha256"]), 6)
+        self.assertEqual(len(result["rendered_screenshot_sha256"]), 7)
         self.assertEqual(result["rendered_screenshot_sha256"]["home-wide.png"],
                          provenance.hash_file(self.base / "home-wide.png"))
         self.assertEqual(result["post_release_owner_visual_review"], "PENDING")

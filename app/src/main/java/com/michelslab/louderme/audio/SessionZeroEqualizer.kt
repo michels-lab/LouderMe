@@ -2,7 +2,6 @@ package com.michelslab.louderme.audio
 
 import android.media.audiofx.AudioEffect
 import android.media.audiofx.Equalizer
-import kotlin.math.roundToInt
 
 data class EqualizerApplyResult(
     val status: EqualizerStatus,
@@ -15,11 +14,17 @@ class SessionZeroEqualizer {
 
     fun apply(state: EqualizerUiState): EqualizerApplyResult {
         if (!state.enabled) {
-            runCatching { equalizer?.setEnabled(false) }
+            // A failed disable must not be displayed as a confirmed bypass.
+            val previous = equalizer
+            runCatching { if (previous?.hasControl() == true) previous.setEnabled(false) }
+            val detached = runCatching {
+                previous?.release()
+                equalizer = null
+            }.isSuccess
             return EqualizerApplyResult(
-                status = EqualizerStatus.DISABLED,
-                implementation = equalizer?.descriptor?.name ?: "Equalizer disabled",
-                message = "EQ is disabled.",
+                status = if (detached) EqualizerStatus.DISABLED else EqualizerStatus.ERROR,
+                implementation = if (detached) "Equalizer disabled" else "EQ teardown failed",
+                message = if (detached) "EQ is disabled." else "Could not confirm EQ release.",
             )
         }
 
@@ -28,31 +33,25 @@ class SessionZeroEqualizer {
                 equalizer = it
             }
 
+            check(effect.hasControl()) { "EQ is not controlled by LouderMe" }
             val range = effect.bandLevelRange
-            val minMb = range[0].toInt()
-            val maxMb = range[1].toInt()
-            val desired = EqualizerPresets.sanitize(state.gainsDb)
-            val mapped = linkedMapOf<Short, MutableList<Pair<Int, Float>>>()
-
-            EqualizerPresets.frequenciesHz.forEachIndexed { index, frequencyHz ->
-                val band = effect.getBand(frequencyHz * 1_000)
-                mapped.getOrPut(band) { mutableListOf() }
-                    .add(frequencyHz to desired[index])
+            check(range.size == 2) { "Invalid EQ band range" }
+            val count = effect.numberOfBands.toInt()
+            val assignments = EqualizerBandPlan.build(
+                count, range[0].toInt(), range[1].toInt(), state.gainsDb,
+                EqualizerPresets.frequenciesHz.map { effect.getBand(it * 1_000).toInt() },
+            )
+            // Disable first: do not expose partially written filter settings.
+            check(effect.setEnabled(false) == AudioEffect.SUCCESS && !effect.enabled) {
+                "Could not confirm EQ bypass before reconfiguration"
             }
-
-            val mappingText = mapped.entries.joinToString(" · ") { entry ->
-                val band = entry.key
-                val requested = entry.value
-                val averageDb = requested.map { it.second }.average().toFloat()
-                val requestedMb = (averageDb * 100f).roundToInt()
-                    .coerceIn(minMb, maxMb)
-                    .toShort()
-
-                effect.setBandLevel(band, requestedMb)
-
-                val centerHz = effect.getCenterFreq(band) / 1_000
-                val requestedLabels = requested.joinToString("/") { it.first.toString() + "Hz" }
-                requestedLabels + "→" + centerHz + "Hz " + (requestedMb / 100f) + "dB"
+            assignments.forEach { assignment ->
+                effect.setBandLevel(assignment.band.toShort(), assignment.millibels.toShort())
+            }
+            val mappingText = assignments.filter { it.requestedHz.isNotEmpty() }.joinToString(" · ") { assignment ->
+                val centerHz = effect.getCenterFreq(assignment.band.toShort()) / 1_000
+                val requestedLabels = assignment.requestedHz.joinToString("/") { it.toString() + "Hz" }
+                requestedLabels + "→" + centerHz + "Hz " + (assignment.millibels / 100f) + "dB"
             }
 
             val enableCode = effect.setEnabled(true)
@@ -62,6 +61,14 @@ class SessionZeroEqualizer {
                 effect.hasControl(),
             )
 
+            if (!attached) {
+                release()
+                return EqualizerApplyResult(
+                    EqualizerStatus.DEGRADED,
+                    "EQ not attached",
+                    "EQ ownership or enable confirmation was lost; released the effect.",
+                )
+            }
             EqualizerApplyResult(
                 status = if (attached) {
                     EqualizerStatus.ATTACHED
@@ -104,6 +111,9 @@ class SessionZeroEqualizer {
     }
 
     fun release() {
+        runCatching {
+            equalizer?.let { if (it.hasControl()) it.setEnabled(false) }
+        }
         runCatching { equalizer?.release() }
         equalizer = null
     }

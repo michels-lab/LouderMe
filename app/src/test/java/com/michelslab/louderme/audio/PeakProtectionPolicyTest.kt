@@ -44,9 +44,8 @@ class PeakProtectionPolicyTest {
             PeakProtectionPolicy.forPercent(100),
             PeakProtectionPolicy.forPercent(-50),
         )
-        assertEquals(
-            PeakProtectionPolicy.forPercent(250),
-            PeakProtectionPolicy.forPercent(999),
-        )
+        for (level in listOf(250, 275, 300, 999)) {
+            assertEquals(PeakProtectionPolicy.forPercent(250), PeakProtectionPolicy.forPercent(level))
+        }
     }
 }

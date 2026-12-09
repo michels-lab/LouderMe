@@ -41,22 +41,20 @@ class BootResumePolicyTest {
     }
 
     @Test
-    fun restoredPercentIsAlwaysBounded() {
-        assertEquals(
-            100,
+    fun invalidSavedLevelsNeverAutomaticallyReactivate() {
+        assertNull(
             BootResumePolicy.percentToRestore(
                 true,
                 AudioEngineUiState(status = AudioEngineStatus.STARTING, percent = -20),
             ),
         )
-        assertEquals(
-            300,
+        assertNull(
             BootResumePolicy.percentToRestore(
                 true,
                 AudioEngineUiState(status = AudioEngineStatus.DEGRADED, percent = 999),
             ),
         )
-        for (level in listOf(250, 275, 300)) {
+        for (level in listOf(100, 150, 250, 275, 300)) {
             assertEquals(
                 level,
                 BootResumePolicy.percentToRestore(

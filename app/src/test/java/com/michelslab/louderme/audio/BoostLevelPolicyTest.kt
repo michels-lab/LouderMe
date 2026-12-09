@@ -37,14 +37,13 @@ class BoostLevelPolicyTest {
             )
             assertNull(BootResumePolicy.percentToRestore(enabled = false, saved = previous))
         }
-        assertEquals(
-            300,
+        // Slider input may clamp; persisted automatic restore must reject corruption.
+        assertNull(
             BootResumePolicy.percentToRestore(
                 true, AudioEngineUiState(status = AudioEngineStatus.DEGRADED, percent = 999),
             ),
         )
-        assertEquals(
-            100,
+        assertNull(
             BootResumePolicy.percentToRestore(
                 true, AudioEngineUiState(status = AudioEngineStatus.STARTING, percent = -1),
             ),

@@ -39,16 +39,32 @@ object AudioBoostStateStore {
         )
     }
 
+    internal fun normalizeForWrite(state: AudioEngineUiState): AudioEngineUiState {
+        if (state.percent !in BoostLevelPolicy.MIN_PERCENT..BoostLevelPolicy.MAX_PERCENT) {
+            return state.copy(
+                status = AudioEngineStatus.OFF,
+                percent = BoostLevelPolicy.MIN_PERCENT,
+                gainDb = 0.0,
+                implementation = "Not attached",
+                message = "Invalid Boost state. Enable Boost manually.",
+            )
+        }
+        return state.copy(gainDb = BoostLevelPolicy.targetGainDb(state.percent))
+    }
+
+    fun readForDisplay(context: Context): AudioEngineUiState =
+        AudioRuntimeState.displayBoost(read(context), AudioRuntimeState.boost)
+
     fun write(context: Context, state: AudioEngineUiState) {
-        val safePercent = BoostLevelPolicy.clamp(state.percent)
+        val safe = normalizeForWrite(state)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
-            .putString("status", state.status.name)
-            .putInt("percent", safePercent)
-            .putFloat("gain_db", BoostLevelPolicy.targetGainDb(safePercent).toFloat())
-            .putString("route", state.outputRoute)
-            .putString("implementation", state.implementation)
-            .putString("message", state.message)
+            .putString("status", safe.status.name)
+            .putInt("percent", safe.percent)
+            .putFloat("gain_db", safe.gainDb.toFloat())
+            .putString("route", safe.outputRoute)
+            .putString("implementation", safe.implementation)
+            .putString("message", safe.message)
             .apply()
     }
 }

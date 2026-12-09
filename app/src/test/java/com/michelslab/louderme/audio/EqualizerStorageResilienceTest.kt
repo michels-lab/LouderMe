@@ -32,4 +32,20 @@ class EqualizerStorageResilienceTest {
             ),
         )
     }
+    @Test fun malformedPreferenceTypesDisableRatherThanCrashOrRestoreGain() {
+        for (values in listOf<Map<String, Any>>(
+            mapOf("enabled" to "true", "preset" to "DEEP_BASS"),
+            mapOf("enabled" to true, "gains_db" to 999),
+            mapOf("enabled" to true, "preset" to "unknown")
+        )) {
+            val recovered = EqualizerStateStore.decode(values)
+            org.junit.Assert.assertFalse(recovered.enabled)
+            assertEquals(EqualizerPreset.FLAT, recovered.preset)
+            assertEquals(List(7) { 0f }, recovered.gainsDb)
+            assertEquals(EqualizerStatus.DISABLED, recovered.status)
+        }
+        val valid = EqualizerStateStore.decode(mapOf("enabled" to true, "preset" to "BASS"))
+        org.junit.Assert.assertTrue(valid.enabled)
+        assertEquals(EqualizerPresets.gainsFor(EqualizerPreset.BASS), valid.gainsDb)
+    }
 }

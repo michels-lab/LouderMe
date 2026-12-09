@@ -8,7 +8,7 @@
   "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 33,
-  "current_phase": "#195 Windows native continuity, fail-closed owned bridge and packet receipts implemented; exact-head native DSP CI 3/3 PASS; PR open pending remaining integration gates.",
+  "current_phase": "#195 Windows native continuity, fail-closed owned bridge and packet receipts implemented; 2/6 exact-head workflows SUCCESS at final checkpoint; PR open pending remaining integration gates.",
   "source_merge_sha": "a6db4c1a0b9c964ac09c16828545a6724302ee09",
   "candidate_source_sha": "76fb44966595ed6a37e7a0da68b8f3af9ebd3c74",
   "owner_acceptance": false,
@@ -180,9 +180,10 @@
         "https://github.com/michels-lab/LouderMe/commit/462e231701f51c3439316914d1a3b60dad2deadb",
         "https://github.com/michels-lab/LouderMe/pull/195",
         "https://github.com/michels-lab/LouderMe/commit/76fb44966595ed6a37e7a0da68b8f3af9ebd3c74",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48308338581"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48308338581",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48308355048"
       ],
-      "pending": "#195 candidate native DSP CI SUCCESS (3 jobs); transient A-B-A/default/format invalidation, sticky PCM suppression, processed/admitted command receipts, final conservation receipt, confirmed owned process exit, protocol v2 and exact unpacked kit gates. PR open; desktop/MSIX/WDK/Android checks not all confirmed. Signed disposable VM, independent real external PCM and rollback/production signing remain pending."
+      "pending": "#195 candidate: 48308355169 LouderMe Microsoft Store MSIX GUI packaging preflight (native route blocked): in_progress; 48308355062 LouderMe Android CI & Direct Release: in_progress; 48308355253 Michel's Lab native audio DSP CI: in_progress; 48308355079 LouderME Virtual Render Driver Lab CI: in_progress; 48308355048 Build LouderMe Desktop for Windows: success; 48308338581 Michel's Lab native audio DSP CI: success. Native continuity/PCM and installed Windows regression confirmed. PR not merged. Signed disposable VM, real external PCM, physical audio, rollback and production signing remain pending."
     },
     {
       "id": "M12",
@@ -192,7 +193,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "synchronized",
-  "master_sync_reason": "Central JSON and Markdown verified at master main 1c5fc036b6895fa8f4def69da90e69a84c3c9f06; child checkpoint cabaf8e12942992dbb7098343b92f18eb93a68e3; candidate 76fb44966595ed6a37e7a0da68b8f3af9ebd3c74; 4/12=33%.",
+  "master_sync_status": "pending",
+  "master_sync_reason": "Final checkpoint awaits master synchronization.",
   "next_action": "Finish exact-head #195 integration checks and merge only after required green gates; signed VM and physical Windows route acceptance next. Android features held; distribution standby."
 }

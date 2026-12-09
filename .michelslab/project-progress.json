@@ -321,7 +321,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "MASTER_SYNC_BLOCKED",
-  "master_sync_reason": "Latest exact #211 evidence recorded locally; reconcile current master LouderMe row.",
+  "master_sync_status": "synchronized",
+  "master_sync_reason": "Verified master main e25ca06aed942035ebc80df59d8fa4a511839cf4 readback; same candidate, merge, exact native regression phase and 4/12.",
   "next_action": "Verify remaining #211 exact PR CI, merge only when all pass; signed VM and physical acceptance remain separate."
 }

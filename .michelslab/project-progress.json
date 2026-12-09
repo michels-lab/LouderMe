@@ -8,9 +8,9 @@
   "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 33,
-  "current_phase": "#195 native continuity integrated 6/6 CI and WDK unsigned kit; #197 normal Windows route/volume/listening recovery integrated 3/3 exact-head CI. Physical acceptance pending.",
+  "current_phase": "#200 Windows startup consent/Setup-Portable lifecycle candidate; exact-head CI pending; previous #195/#197 integrated, physical gates pending.",
   "source_merge_sha": "efc87d7423af1af35b19573b854230d9d64891c0",
-  "candidate_source_sha": null,
+  "candidate_source_sha": "fb946badfc6fc06ec9a13e453cb1ae7b1f101379",
   "owner_acceptance": false,
   "milestones": [
     {
@@ -108,9 +108,11 @@
         "https://github.com/michels-lab/LouderMe/commit/efc87d7423af1af35b19573b854230d9d64891c0",
         "https://github.com/michels-lab/LouderMe/actions/runs/48314303309",
         "https://github.com/michels-lab/LouderMe/actions/runs/48314303229",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48314303238"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48314303238",
+        "https://github.com/michels-lab/LouderMe/pull/200",
+        "https://github.com/michels-lab/LouderMe/commit/fb946badfc6fc06ec9a13e453cb1ae7b1f101379"
       ],
-      "pending": "#197 integrated after 3/3 exact-head workflows SUCCESS; synthetic route epochs, consent, exact attenuation rollback/restore and actual installed EXE contract PASS. Physical Windows endpoint/volume/mute, real APO attachment/audible gain and restart remain pending. No OS notification delivery or hardware acoustics inferred from fixtures."
+      "pending": "#197 integrated after 3/3 exact-head workflows SUCCESS; synthetic route epochs, consent, exact attenuation rollback/restore and actual installed EXE contract PASS. Physical Windows endpoint/volume/mute, real APO attachment/audible gain and restart remain pending. No OS notification delivery or hardware acoustics inferred from fixtures. #200 startup/Setup lifecycle candidate implemented, exact CI pending; physical sign-in/upgrade remains separate."
     },
     {
       "id": "M08",
@@ -162,9 +164,11 @@
         "https://github.com/michels-lab/LouderMe/actions/runs/48298747668",
         "https://github.com/michels-lab/LouderMe/actions/runs/48298747683",
         "https://github.com/michels-lab/LouderMe/commit/a6db4c1a0b9c964ac09c16828545a6724302ee09",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48298747665"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48298747665",
+        "https://github.com/michels-lab/LouderMe/pull/200",
+        "https://github.com/michels-lab/LouderMe/commit/fb946badfc6fc06ec9a13e453cb1ae7b1f101379"
       ],
-      "pending": "#194 integrated verified actual historical 0.1.19 Setup hash, installed candidate migration and uninstall preservation of synthetic 275% profile and two generations on hosted Windows. Physical target update, Android stable in-place update and signing acceptance remain pending."
+      "pending": "#194 integrated verified actual historical 0.1.19 Setup hash, installed candidate migration and uninstall preservation of synthetic 275% profile and two generations on hosted Windows. Physical target update, Android stable in-place update and signing acceptance remain pending. #200 startup/Setup lifecycle candidate implemented, exact CI pending; physical sign-in/upgrade remains separate."
     },
     {
       "id": "M11",
@@ -206,7 +210,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "synchronized",
-  "master_sync_reason": "Verified master main 8f8015d59e143dfacf0049eed1229bd68382ec9e, central JSON and Markdown; source receipt 2db4c272d16bf0c2f0bd0a242f50640723c3b2ec; integrated source efc87d7423af1af35b19573b854230d9d64891c0; 4/12 milestones (33%).",
-  "next_action": "Windows first: authorized real Windows APO output/default/hotplug, volume/mute/restart and listening acceptance (M07); signed disposable native VM/external PCM/rollback (M11). Android feature branch held, distribution standby."
+  "master_sync_status": "pending",
+  "master_sync_reason": "New source candidate recorded locally; central reconciliation required with same candidate SHA.",
+  "next_action": "Check #200 exact-head Windows installed Setup/Portable lifecycle, MSIX and existing Android regression; no merge before applicable CI. Then Windows physical APO/default/hotplug/volume/mute/restart, signed disposable native VM/external PCM/rollback. Android features held; distribution standby."
 }

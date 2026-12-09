@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 407,
-  "classified_files_total": 402,
-  "docs_content_inspected": 132,
+  "tracked_files_total": 410,
+  "classified_files_total": 405,
+  "docs_content_inspected": 133,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
   "roles": {
@@ -12,11 +12,11 @@
     "bitacora": 2,
     "build_script": 7,
     "config": 23,
-    "document": 124,
+    "document": 125,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
-    "source": 144,
+    "source": 146,
     "test": 57,
     "text_metadata": 2,
     "workflow": 15
@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "1947569689c4b8c7e444630cdcf807b83162891e485d373df1be4fc8f3fd10b0",
-  "evidence_fingerprint": "ae3dafa176c131fd551ce5fdeb955d9189ef4ff2f5e7a9672aa1014ab887dd09",
+  "inventory_fingerprint": "f552c96d5f9ad98e8790eaf15de3afaee1cbd59804dfc6e75e289638311d953f",
+  "evidence_fingerprint": "a0ab42191ced04b9c61bf121fd92958f0dee3f9b193696eafb3887106e920f94",
   "files": [
     {
       "path": ".gitattributes",
@@ -1034,7 +1034,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "1fd6537aedba73d05bb9f9e604baea877be7940b"
+      "blob": "7afd518e8a239ba5d6ac12e11c30f17e07f86104"
     },
     {
       "path": "desktop/src/LouderMeDesktop/ApoListeningProbe.cs",
@@ -1121,11 +1121,25 @@
       "blob": "fd93ef6b9bd22ceebc7dffb1f83bf3d8ef93e8a7"
     },
     {
+      "path": "desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "692ac81fb85bf90df5562f9f99f30a41ff33c635"
+    },
+    {
       "path": "desktop/src/LouderMeDesktop/DesktopUpdateService.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "fc1ec54d6e75da972a2c6263b35a06056afe6c88"
+      "blob": "2377a1b07b8b36413aed9c8f76716e7c588796ae"
+    },
+    {
+      "path": "desktop/src/LouderMeDesktop/DesktopUpdateSession.cs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "9d59a436c4a6a93eb2d051834320ac1c0a8f487b"
     },
     {
       "path": "desktop/src/LouderMeDesktop/DeveloperAudit.cs",
@@ -1202,7 +1216,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "9b5c67db8cec2a895b9a2340163ed68531548ed7"
+      "blob": "6d4cac76a062625ded854f92c23ae97c177dbe06"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteControlProtocol.cs",
@@ -1279,7 +1293,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ca97768fd010ceb88db47959aaae8f304edcb120"
+      "blob": "94186b81a68632626b57166a71c6a2b0cd69e88f"
     },
     {
       "path": "desktop/src/LouderMeDesktop/SplashForm.cs",
@@ -1321,7 +1335,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "83d32638c079beba9e581fd1381cb728529a09b5"
+      "blob": "948f186d6fdafdba16eae50ef021bc29c5647dbb"
     },
     {
       "path": "desktop/tools/create_store_manifest.py",
@@ -1987,6 +2001,13 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "877d546a7d0143ec8bb9302cc10b935efef18db6"
+    },
+    {
+      "path": "docs/audits/GRANADA_2026-12-09_WINDOWS_UPDATE_SESSION.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "922e101208ffefba87eb2b9d7911967f97c72a9a"
     },
     {
       "path": "docs/chatgpt-sources/README.md",
@@ -2845,11 +2866,11 @@
   ],
   "findings": [
     {
-      "id": "28586b70fbb11cc4",
+      "id": "27eacf912cca9d23",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "9 implementation/config paths changed since this log's last commit; examples: .github/workflows/native-physical-lab-manual.yml, .github/workflows/native-virtual-device-ci.yml, .github/workflows/native-vm-testkit-ci.yml, .michelslab/project-progress.json, native/virtual-driver/build_vm_testkit.py, native/virtual-driver/run_disposable_lab.ps1",
+      "observation": "16 implementation/config paths changed since this log's last commit; examples: .github/workflows/native-physical-lab-manual.yml, .github/workflows/native-virtual-device-ci.yml, .github/workflows/native-vm-testkit-ci.yml, .michelslab/project-progress.json, desktop/src/LouderMeDesktop/AboutForm.cs, desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

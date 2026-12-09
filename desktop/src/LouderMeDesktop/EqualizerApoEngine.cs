@@ -68,15 +68,23 @@ internal sealed class EqualizerApoEngine
     // result when a read error could have hidden an active managed include.
     internal bool ManagedRouteIsNeutralForRestore()
     {
-        string main;
-        try { main = File.ReadAllText(MainConfigPath); }
+        FileStream main;
+        try { main = new FileStream(MainConfigPath, FileMode.Open, FileAccess.Read, FileShare.Read); }
         catch (FileNotFoundException) { return true; }
         catch (DirectoryNotFoundException) { return true; }
-        if (!EqualizerApoConfigBuilder.HasActiveInclude(main)) return true;
-        string actual = File.ReadAllText(LouderMeConfigPath);
-        var neutral = EqualizerApoConfigBuilder.Build(new DesktopAudioSettings
-        { BoostEnabled = false, EqualizerEnabled = false });
-        return NormalizeNewlines(actual) == NormalizeNewlines(neutral);
+        using (main)
+        {
+            // Reuse the existing strict bounded inspection. Keep the main
+            // read handle while inspecting its managed include; no writes.
+            string text = main.Length == 0 ? string.Empty : Text(ReadBounded(main, MaxProbeMainBytes));
+            if (!EqualizerApoConfigBuilder.HasActiveInclude(text)) return true;
+            using var managed = new FileStream(LouderMeConfigPath, FileMode.Open,
+                FileAccess.Read, FileShare.Read);
+            string actual = Text(ReadBounded(managed, MaxProbeManagedBytes));
+            var neutral = EqualizerApoConfigBuilder.Build(new DesktopAudioSettings
+            { BoostEnabled = false, EqualizerEnabled = false });
+            return NormalizeNewlines(actual) == NormalizeNewlines(neutral);
+        }
     }
 
     private const string DiagnosticMarker =
@@ -393,6 +401,30 @@ internal sealed class EqualizerApoEngine
             if (!engine.ManagedRouteIsNeutralForRestore())
                 throw new InvalidOperationException("Neutral managed route blocked preferences import.");
             var neutralBytes = File.ReadAllText(engine.LouderMeConfigPath);
+            // A malformed or oversized config must not be interpreted as
+            // "unconfigured" and must never be silently truncated.
+            string mainBeforeRestore = File.ReadAllText(engine.MainConfigPath);
+            foreach (var invalid in new[] { new byte[MaxProbeMainBytes + 1], new byte[] { 0xFF, 0xFE, 0x00 } })
+            {
+                File.WriteAllBytes(engine.MainConfigPath, invalid);
+                try
+                {
+                    engine.ManagedRouteIsNeutralForRestore();
+                    throw new Exception("Unsafe main config allowed import.");
+                }
+                catch (InvalidDataException) { }
+                if (!File.ReadAllBytes(engine.MainConfigPath).AsSpan().SequenceEqual(invalid))
+                    throw new InvalidOperationException("Restore guard modified main config.");
+            }
+            File.WriteAllText(engine.MainConfigPath, mainBeforeRestore);
+            File.WriteAllBytes(engine.LouderMeConfigPath, new byte[MaxProbeManagedBytes + 1]);
+            try
+            {
+                engine.ManagedRouteIsNeutralForRestore();
+                throw new Exception("Oversized managed config allowed import.");
+            }
+            catch (InvalidDataException) { }
+            File.WriteAllText(engine.LouderMeConfigPath, neutralBytes);
             File.AppendAllText(engine.LouderMeConfigPath, "# external change\n");
             if (engine.ManagedRouteIsNeutralForRestore())
                 throw new InvalidOperationException("Changed APO route was treated as known neutral.");

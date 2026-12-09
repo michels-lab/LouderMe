@@ -1174,10 +1174,19 @@ internal sealed class MainForm : Form
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         try
         {
+            if (AudioEditBlocked || _boostApplyPending || _eqApplyPending)
+                throw new IOException("Audio selections changed while choosing an export destination.");
+            DesktopSettingsStore.VerifyCurrent(_settings);
             PortableAudioPreferences.ExportNew(dialog.FileName, _settings);
             MessageBox.Show(this, "Audio selections exported and verified. Keep the file outside app data. " +
                 "It does not include device identity, active effects or startup consent.",
                 "LouderMe preferences", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (SettingsRevisionConflictException)
+        {
+            ReloadAfterPreferenceConflict();
+            MessageBox.Show(this, "Preferences changed on disk. Review the reloaded selections before exporting.",
+                "LouderMe preferences", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
@@ -1203,11 +1212,15 @@ internal sealed class MainForm : Form
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         try
         {
+            if (AudioEditBlocked || _boostApplyPending || _eqApplyPending)
+                throw new IOException("Finish the current audio edit or test before importing.");
+            DesktopSettingsStore.VerifyCurrent(_settings);
             var incoming = PortableAudioPreferences.Decode(
                 PortableAudioPreferences.ReadBounded(dialog.FileName));
             byte[] before = PortableAudioPreferences.Encode(_settings);
             string? output = _settings.OutputDeviceId;
             bool boostEnabled = _settings.BoostEnabled, eqEnabled = _settings.EqualizerEnabled;
+            string? revision = _settings.PersistedRevision;
             var choice = MessageBox.Show(this,
                 "Current:\n" + PortableAudioPreferences.Describe(_settings) + "\n\nFile:\n" +
                 PortableAudioPreferences.Describe(incoming) +
@@ -1218,19 +1231,25 @@ internal sealed class MainForm : Form
             if (AudioEditBlocked || _boostApplyPending || _eqApplyPending ||
                 !before.AsSpan().SequenceEqual(PortableAudioPreferences.Encode(_settings)) ||
                 output != _settings.OutputDeviceId || boostEnabled != _settings.BoostEnabled ||
-                eqEnabled != _settings.EqualizerEnabled)
+                eqEnabled != _settings.EqualizerEnabled || revision != _settings.PersistedRevision)
                 throw new IOException("Settings changed after the preview.");
+            DesktopSettingsStore.VerifyCurrent(_settings);
             // Do not pretend an existing live APO configuration was disabled by
             // a settings import. Require the managed route to be neutral first.
-            if (!StorePackageContext.IsPackaged && !_apo.ManagedRouteIsNeutralForRestore())
-                throw new IOException("Disable Boost and EQ in LouderMe and resolve any APO mismatch first.");
             var restored = PortableAudioPreferences.ForImport(incoming, _settings);
-            DesktopSettingsStore.Save(restored);
+            DesktopSettingsStore.SaveImported(restored, () =>
+                StorePackageContext.IsPackaged || _apo.ManagedRouteIsNeutralForRestore());
             _settings = restored;
             _lastAudioTestEvidence = null;
             LoadState();
             MessageBox.Show(this, "Preferences restored with Boost and EQ disabled. Enable effects manually.",
                 "LouderMe preferences", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (SettingsRevisionConflictException)
+        {
+            ReloadAfterPreferenceConflict();
+            MessageBox.Show(this, "Restore canceled because preferences changed on disk. Review the reloaded state and preview again.",
+                "LouderMe preferences", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
@@ -1383,12 +1402,25 @@ internal sealed class MainForm : Form
         if (_loading || _refreshingOutputChoices || AudioEditBlocked ||
             string.Equals(_audio.SelectedOutputId, targetId, StringComparison.Ordinal))
             return;
+        if (_boostApplyPending || _eqApplyPending)
+        {
+            // A route-only save must not commit an un-applied staged DSP edit.
+            _engineStatus.Text = "Finish the pending Boost/EQ edit before changing output.";
+            _engineStatus.ForeColor = Gold;
+            RefreshOutputChoices();
+            return;
+        }
         var previousId = _audio.SelectedOutputId;
         _audio.SelectedOutputId = targetId;
         _settings.OutputDeviceId = targetId;
         try
         {
             DesktopSettingsStore.Save(_settings);
+        }
+        catch (SettingsRevisionConflictException)
+        {
+            ReloadAfterPreferenceConflict();
+            return;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -1652,6 +1684,23 @@ internal sealed class MainForm : Form
         ApplyProcessing();
     }
 
+    private void ReloadAfterPreferenceConflict()
+    {
+        // Stop delayed edits from committing again after conflict recovery.
+        _boostApplyTimer.Stop();
+        _eqApplyTimer.Stop();
+        _boostApplyPending = false;
+        _eqApplyPending = false;
+        _lastAudioTestEvidence = null;
+        _volumeGestureRejected = _volume.Capture;
+        _volumeGestureOutputId = null;
+        _volumeGestureRouteRevision = -1;
+        _settings = DesktopSettingsStore.Load();
+        LoadState();
+        _engineStatus.ForeColor = Gold;
+        _engineStatus.Text = "NOT APPLIED · Preferences changed on disk. Review reloaded selections before retrying. Audio is unverified.";
+    }
+
     private void ApplyProcessing()
     {
         if (_loading || AudioEditBlocked) return;
@@ -1672,6 +1721,11 @@ internal sealed class MainForm : Form
         _eqApplyTimer.Stop();
         _eqApplyPending = false;
         try { DesktopSettingsStore.Save(_settings); }
+        catch (SettingsRevisionConflictException)
+        {
+            ReloadAfterPreferenceConflict();
+            return;
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // A denied or failed save is not permission to apply the unsaved gain.
@@ -1692,8 +1746,12 @@ internal sealed class MainForm : Form
 
         try
         {
-            _apo.Apply(_settings);
+            DesktopSettingsStore.ApplyIfCurrent(_settings, () => _apo.Apply(_settings));
             RefreshEngineStatus();
+        }
+        catch (SettingsRevisionConflictException)
+        {
+            ReloadAfterPreferenceConflict();
         }
         catch (UnauthorizedAccessException)
         {

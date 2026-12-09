@@ -124,6 +124,7 @@ internal static class PortableAudioPreferences
         // effect flag or startup action even if a caller supplied them.
         var safe = Decode(Encode(incoming));
         safe.OutputDeviceId = current.OutputDeviceId;
+        safe.PersistedRevision = current.PersistedRevision;
         return safe;
     }
 

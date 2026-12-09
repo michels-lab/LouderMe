@@ -211,6 +211,7 @@ internal sealed class DspLiveConsoleControls
     private int _boost;
     private bool _eqOn;
     private float[] _bands;
+    private long _lastTaggedRequestId;
 
     public DspLiveConsoleControls(DspControlMailbox mailbox, int boost, bool eqOn, float[] bands)
     {
@@ -245,6 +246,11 @@ internal sealed class DspLiveConsoleControls
 
     public bool TryHandle(string text, out string message, long requestId = 0)
     {
+        if (requestId < 0 || (requestId > 0 && requestId <= _lastTaggedRequestId))
+        {
+            message = "Rejected: stale or repeated control request ID.";
+            return false;
+        }
         var command = text.Trim();
         if (command.StartsWith("boost ", StringComparison.OrdinalIgnoreCase) &&
             int.TryParse(command[6..].Trim(), NumberStyles.None,
@@ -292,6 +298,7 @@ internal sealed class DspLiveConsoleControls
         }
 
         _mailbox.Publish(_boost, _eqOn, _bands, requestId);
+        if (requestId > 0) _lastTaggedRequestId = requestId;
         message = $"QUEUED for audio callback: Boost {_boost}% / EQ {(_eqOn ? "on" : "off")}.";
         return true;
     }
@@ -322,6 +329,10 @@ internal sealed class DspLiveConsoleControls
             !controls.TryHandle(body, out _, id) ||
             mailbox.Published != 6)
             throw new InvalidOperationException("Tagged GUI DSP command was not accepted.");
+        if (controls.TryHandle("boost 300", out _, 17) ||
+            controls.TryHandle("reset", out _, 16) ||
+            controls._boost != 200 || mailbox.Published != 6)
+            throw new InvalidOperationException("Repeated or older tagged command changed DSP intent.");
         foreach (var malformed in new[] {
             "control 0 reset", "control -1 boost 100", "control +2 reset",
             "control 999999999999999999999999 reset", "control 1",

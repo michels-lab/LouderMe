@@ -24,6 +24,10 @@ internal sealed class NativeRouteSession : IAsyncDisposable
     internal bool ShutdownUnconfirmed => _shutdownUnconfirmed;
     internal OwnedBridgeShutdown.Outcome LastStopOutcome { get; private set; }
     internal int? LastExitCode { get; private set; }
+    private NativeRouteTransportReceipt? _childReceipt;
+    internal NativeRouteTransportReceipt? LastTransportReceipt { get; private set; }
+    internal bool CleanStopConfirmed => LastExitCode == 0 && LastTransportReceipt is not null &&
+        LastStopOutcome != OwnedBridgeShutdown.Outcome.Terminated;
     private readonly SemaphoreSlim _commandGate = new(1, 1);
     private readonly object _receiptLock = new();
     private TaskCompletionSource<bool>? _pendingReceipt;
@@ -32,7 +36,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
     private long _nextReceiptId;
     private long _sessionEpoch;
 
-    internal event Action<string>? StatusChanged;
+    internal event Action<string, long>? StatusChanged;
     internal event Action<NativeRouteTelemetry, long>? TransportChanged;
     internal long SessionEpoch => Interlocked.Read(ref _sessionEpoch);
 
@@ -152,6 +156,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
         catch (ArgumentException) { invalidEqRejected = true; }
         if (!invalidEqRejected) throw new InvalidOperationException("Invalid native EQ command accepted.");
         OwnedBridgeShutdown.RunSelfTests();
+        NativeRouteTransportReceipt.RunSelfTests();
     }
 
     private static string BuildBoostCommand(int percent)
@@ -245,15 +250,24 @@ internal sealed class NativeRouteSession : IAsyncDisposable
             _process = child; // retain ownership immediately after launch
             _shutdownUnconfirmed = false;
             LastExitCode = null;
+            _childReceipt = null;
+            LastTransportReceipt = null;
             child.StandardInput.AutoFlush = true;
             _stdoutDrain = DrainAsync(child.StandardOutput, line =>
             {
                 if (ReferenceEquals(_process, child) && SessionEpoch == epoch &&
-                    !_shutdownUnconfirmed && line == "NATIVE_PCM_ROUTE_STARTED")
+                    !_shutdownUnconfirmed && NativeRouteControlProtocol.IsReady(line))
                 {
                     started.TrySetResult(true);
                     StatusChanged?.Invoke(
-                        "WASAPI streams started at 100%. Real external-app audio and acoustic gain are not yet verified.");
+                        "WASAPI streams started at 100%. Real external-app audio and acoustic gain are not yet verified.", epoch);
+                }
+                else if (ReferenceEquals(_process, child) &&
+                    NativeRouteTransportReceipt.TryParse(line, out var finalReceipt))
+                {
+                    // Accept final accounting from the owned process even
+                    // after Stop has invalidated its live UI epoch.
+                    Interlocked.Exchange(ref _childReceipt, finalReceipt);
                 }
                 else if (NativeRouteControlProtocol.TryParseReceipt(
                     line, out var receipt))
@@ -297,7 +311,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
                     "Native bridge exited before processed PCM confirmed the command."));
                 StatusChanged?.Invoke(child.ExitCode == 76
                     ? "Windows route changed. Bridge exited; confirm the route again before restarting."
-                    : "Native bridge exited (code " + child.ExitCode + "). No automatic reassignment or restart.");
+                    : "Native bridge exited (code " + child.ExitCode + "). No automatic reassignment or restart.", epoch);
             }
         }
         catch (InvalidOperationException) { }
@@ -367,6 +381,8 @@ internal sealed class NativeRouteSession : IAsyncDisposable
         // waiting for callback confirmation: Stop must remain possible.
         await _commandGate.WaitAsync();
         TaskCompletionSource<bool>? receiptSource = null;
+        Process? commandOwner = null;
+        long commandEpoch = 0;
         try
         {
             await _stdinGate.WaitAsync();
@@ -377,6 +393,8 @@ internal sealed class NativeRouteSession : IAsyncDisposable
                     throw new InvalidOperationException("Start an explicitly selected native route first.");
                 long id = Interlocked.Increment(ref _nextReceiptId);
                 long epoch = SessionEpoch;
+                commandOwner = child;
+                commandEpoch = epoch;
                 receiptSource = new TaskCompletionSource<bool>(
                     TaskCreationOptions.RunContinuationsAsynchronously);
                 lock (_receiptLock)
@@ -399,14 +417,26 @@ internal sealed class NativeRouteSession : IAsyncDisposable
                                    InvalidOperationException or ObjectDisposedException or
                                    System.ComponentModel.Win32Exception)
         {
-            try { await StopAsync(); }
+            try
+            {
+                await _lifecycleGate.WaitAsync();
+                try
+                {
+                    // An old timed-out command cannot stop a replacement
+                    // session. Retain ownership only of its exact child.
+                    if (commandOwner is not null && ReferenceEquals(_process, commandOwner) &&
+                        (SessionEpoch == commandEpoch || _shutdownUnconfirmed))
+                        await StopOwnedAsync();
+                }
+                finally { _lifecycleGate.Release(); }
+            }
             catch (Exception stopError)
             {
                 throw new IOException("Native DSP receipt missing and bridge termination unconfirmed.",
                     new AggregateException(ex, stopError));
             }
             throw new IOException(
-                "Native DSP did not confirm processed PCM; owned bridge exit confirmed.",
+                "Native DSP did not confirm processed PCM for this session.",
                 ex);
         }
         finally
@@ -452,20 +482,27 @@ internal sealed class NativeRouteSession : IAsyncDisposable
                     timeout => child.WaitForExitAsync().WaitAsync(timeout),
                     () => child.Kill(entireProcessTree: true));
                 LastExitCode = child.ExitCode;
+                // Exit by itself does not prove the final stdout receipt
+                // reached the UI. Drain the owned pipe with a bound.
+                if (_stdoutDrain is not null)
+                {
+                    try { await _stdoutDrain.WaitAsync(TimeSpan.FromSeconds(2)); }
+                    catch (Exception ex) when (ex is TimeoutException or IOException) { }
+                }
+                LastTransportReceipt = Volatile.Read(ref _childReceipt);
             }
             catch
             {
-                StatusChanged?.Invoke("Native process exit NOT confirmed. Retry Stop; no second route is allowed.");
+                StatusChanged?.Invoke("Native process exit NOT confirmed. Retry Stop; no second route is allowed.", SessionEpoch);
                 throw;
             }
 
             _process = null;
             _shutdownUnconfirmed = false;
             child.Dispose();
-            StatusChanged?.Invoke(LastStopOutcome == OwnedBridgeShutdown.Outcome.Graceful &&
-                LastExitCode == 0
-                ? "Native bridge exited cleanly. No default-device reassignment."
-                : "Owned bridge process exited; graceful stream teardown not established.");
+            StatusChanged?.Invoke(CleanStopConfirmed
+                ? "Native bridge exited with confirmed PCM accounting. No default-device reassignment."
+                : "Owned bridge process exited; graceful stream teardown not established.", SessionEpoch);
         }
         finally { _stdinGate.Release(); }
     }

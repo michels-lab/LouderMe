@@ -685,7 +685,8 @@ internal static class Program
                 // signed-driver readiness or acoustically measured output.
                 if (!provePhysicalRoute)
                 {
-                    Console.WriteLine("NATIVE_PCM_ROUTE_STARTED");
+                    Console.WriteLine(args.Contains("--interactive-controls")
+                        ? "NATIVE_PCM_ROUTE_STARTED protocol=2" : "NATIVE_PCM_ROUTE_STARTED");
                     Console.Out.Flush();
                 }
                 // Flush readiness only AFTER both WASAPI captures are active.

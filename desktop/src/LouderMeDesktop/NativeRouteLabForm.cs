@@ -123,18 +123,19 @@ internal sealed class NativeRouteLabForm : Form
             "clip or damage hearing: increase only after checking the actual volume."));
         Controls.Add(root);
 
-        _session.StatusChanged += message =>
+        _session.StatusChanged += (message, epoch) =>
         {
             if (IsDisposed || !IsHandleCreated) return;
             try
             {
                 BeginInvoke((Action)(() =>
                 {
-                    if (IsDisposed) return;
+                    if (IsDisposed || epoch != _session.SessionEpoch) return;
                     _status.Text = message;
                     if (!_session.IsRunning)
                     {
-                        _transport.Text = "Bridge stopped; previous PCM counts are historical, not live.";
+                        _transport.Text = _session.LastTransportReceipt?.DisplayText ??
+                            "Bridge stopped; previous PCM counts are historical, not live.";
                         _transport.ForeColor = BrandColors.Muted;
                     }
                     UpdateControls();
@@ -324,8 +325,9 @@ internal sealed class NativeRouteLabForm : Form
         }
         catch (Exception)
         {
-            _status.Text = "Native session could not start safely. " +
-                           "Check installed virtual driver, selected endpoints and signed-driver requirements.";
+            _status.Text = _session.ShutdownUnconfirmed
+                ? "Native startup failed and process exit NOT confirmed. Retry Stop."
+                : "Native session could not start safely. Check installed virtual driver, selected endpoints and signed-driver requirements.";
             _transport.Text = "No active PCM counters: route startup failed.";
             _transport.ForeColor = BrandColors.Muted;
         }
@@ -344,11 +346,11 @@ internal sealed class NativeRouteLabForm : Form
         try
         {
             await _session.StopAsync();
-            _status.Text = _session.LastStopOutcome == OwnedBridgeShutdown.Outcome.Graceful &&
-                _session.LastExitCode == 0
-                ? "Bridge exited cleanly. No default-device reassignment."
+            _status.Text = _session.CleanStopConfirmed
+                ? "Bridge exited with confirmed PCM accounting. No default-device reassignment."
                 : "Owned bridge process exited. Graceful stream teardown not established.";
-            _transport.Text = "Stopped. Old PCM counters do not describe a new session.";
+            _transport.Text = _session.LastTransportReceipt?.DisplayText ??
+                "Stopped. Old PCM counters do not describe a new session.";
             _transport.ForeColor = BrandColors.Muted;
         }
         catch (Exception)

@@ -378,8 +378,8 @@ function Test-LouderMeDefaultRouteBundle {
     PRODUCTION_SIGNING = 'NOT_VERIFIED'
   }
   foreach ($key in $required.Keys) {
-    $matches = @($metadata | Where-Object { $_ -imatch ('^' + [regex]::Escape($key) + '=') })
-    if ($matches.Count -ne 1 -or $matches[0] -cne "$key=$($required[$key])") {
+    $keyMatches = @($metadata | Where-Object { $_ -imatch ('^' + [regex]::Escape($key) + '=') })
+    if ($keyMatches.Count -ne 1 -or $keyMatches[0] -cne "$key=$($required[$key])") {
       throw "Missing, duplicate or mismatched intake metadata: $key"
     }
   }

@@ -612,7 +612,10 @@ try {
   $bad = Copy-Bundle $bundle; $bad.evidence_sha256['unknown.txt'] = ('a'*64)
   Reject-Bundle 'unexpected evidence digest' { Invoke-Bundle $bad }
   $target = Join-Path $dir 'independent-source-result-150.json'
-  $originalBytes = [IO.File]::ReadAllBytes($target)
+  $originalMeasurements = @{}
+  foreach ($name in @(Get-LouderMeDefaultRouteEvidenceNames)) {
+    $originalMeasurements[$name] = [IO.File]::ReadAllBytes((Join-Path $dir $name))
+  }
   try {
     [IO.File]::AppendAllText($target, ' ')
     Reject-Bundle 'changed otherwise valid measurement bytes after acceptance' { Invoke-Bundle $bundle }
@@ -623,8 +626,9 @@ try {
     Reject-Bundle 'rehashing ineffective gain cannot bypass numeric gate' { Invoke-Bundle $bad }
   } finally {
     $hi.physical_matched440_amplitude = 0.030
-    Write-DefaultPair $lo $hi $roles $roles
-    [IO.File]::WriteAllBytes($target, $originalBytes)
+    foreach ($name in $originalMeasurements.Keys) {
+      [IO.File]::WriteAllBytes((Join-Path $dir $name), $originalMeasurements[$name])
+    }
   }
   $metadataPath = Join-Path $dir 'lab-metadata.txt'
   $originalBytes = [IO.File]::ReadAllBytes($metadataPath)

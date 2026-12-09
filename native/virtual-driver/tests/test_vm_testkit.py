@@ -2,6 +2,7 @@
 import json
 import pathlib
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -153,6 +154,26 @@ class VmKitTests(unittest.TestCase):
                 vm.verify_runtime(**{**args, key: other})
         with self.assertRaises(ValueError):
             vm.verify_runtime(**{**args, "runner_dir": args["root"] / "lab"})
+
+    def test_runtime_cli_receipt_is_fail_closed(self):
+        args = self.runtime_fixture()
+        command = [sys.executable, "-E", "-s", "-B", str(ROOT / "build_vm_testkit.py"),
+                   "--verify", str(args["archive"]),
+                   "--verify-runtime", str(args["root"]),
+                   "--expected-kit-sha256", args["expected_sha256"],
+                   "--source-sha", args["source_sha"], "--run-id", args["run_id"],
+                   "--runner-dir", str(args["runner_dir"]),
+                   "--bridge-path", str(args["bridge"]), "--source-path", str(args["tone"]),
+                   "--inner-zip-path", str(args["inner"]),
+                   "--inner-sidecar-path", str(args["sidecar"])]
+        passed = subprocess.run(command, capture_output=True, text=True, timeout=30)
+        self.assertEqual(passed.returncode, 0, passed.stderr)
+        self.assertEqual(passed.stdout.strip(), "VM_KIT_RUNTIME_PROVENANCE_PASS")
+        self.assertEqual(passed.stderr, "")
+        command[command.index("--expected-kit-sha256") + 1] = "b" * 64
+        denied = subprocess.run(command, capture_output=True, text=True, timeout=30)
+        self.assertNotEqual(denied.returncode, 0)
+        self.assertNotIn("VM_KIT_RUNTIME_PROVENANCE_PASS", denied.stdout)
 
     def test_runtime_mixed_build_approval_and_archive_replacement(self):
         args = self.runtime_fixture()

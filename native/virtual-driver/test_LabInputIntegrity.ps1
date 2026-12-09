@@ -144,7 +144,33 @@ try {
       $runner.Contains('& pnputil /remove-device "$id"')) {
     throw 'Private PnP instance IDs may escape through script or native driver installer output.'
   }
+  # The full kit must be verified before the first executable query, and
+  # at every phase where the legacy seven-input snapshot is checked.
+  $firstKit = $runner.IndexOf("Assert-LouderMeKitRuntime 'initial provenance preflight'")
+  $firstBridge = $runner.IndexOf('$defaultBefore = Get-LouderMeDefaultRenderFingerprint')
+  if ($firstKit -lt 0 -or $firstBridge -le $firstKit) {
+    throw 'Runtime kit trust boundary is missing before first bridge execution.'
+  }
+  foreach ($match in [regex]::Matches($runner, '(?m)^[ \t]*Assert-LouderMeLabInputsUnchanged -Snapshot \$inputSnapshot -Phase (?<phase>[^\r\n]+)$')) {
+    $phase = $match.Groups['phase'].Value
+    $prefix = $runner.Substring(0, $match.Index).TrimEnd()
+    if (-not $prefix.EndsWith("Assert-LouderMeKitRuntime $phase")) {
+      throw 'A legacy input snapshot check lacks full kit provenance immediately before it.'
+    }
+  }
+  $cleanupRemove = $runner.IndexOf("Invoke-LouderMeLabFiniteProcess -Executable 'pnputil.exe'")
+  $cleanupKit = $runner.IndexOf("Assert-LouderMeKitRuntime 'before cleanup endpoint query'")
+  $cleanupBridge = $runner.IndexOf('$defaultAfterCleanup = Get-LouderMeDefaultRenderFingerprint')
+  if ($cleanupRemove -lt 0 -or $cleanupKit -le $cleanupRemove -or $cleanupBridge -le $cleanupKit) {
+    throw 'Owned driver removal must precede provenance recheck, which must precede bridge execution.'
+  }
+  foreach ($required in @('--verify-runtime', '--expected-kit-sha256', '--runner-dir',
+                          'VM_KIT_RUNTIME_PROVENANCE_PASS', 'kit-provenance-after-cleanup.txt',
+                          'KIT_SOURCE_SHA=', 'KIT_ACTIONS_RUN_ID=')) {
+    if (-not $runner.Contains($required)) { throw "Missing VM kit provenance contract: $required" }
+  }
   Write-Host 'PASS: seven lab inputs pinned; same-size tamper, deleted driver, missing/alias/empty files rejected; every real VM phase and cleanup gated (no devices).'
+  Write-Host 'PASS: full approved kit provenance required before bridge execution and every legacy integrity phase (source contract, no devices).'
 } finally {
   Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }

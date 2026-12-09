@@ -8,9 +8,9 @@
   "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 33,
-  "current_phase": "#193 integrated after six exact-head workflows passed; Windows two-generation settings and Android installed cache/relaunch and corrupt EQ safety verified; physical acceptance and independent export/Android recovery generations pending.",
+  "current_phase": "#194 Windows-first portable recovery and historical installed upgrade: Windows and MSIX exact-head PASS; Android build PASS, installed regression pending. Android feature branch parked per new master contract.",
   "source_merge_sha": "0e3afed220d1ef8fc843321d71e5d0a14d9cd14c",
-  "candidate_source_sha": null,
+  "candidate_source_sha": "790ee52a6b29728c053ceacc9c13a3acecbafa07",
   "owner_acceptance": false,
   "milestones": [
     {
@@ -75,9 +75,12 @@
         "https://github.com/michels-lab/LouderMe/actions/runs/48291046081",
         "https://github.com/michels-lab/LouderMe/actions/runs/48291046042",
         "https://github.com/michels-lab/LouderMe/actions/runs/48291046422",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48291045844"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48291045844",
+        "https://github.com/michels-lab/LouderMe/pull/194",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48298747668",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48298747683"
       ],
-      "pending": "#188 and #193 integrated; Windows two prior valid generations and interrupted-write recovery, Android installed synthetic 300/275% cache/relaunch and malformed EQ PASS. Physical playback/restart/gain/EQ, Android independent recovery generations and export/restore pending."
+      "pending": "#194 candidate Windows portable export/disabled restore, historical schema migration and two generations tested PASS on hosted Windows. Physical audio and Android independent recovery/export remain pending; Android feature branch held."
     },
     {
       "id": "M06",
@@ -144,9 +147,12 @@
         "https://github.com/michels-lab/LouderMe/actions/runs/48283270274",
         "https://github.com/michels-lab/LouderMe/actions/runs/48283270267",
         "https://github.com/michels-lab/LouderMe/actions/runs/48283270331",
-        "https://github.com/michels-lab/LouderMe/commit/ebb437ad03cd40760e4253e0f39d7a49183f0747"
+        "https://github.com/michels-lab/LouderMe/commit/ebb437ad03cd40760e4253e0f39d7a49183f0747",
+        "https://github.com/michels-lab/LouderMe/pull/194",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48298747668",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48298747683"
       ],
-      "pending": "#190 integrated after all four exact-head workflows passed; local 100 exact-source JVM checks, Windows updater contract and installed Setup/launch, Android unit/build and installed emulator, Play and MSIX preflights verified. No actual in-place update or preserved-settings hardware acceptance; Windows signature and Android production release not newly verified."
+      "pending": "#194 candidate verified actual historical 0.1.19 Setup hash, installed candidate migration and uninstall preservation of synthetic 275% profile and two generations on hosted Windows. Physical target update, Android stable in-place update and signing acceptance remain pending."
     },
     {
       "id": "M11",
@@ -179,7 +185,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "synchronized",
-  "master_sync_reason": "Central JSON and Markdown verified live on master main 5d1d43388ae237da05615855eb7a2ad3adfdf958; source merge 0e3afed220d1ef8fc843321d71e5d0a14d9cd14c, receipt fd8a13779cc8c075b17a39e4d53127055d3c7533, 4/12=33%.",
-  "next_action": "Continue #192 independent export/restore and Android recovery generations; sync latest master managed contract; authorized physical audio and in-place upgrades, signed VM native route, #40 administrative review. Distribution standby."
+  "master_sync_status": "pending",
+  "master_sync_reason": "Candidate evidence pending central update; no acceptance milestone promoted.",
+  "next_action": "Finish exact #194 Android installed regression; merge only if all required CI passes. Continue Windows physical endpoint/audio and signed native route; Android feature branch held until Windows acceptance. Distribution standby."
 }

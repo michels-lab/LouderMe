@@ -1,6 +1,6 @@
 # LouderMe — project progress (2026-12-09 Monterrey)
 
-**33% → 33% (4/12 acceptance milestones).** #193 integrated after six exact-head workflows passed; Windows two-generation settings and Android installed cache/relaunch and corrupt EQ safety verified; physical acceptance and independent export/Android recovery generations pending. Stable Android 0.1.15 / Windows 0.1.21 unchanged. [#193](https://github.com/michels-lab/LouderMe/pull/193) merged `0e3afed220d1ef8fc843321d71e5d0a14d9cd14c` after exact source `0d70c683e3ac2d01741e720463a8843b2d68456f` passed all six workflows.
+**33% → 33% (4/12 acceptance milestones).** #194 Windows-first portable recovery and historical installed upgrade: Windows and MSIX exact-head PASS; Android build PASS, installed regression pending. Android feature branch parked per new master contract. Stable Android 0.1.15 / Windows 0.1.21 unchanged.
 
 | ID | Acceptance milestone | Status |
 |---|---|---|
@@ -29,3 +29,8 @@ Windows local same-volume prior valid snapshots may omit latest preference chang
 ---
 
 Next: Continue #192 independent export/restore and Android recovery generations; sync latest master managed contract; authorized physical audio and in-place upgrades, signed VM native route, #40 administrative review. Distribution standby.
+
+
+## 2026-12-09 — Granada Windows-first portable recovery
+
+**33% → 33% (4/12).** [#194](https://github.com/michels-lab/LouderMe/pull/194) candidate `790ee52a6b29728c053ceacc9c13a3acecbafa07`: Windows [48298747668](https://github.com/michels-lab/LouderMe/actions/runs/48298747668) and MSIX [48298747683](https://github.com/michels-lab/LouderMe/actions/runs/48298747683) SUCCESS; Windows job 148285059600 confirms exact legacy five-field migration, portable preferences, interrupted-write safety, historical Setup and synthetic profile, installed migration/UI and uninstall preservation, render and installed/portable identity. Android [48298747665](https://github.com/michels-lab/LouderMe/actions/runs/48298747665) build job SUCCESS; installed regression still in progress at checkpoint. Master shared contract v2026-12-09.3 Windows-first adopted; Android feature branch `granada/android-durable-recovery-20261209` preserved unmerged at `61ae15505e34b3d83be94d004ecfc51a8fd56a5b`, not validated. No owner data, physical audio, new release or separate analyst execution. Stable unchanged; distribution standby.

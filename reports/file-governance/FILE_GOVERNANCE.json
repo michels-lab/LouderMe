@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 413,
-  "classified_files_total": 408,
-  "docs_content_inspected": 136,
+  "tracked_files_total": 414,
+  "classified_files_total": 409,
+  "docs_content_inspected": 137,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 7,
     "config": 23,
-    "document": 128,
+    "document": 129,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "70c6785c3bd76e0a484be37f594791a65219ecbdf4d10e2258e21d7c38f9f938",
-  "evidence_fingerprint": "cc1286c8f650da61d54f35edaa1a9ead22835059c2f98b509619bc794c5471f9",
+  "inventory_fingerprint": "47ca8dbcaa555243603ef8c6b0e041cb3c5b5cd99a76baf3f607bd346575990f",
+  "evidence_fingerprint": "876621c6d8fe793feea9589d3180cc75ae6e871e3a769865deb1f085d51b46f7",
   "files": [
     {
       "path": ".gitattributes",
@@ -1118,7 +1118,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "fd93ef6b9bd22ceebc7dffb1f83bf3d8ef93e8a7"
+      "blob": "170ed61f72b8b4c6bf24ac44d56fa497bd59418e"
     },
     {
       "path": "desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs",
@@ -1188,7 +1188,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "caab811fe1255b87baeaf8e6d1392b18da607715"
+      "blob": "579a76504fad3b4cfe7ab1f6acb9dc1c5e544550"
     },
     {
       "path": "desktop/src/LouderMeDesktop/EqualizerCommitPolicy.cs",
@@ -1216,7 +1216,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "69371551bf7d6b1422a5268e88e6072cac2b9756"
+      "blob": "303a4403975cbf3928f129c36381f09882be7666"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteControlProtocol.cs",
@@ -1286,7 +1286,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "1e66c6b289097a9d96fb4498d74bad385df815eb"
+      "blob": "a42161f6f40abcbee0703c99ebd39ef98c51dd16"
     },
     {
       "path": "desktop/src/LouderMeDesktop/Program.cs",
@@ -2022,6 +2022,13 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "345008a2d861cc0fbb4526021fddd8fce2722809"
+    },
+    {
+      "path": "docs/audits/GRANADA_2026-12-09_WINDOWS_SETTINGS_REVISION_FENCE.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "c199a0e9e4b806a01b17d6f65fe9f22feff37241"
     },
     {
       "path": "docs/audits/GRANADA_2026-12-09_WINDOWS_UPDATE_SESSION.md",
@@ -2887,11 +2894,11 @@
   ],
   "findings": [
     {
-      "id": "882c5f9a5b9b640c",
+      "id": "05b65e05acc4ba20",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "1 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json",
+      "observation": "5 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, desktop/src/LouderMeDesktop/DesktopAudioSettings.cs, desktop/src/LouderMeDesktop/EqualizerApoEngine.cs, desktop/src/LouderMeDesktop/MainForm.cs, desktop/src/LouderMeDesktop/PortableAudioPreferences.cs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

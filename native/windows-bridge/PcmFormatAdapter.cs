@@ -442,6 +442,8 @@ internal sealed class PcmFormatAdapter
     // Deterministic device-free regression tests, exercised by Windows CI.
     public static void RunSelfTests()
     {
+        TestIndependentScratchAndState();
+
         var pcm16 = new WaveFormat(48000, 16, 1);
         var ieee = WaveFormat.CreateIeeeFloatWaveFormat(48000, 1);
         var mono = new PcmFormatAdapter(pcm16, ieee);
@@ -539,6 +541,8 @@ internal sealed class PcmFormatAdapter
             new WaveFormatExtensible(48000, 24, 2, false, 20, 0x3),
             new WaveFormatExtensible(48000, 32, 2, true, 24, 0x3),
             new WaveFormatExtensible(48000, 24, 2, false, 24, 0x1),
+            new WaveFormatExtensible(48000, 24, 2, false, 24, 0xC),
+            new WaveFormatExtensible(48000, 32, 1, true, 32, 0x8),
             new WaveFormatExtensible(48000, 24, 6, false, 24, 0),
             new WaveFormat(48000, 24, 6)
         })
@@ -1146,4 +1150,36 @@ internal sealed class PcmFormatAdapter
         if (MathF.Abs(actual - expected) > 0.001f)
             throw new InvalidOperationException("PCM numeric regression failure.");
     }
+    private static void TestIndependentScratchAndState()
+    {
+        static void Reject(Action action)
+        {
+            try { action(); }
+            catch (ArgumentException) { return; }
+            throw new InvalidOperationException("Unsafe overlapping/unaligned scratch accepted.");
+        }
+        var input = WaveFormat.CreateIeeeFloatWaveFormat(96000, 2);
+        var output = WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);
+        var control = new PcmFormatAdapter(input, output);
+        var candidate = new PcmFormatAdapter(input, output);
+        const int frames = 32;
+        int bytes = frames * input.BlockAlign;
+        int capacity = candidate.RequiredOutputCapacity(frames);
+        byte[] pcm = new byte[Math.Max(bytes, capacity + 1)];
+        for (int i = 0; i < bytes; i += 4)
+            BinaryPrimitives.WriteSingleLittleEndian(pcm.AsSpan(i), .1f);
+        byte[] original = (byte[])pcm.Clone();
+        Reject(() => candidate.DecodeInto(pcm, bytes, pcm.AsSpan(0, bytes)));
+        Reject(() => candidate.EncodeInto(pcm, bytes, pcm.AsSpan(0, capacity)));
+        Reject(() => candidate.EncodeInto(pcm, bytes, new byte[capacity + 1]));
+        if (!pcm.SequenceEqual(original))
+            throw new InvalidOperationException("Rejected scratch mutated PCM before validation.");
+        byte[] expected = new byte[capacity], actual = new byte[capacity];
+        int n = control.EncodeInto(original, bytes, expected);
+        int m = candidate.EncodeInto(pcm, bytes, actual);
+        if (n != m || !actual.AsSpan(0,m).SequenceEqual(expected.AsSpan(0,n)))
+            throw new InvalidOperationException("Rejected scratch changed resampler history.");
+        Console.WriteLine("PASS: disjoint aligned PCM buffers and fail-closed FIR history.");
+    }
+
 }

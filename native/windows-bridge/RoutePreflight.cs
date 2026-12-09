@@ -158,7 +158,7 @@ internal static class RoutePreflight
                 }, physical with {
                     Format = WaveFormat.CreateIeeeFloatWaveFormat(48000, 2)
                 }], "virtual-A", "physical-B");
-        Expect("INCOMPATIBLE_ROUTE_FORMATS",
+        Expect("UNSUPPORTED_MIX_FORMAT",
             [virtualSource with {
                 Format = new WaveFormatExtensible(48000, 32, 8, true, 32, 0x63f)
             }, physical with {

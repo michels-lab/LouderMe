@@ -21,7 +21,10 @@ internal sealed class NativeRouteLabForm : Form
     private readonly Button _resetDsp = new() { Text = "Reset Boost + EQ (100%)", AutoSize = true };
     private readonly Label _status = new() { AutoSize = true, MaximumSize = new Size(540, 0) };
     private readonly Label _transport = new() { AutoSize = true, MaximumSize = new Size(570, 0) };
+    private readonly CancellationTokenSource _lifetime = new();
+    private Task<NativeRouteStatus>? _diagnosticTask;
     private bool _closing;
+    private bool CanPublishUi => !_closing && !IsDisposed && !Disposing;
     private bool _changingBoost;
     private bool _busy;
     private bool _allowClose;
@@ -130,7 +133,7 @@ internal sealed class NativeRouteLabForm : Form
             {
                 BeginInvoke((Action)(() =>
                 {
-                    if (IsDisposed || epoch != _session.SessionEpoch) return;
+                    if (!CanPublishUi || epoch != _session.SessionEpoch) return;
                     _status.Text = message;
                     if (!_session.IsRunning)
                     {
@@ -151,7 +154,7 @@ internal sealed class NativeRouteLabForm : Form
             {
                 BeginInvoke((Action)(() =>
                 {
-                    if (IsDisposed || !_session.IsRunning ||
+                    if (!CanPublishUi || !_session.IsRunning ||
                         _session.SessionEpoch != epoch) return;
                     // Counters are observed at the bridge's one-second
                     // cadence; they are NOT a visualizer of acoustic sound.
@@ -178,9 +181,17 @@ internal sealed class NativeRouteLabForm : Form
             e.Cancel = true;
             if (_closing) return;
             _closing = true;
+            _lifetime.Cancel();
             UpdateControls();
             try
             {
+                // A standalone read-only check is not covered by the live
+                // session lifecycle gate. Wait for its owned reap separately.
+                if (_diagnosticTask is { } diagnostic)
+                {
+                    try { await diagnostic; }
+                    catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+                }
                 await _session.DisposeAsync();
                 _allowClose = true;
                 if (!IsDisposed) Close();
@@ -188,7 +199,7 @@ internal sealed class NativeRouteLabForm : Form
             catch
             {
                 _closing = false;
-                _status.Text = "Native process exit NOT confirmed. Retry Stop before closing.";
+                _status.Text = "Native shutdown NOT confirmed. Retry Close or Stop if a route remains owned.";
                 UpdateControls();
             }
         };
@@ -246,9 +257,9 @@ internal sealed class NativeRouteLabForm : Form
 
     private void UpdateControls()
     {
-        if (IsDisposed) return;
+        if (IsDisposed || Disposing) return;
         var running = _session.IsRunning;
-        var idle = !_busy && !_closing;
+        var idle = !_busy && !_closing && !_lifetime.IsCancellationRequested;
         var canControl = _session.CanControl;
         var pairSelected = _virtual.SelectedItem is NativeRouteEndpoint &&
             _physical.SelectedItem is NativeRouteEndpoint;
@@ -257,7 +268,7 @@ internal sealed class NativeRouteLabForm : Form
         _physical.Enabled = idle && !running;
         _diagnose.Enabled = idle && !running && pairSelected;
         _start.Enabled = idle && !running && pairSelected;
-        _stop.Enabled = idle && running;
+        _stop.Enabled = !_busy && !_closing && (running || _session.ShutdownUnconfirmed);
         _boost.Enabled = idle && canControl && !_commandBusy;
         _eqOn.Enabled = idle && canControl && !_commandBusy;
         _applyEq.Enabled = idle && canControl && !_commandBusy;
@@ -267,7 +278,7 @@ internal sealed class NativeRouteLabForm : Form
 
     private async Task DiagnoseSelectedRouteAsync()
     {
-        if (_busy || _session.IsRunning ||
+        if (_busy || _session.IsRunning || _closing || _lifetime.IsCancellationRequested ||
             _virtual.SelectedItem is not NativeRouteEndpoint source ||
             _physical.SelectedItem is not NativeRouteEndpoint sink)
             return;
@@ -276,15 +287,18 @@ internal sealed class NativeRouteLabForm : Form
         _status.Text = "Checking selected endpoints (read-only; no audio started)…";
         try
         {
-            var result = await _session.InspectPairAsync(_snapshot, source.Id, sink.Id);
-            _status.Text = result.Code + ": " + result.Message;
+            var pending = _session.InspectPairAsync(_snapshot, source.Id, sink.Id, _lifetime.Token);
+            _diagnosticTask = pending;
+            var result = await pending;
+            if (CanPublishUi) _status.Text = result.Code + ": " + result.Message;
         }
         catch (Exception)
         {
-            _status.Text = "Native route diagnostic failed. No driver, default output or audio stream was changed.";
+            if (CanPublishUi) _status.Text = "Native route diagnostic failed. No driver, default output or audio stream was changed.";
         }
         finally
         {
+            _diagnosticTask = null;
             _busy = false;
             UpdateControls();
         }
@@ -292,7 +306,7 @@ internal sealed class NativeRouteLabForm : Form
 
     private async Task StartRouteAsync()
     {
-        if (_busy || _session.IsRunning ||
+        if (_busy || _session.IsRunning || _closing || _lifetime.IsCancellationRequested ||
             _virtual.SelectedItem is not NativeRouteEndpoint source ||
             _physical.SelectedItem is not NativeRouteEndpoint sink)
             return;
@@ -312,7 +326,8 @@ internal sealed class NativeRouteLabForm : Form
         _transport.ForeColor = BrandColors.Muted;
         try
         {
-            await _session.StartAsync(_snapshot, source.Id, sink.Id);
+            await _session.StartAsync(_snapshot, source.Id, sink.Id, _lifetime.Token);
+            if (!CanPublishUi) return;
             // Reset both logical control and live C++ engine to unity.
             _changingBoost = true;
             try { _boost.SelectedItem = 100; }
@@ -325,6 +340,7 @@ internal sealed class NativeRouteLabForm : Form
         }
         catch (Exception)
         {
+            if (!CanPublishUi) return;
             _status.Text = _session.ShutdownUnconfirmed
                 ? "Native startup failed and process exit NOT confirmed. Retry Stop."
                 : "Native session could not start safely. Check installed virtual driver, selected endpoints and signed-driver requirements.";

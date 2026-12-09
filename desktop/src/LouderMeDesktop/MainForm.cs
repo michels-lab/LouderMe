@@ -37,6 +37,9 @@ internal sealed class MainForm : Form
     private bool _diagnosticRunning;
     private bool _connectingEngine;
     private bool _closingForProbe;
+    private CancellationTokenSource? _nativeCheckCancellation;
+    private Task<NativeRouteStatus>? _nativeCheckTask;
+    private bool _waitingForNativeCheckExit;
     private ApoListeningProbe? _activeListeningProbe;
     private ApoListeningEvidence? _lastAudioTestEvidence;
     private bool _startupProbeRecoveryBlocked;
@@ -130,8 +133,13 @@ internal sealed class MainForm : Form
 
         _eqApplyTimer.Tick += (_, _) => FlushPendingEqualizerApply();
         _boostApplyTimer.Tick += (_, _) => FlushPendingBoostApply();
-        FormClosing += (_, e) =>
+        FormClosing += async (_, e) =>
         {
+            if (_waitingForNativeCheckExit)
+            {
+                e.Cancel = true;
+                return;
+            }
             _closingForProbe = true;
             if (_activeListeningProbe is { } probe)
             {
@@ -151,6 +159,27 @@ internal sealed class MainForm : Form
                     }
                 }
             }
+            _nativeCheckCancellation?.Cancel();
+            if (_nativeCheckTask is { IsCompleted: false } pendingCheck)
+            {
+                // Keep the UI alive until the read-only child's cancellation
+                // cleanup has finished. A continuation alone is not a reap.
+                e.Cancel = true;
+                _waitingForNativeCheckExit = true;
+                try { await pendingCheck; }
+                catch (OperationCanceledException) { }
+                catch (Exception)
+                {
+                    if (!IsDisposed && !Disposing)
+                        MessageBox.Show(this,
+                            "Native diagnostic shutdown could not be confirmed. No route was approved.",
+                            "LouderMe native diagnostic", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                finally { _waitingForNativeCheckExit = false; }
+                if (!IsDisposed && !Disposing && IsHandleCreated)
+                    BeginInvoke((Action)Close);
+                return;
+            }
             _updateController.Close();
             if (AudioEditBlocked) return;
             // Commit ordinary pending edits only with no probe owning APO.
@@ -167,6 +196,7 @@ internal sealed class MainForm : Form
         if (disposing)
         {
             _closingForProbe = true;
+            _nativeCheckCancellation?.Cancel();
             _updateController?.Close();
             if (_activeListeningProbe is { } probe)
             {
@@ -1934,13 +1964,18 @@ internal sealed class MainForm : Form
 
     private async Task CheckNativeRouteAsync()
     {
-        if (!StorePackageContext.IsPackaged) return;
+        if (!StorePackageContext.IsPackaged || _closingForProbe || _nativeCheckCancellation is not null) return;
+        using var cancellation = new CancellationTokenSource();
+        _nativeCheckCancellation = cancellation;
         _nativeRouteCheckAction.Enabled = false;
         _engineStatus.ForeColor = Muted;
         _engineStatus.Text = "Inspecting native endpoint (read-only)…";
         try
         {
-            var status = await NativeRouteReadiness.CheckAsync();
+            var pending = NativeRouteReadiness.CheckAsync(cancellation.Token);
+            _nativeCheckTask = pending;
+            var status = await pending;
+            if (_closingForProbe || IsDisposed || Disposing || cancellation.IsCancellationRequested) return;
             _engineStatus.ForeColor = Gold;
             _engineStatus.Text = status.Message;
         }
@@ -1948,12 +1983,18 @@ internal sealed class MainForm : Form
         {
             // Never reveal raw endpoint IDs or turn diagnostic exceptions
             // into a success claim. The UI cannot start audio.
-            _engineStatus.ForeColor = Red;
-            _engineStatus.Text = "Native read-only check failed. Boost/EQ stays disabled.";
+            if (!_closingForProbe && !IsDisposed && !Disposing)
+            {
+                _engineStatus.ForeColor = Red;
+                _engineStatus.Text = "Native read-only check failed. Boost/EQ stays disabled.";
+            }
         }
         finally
         {
-            _nativeRouteCheckAction.Enabled = true;
+            _nativeCheckTask = null;
+            _nativeCheckCancellation = null;
+            if (!_closingForProbe && !IsDisposed && !Disposing)
+                _nativeRouteCheckAction.Enabled = true;
         }
     }
 

@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
-using System.Text.RegularExpressions;
+using System.Text;
 
 namespace LouderMeDesktop;
 
@@ -17,74 +17,133 @@ internal static class NativeRouteReadiness
     internal static string BridgePath =>
         Path.Combine(AppContext.BaseDirectory, "native", "LouderMeAudioBridge.exe");
 
-    internal static async Task<NativeRouteStatus> CheckAsync(
-        CancellationToken cancellationToken = default)
+    private const int MaxDiagnosticChars = 8192;
+
+    internal static Task<NativeRouteStatus> CheckAsync(CancellationToken token = default) =>
+        RunAsync(null, null, token);
+
+    // One bounded read-only process contract for Home and the selected lab pair.
+    internal static async Task<NativeRouteStatus> RunAsync(
+        string? sourceId, string? outputId, CancellationToken token = default)
     {
+        bool selected = sourceId is not null && outputId is not null;
+        if ((sourceId is null) != (outputId is null) ||
+            (selected && (string.IsNullOrWhiteSpace(sourceId) || string.IsNullOrWhiteSpace(outputId))))
+            throw new ArgumentException("Both exact endpoint IDs are required.");
+        token.ThrowIfCancellationRequested();
         if (!File.Exists(BridgePath))
             return new("NATIVE_BRIDGE_NOT_PACKAGED", false,
                 "The LouderMe native audio bridge is not installed. Boost/EQ is not active.");
 
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(8));
         using var process = new Process
         {
             StartInfo = new ProcessStartInfo
             {
-                FileName = BridgePath,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                WorkingDirectory = Path.GetDirectoryName(BridgePath)
-                    ?? AppContext.BaseDirectory,
+                FileName = BridgePath, UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardOutput = true, RedirectStandardError = true,
+                WorkingDirectory = Path.GetDirectoryName(BridgePath) ?? AppContext.BaseDirectory
             }
         };
-        // --diagnose-route without device IDs enumerates metadata only.
-        // It explicitly cannot return a ready/active audio route.
         process.StartInfo.ArgumentList.Add("--diagnose-route");
-        var started = false;
+        if (selected)
+        {
+            process.StartInfo.ArgumentList.Add("--source-id");
+            process.StartInfo.ArgumentList.Add(sourceId!);
+            process.StartInfo.ArgumentList.Add("--output-id");
+            process.StartInfo.ArgumentList.Add(outputId!);
+        }
+        bool started = false;
+        Task? drain = null;
         try
         {
-            if (!process.Start())
-                return new("NATIVE_DIAGNOSTIC_FAILED", false,
-                    "Windows could not launch the read-only native diagnostic.");
+            token.ThrowIfCancellationRequested();
+            if (!process.Start()) throw new IOException("Diagnostic did not start.");
             started = true;
-            var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
-            var error = process.StandardError.ReadToEndAsync(timeout.Token);
-            await process.WaitForExitAsync(timeout.Token);
-            string json = await output;
-            _ = await error; // Never expose endpoint names, IDs, command paths or exceptions.
-            // Exit 3 is expected for an unselected route; an error is NOT ready.
-            if (process.ExitCode != 0 && process.ExitCode != 3)
-                return new("NATIVE_DIAGNOSTIC_FAILED", false,
-                    "The native audio check failed. No audio routing was changed.");
-            return ParseDiagnostic(json);
+            var output = ReadBoundedAsync(process.StandardOutput, timeout.Token);
+            var error = ReadBoundedAsync(process.StandardError, timeout.Token);
+            drain = Task.WhenAll(output, error, process.WaitForExitAsync(timeout.Token));
+            await drain.WaitAsync(timeout.Token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            return ValidateResult(await output.ConfigureAwait(false),
+                await error.ConfigureAwait(false), process.ExitCode, selected);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
-            TryStopProbe(process, started);
             return new("NATIVE_DIAGNOSTIC_TIMEOUT", false,
-                "The native audio check timed out; Boost/EQ remains disabled.");
+                "The native audio check timed out; no route was approved.");
         }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException or
+        catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or
                                    System.ComponentModel.Win32Exception or JsonException)
         {
-            TryStopProbe(process, started);
             return new("NATIVE_DIAGNOSTIC_FAILED", false,
                 "The native audio check could not be completed safely.");
         }
+        finally
+        {
+            // Even caller cancellation must reap the exact owned child.
+            // Failure propagates rather than allowing a selected route to start.
+            try
+            {
+                if (started)
+                    await ConfirmExitAsync(() => process.HasExited,
+                        () => process.Kill(entireProcessTree: true),
+                        () => process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(3)))
+                        .ConfigureAwait(false);
+            }
+            finally
+            {
+                timeout.Cancel();
+                if (drain is not null)
+                {
+                    try { await drain.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false); }
+                    catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or
+                        TimeoutException or OperationCanceledException) { }
+                }
+            }
+        }
     }
 
-    private static void TryStopProbe(Process process, bool started)
+    internal static async Task<string> ReadBoundedAsync(TextReader reader, CancellationToken token)
     {
-        if (!started) return;
+        var buffer = new char[1024];
+        var text = new StringBuilder();
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            int count = await reader.ReadAsync(buffer.AsMemory(), token).ConfigureAwait(false);
+            if (count == 0) return text.ToString();
+            if (text.Length > MaxDiagnosticChars - count)
+                throw new InvalidDataException("Native diagnostic exceeded its output limit.");
+            text.Append(buffer, 0, count);
+        }
+    }
+
+    internal static async Task ConfirmExitAsync(Func<bool> exited, Action kill, Func<Task> wait)
+    {
+        if (exited()) return;
         try
         {
-            if (!process.HasExited)
-                process.Kill(entireProcessTree: true);
+            kill();
+            await wait().ConfigureAwait(false);
         }
-        catch (InvalidOperationException) { /* Process exited concurrently. */ }
-        catch (System.ComponentModel.Win32Exception) { /* No new unsafe action. */ }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or
+            System.ComponentModel.Win32Exception or TimeoutException)
+        {
+            if (!exited()) throw new IOException("Native diagnostic exit unconfirmed; no route approved.", ex);
+        }
+        if (!exited()) throw new IOException("Native diagnostic exit unconfirmed; no route approved.");
+    }
+
+    internal static NativeRouteStatus ValidateResult(string json, string stderr, int exitCode, bool selected)
+    {
+        if (!string.IsNullOrWhiteSpace(stderr) || stderr.Length > MaxDiagnosticChars)
+            throw new InvalidDataException("Unexpected native diagnostic stderr.");
+        var result = ParseDiagnostic(json, selected);
+        if (exitCode != (result.StaticLabPreflightReady ? 0 : 3))
+            throw new InvalidDataException("Native diagnostic exit code contradicts its metadata.");
+        return result;
     }
 
     internal static NativeRouteStatus ParseDiagnostic(string json) =>
@@ -95,9 +154,25 @@ internal static class NativeRouteReadiness
 
     private static NativeRouteStatus ParseDiagnostic(string json, bool explicitlySelected)
     {
+        if (string.IsNullOrWhiteSpace(json) || json.Length > MaxDiagnosticChars)
+            throw new JsonException("Missing or oversized diagnostic output.");
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
-        if (root.ValueKind != JsonValueKind.Object ||
+        if (root.ValueKind != JsonValueKind.Object)
+            throw new JsonException("Invalid native diagnostic object.");
+        // TryGetProperty alone accepts last-wins duplicates; reject aliases
+        // and unknown fields instead of trusting a contradictory envelope.
+        string[] allowed = ["code", "ready_for_controlled_lab_only", "explanation",
+            "real_audio_verified", "driver_signing_verified",
+            "windows_system_audio_routing_verified", "acoustic_output_verified"];
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var property in root.EnumerateObject())
+            if (!allowed.Contains(property.Name, StringComparer.Ordinal) || !seen.Add(property.Name))
+                throw new JsonException("Duplicate, aliased or unknown native diagnostic field.");
+        if (seen.Count != allowed.Length ||
+            !root.TryGetProperty("explanation", out var explanation) ||
+            explanation.ValueKind != JsonValueKind.String ||
+            explanation.GetString() is not { Length: > 0 and <= 4096 } ||
             !root.TryGetProperty("code", out var codeProperty) ||
             codeProperty.ValueKind != JsonValueKind.String ||
             !root.TryGetProperty("ready_for_controlled_lab_only", out var readyProperty) ||
@@ -106,8 +181,12 @@ internal static class NativeRouteReadiness
             throw new JsonException("Invalid native route diagnostic schema.");
 
         var code = codeProperty.GetString() ?? string.Empty;
-        if (!Regex.IsMatch(code, @"^[A-Z][A-Z0-9_]{2,79}$"))
-            throw new JsonException("Unsafe native route diagnostic code.");
+        if (code is not ("STATIC_PREFLIGHT_READY" or "INVALID_ENDPOINT_SNAPSHOT" or
+            "VIRTUAL_ENDPOINT_NOT_FOUND" or "SELECTION_REQUIRED" or "SAME_ENDPOINT" or
+            "ENDPOINT_SELECTION_MISSING_OR_AMBIGUOUS" or "ENDPOINT_INACTIVE" or
+            "SOURCE_NOT_VIRTUAL" or "SINK_NOT_PHYSICAL" or "MIX_FORMAT_UNAVAILABLE" or
+            "UNSUPPORTED_MIX_FORMAT" or "INCOMPATIBLE_ROUTE_FORMATS"))
+            throw new JsonException("Unknown native route diagnostic code.");
 
         // Fail closed: the bridge's metadata preflight is not a driver or
         // hardware proof. A future bridge cannot silently promote READY to
@@ -150,7 +229,7 @@ internal static class NativeRouteReadiness
     internal static void RunContractSelfTests()
     {
         const string claims =
-            ",\"real_audio_verified\":false,\"driver_signing_verified\":false" +
+            ",\"explanation\":\"Synthetic metadata only\",\"real_audio_verified\":false,\"driver_signing_verified\":false" +
             ",\"windows_system_audio_routing_verified\":false,\"acoustic_output_verified\":false";
         var missing = ParseDiagnostic(
             "{\"code\":\"VIRTUAL_ENDPOINT_NOT_FOUND\",\"ready_for_controlled_lab_only\":false" + claims + "}");
@@ -178,6 +257,104 @@ internal static class NativeRouteReadiness
             "{\"code\":\"SELECTION_REQUIRED\",\"ready_for_controlled_lab_only\":false" + claims + "}");
         if (unselected.StaticLabPreflightReady || !unselected.Message.Contains("NOT active", StringComparison.Ordinal))
             throw new InvalidOperationException("Unselected source was called active.");
+
+        const string readyPrefix = "{\"code\":\"STATIC_PREFLIGHT_READY\",\"ready_for_controlled_lab_only\":true";
+        const string missingPrefix = "{\"code\":\"VIRTUAL_ENDPOINT_NOT_FOUND\",\"ready_for_controlled_lab_only\":false";
+        string readyJson = readyPrefix + claims + "}";
+        string missingJson = missingPrefix + claims + "}";
+        if (!ValidateResult(readyJson, "", 0, true).StaticLabPreflightReady ||
+            ValidateResult(missingJson, "", 3, false).StaticLabPreflightReady)
+            throw new InvalidOperationException("Exact diagnostic exit/metadata contract failed.");
+        foreach (var (json, stderr, exitCode, selectedMode) in new[]
+        {
+            (readyJson, "", 3, true), (missingJson, "", 0, false),
+            (missingJson, "", 1, false), (readyJson, "unexpected", 0, true),
+            (readyPrefix + ",\"real_audio_verified\":true" + claims + "}", "", 0, true),
+            (readyPrefix + ",\"CODE\":\"STATIC_PREFLIGHT_READY\"" + claims + "}", "", 0, true),
+            (readyPrefix + ",\"extra\":false" + claims + "}", "", 0, true),
+            (readyJson.Replace("\"explanation\":\"Synthetic metadata only\"", "\"explanation\":false"), "", 0, true),
+            (missingJson.Replace("VIRTUAL_ENDPOINT_NOT_FOUND", "UNRECOGNIZED_CODE"), "", 3, false),
+            (readyJson + new string(' ', MaxDiagnosticChars), "", 0, true)
+        })
+        {
+            try
+            {
+                ValidateResult(json, stderr, exitCode, selectedMode);
+                throw new Exception("Unsafe diagnostic envelope accepted.");
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidDataException) { }
+        }
+        using (var exact = new StringReader(new string('a', MaxDiagnosticChars)))
+            if (ReadBoundedAsync(exact, CancellationToken.None).GetAwaiter().GetResult().Length != MaxDiagnosticChars)
+                throw new InvalidOperationException("Bounded read rejected exact limit.");
+        try
+        {
+            using var oversized = new StringReader(new string('a', MaxDiagnosticChars + 1));
+            ReadBoundedAsync(oversized, CancellationToken.None).GetAwaiter().GetResult();
+            throw new Exception("Oversized read accepted.");
+        }
+        catch (InvalidDataException) { }
+        using (var canceled = new CancellationTokenSource())
+        {
+            canceled.Cancel();
+            try
+            {
+                using var reader = new StringReader("not read");
+                ReadBoundedAsync(reader, canceled.Token).GetAwaiter().GetResult();
+                throw new Exception("Canceled diagnostic read accepted.");
+            }
+            catch (OperationCanceledException) { }
+        }
+        bool ended = false;
+        int kills = 0;
+        ConfirmExitAsync(() => ended, () => kills++,
+            () => { ended = true; return Task.CompletedTask; }).GetAwaiter().GetResult();
+        ConfirmExitAsync(() => ended, () => kills++, () => Task.CompletedTask).GetAwaiter().GetResult();
+        if (!ended || kills != 1) throw new InvalidOperationException("Owned diagnostic cleanup failed.");
+        ended = false;
+        try
+        {
+            ConfirmExitAsync(() => ended, () => kills++, () => Task.CompletedTask).GetAwaiter().GetResult();
+            throw new Exception("Unconfirmed process exit accepted.");
+        }
+        catch (IOException) { }
+        try
+        {
+            ConfirmExitAsync(() => ended, () => throw new System.ComponentModel.Win32Exception(),
+                () => Task.CompletedTask).GetAwaiter().GetResult();
+            throw new Exception("Denied process termination accepted.");
+        }
+        catch (IOException) { }
+        // Real Windows child teardown with no device, audio or network access.
+        // cmd waits for the still-open redirected stdin; never enumerate or
+        // terminate a foreign process. The fixture shares the production reap.
+        if (OperatingSystem.IsWindows())
+        {
+            using var child = new Process
+            {
+                StartInfo = new ProcessStartInfo
+                {
+                    FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+                    UseShellExecute = false, CreateNoWindow = true,
+                    RedirectStandardInput = true, RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                }
+            };
+            foreach (var arg in new[] { "/d", "/q", "/c", "set /p LM_FIXTURE=" })
+                child.StartInfo.ArgumentList.Add(arg);
+            if (!child.Start()) throw new InvalidOperationException("Diagnostic cleanup fixture did not start.");
+            try
+            {
+                if (child.HasExited) throw new InvalidOperationException("Diagnostic cleanup fixture exited before cancellation.");
+            }
+            finally
+            {
+                ConfirmExitAsync(() => child.HasExited, () => child.Kill(entireProcessTree: true),
+                    () => child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(3))).GetAwaiter().GetResult();
+            }
+            if (!child.HasExited) throw new InvalidOperationException("Real diagnostic child was not reaped.");
+        }
+        Console.WriteLine("PASS: bounded native diagnostic, exact JSON/exit, cancellation and owned termination policy (no audio device).");
 
         foreach (var forged in new[] {
             "{\"code\":\"STATIC_PREFLIGHT_READY\",\"ready_for_controlled_lab_only\":true" + claims + "}",

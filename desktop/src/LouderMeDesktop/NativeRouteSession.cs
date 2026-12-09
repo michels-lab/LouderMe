@@ -80,7 +80,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
             }
             return selectedIndex; // absent previous device -> explicit reselection
         }
-        return options.Count == 1 ? 0 : -1;
+        return -1; // The LAB requires explicit selection even if only one device exists.
     }
 
     internal static void ValidatePair(
@@ -108,7 +108,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
         ];
         ValidatePair(endpoints, "virtual-id", "physical-id");
         if (PreferredIndex(endpoints, null) != -1 ||
-            PreferredIndex([endpoints[1]], null) != 0 ||
+            PreferredIndex([endpoints[1]], null) != -1 ||
             PreferredIndex([], null) != -1 ||
             PreferredIndex(endpoints, "physical-id") != 1 ||
             PreferredIndex([endpoints[0], endpoints[1]], "other-id") != -1 ||
@@ -174,47 +174,12 @@ internal sealed class NativeRouteSession : IAsyncDisposable
             x.ToString("0.###", CultureInfo.InvariantCulture)));
     }
 
-    internal async Task<NativeRouteStatus> InspectPairAsync(
+    internal Task<NativeRouteStatus> InspectPairAsync(
         IReadOnlyCollection<NativeRouteEndpoint> snapshot,
         string sourceId, string outputId, CancellationToken cancellationToken = default)
     {
         ValidatePair(snapshot, sourceId, outputId);
-        if (!File.Exists(NativeRouteReadiness.BridgePath))
-            return new("NATIVE_BRIDGE_NOT_PACKAGED", false,
-                "The own audio bridge is not present in this MSIX.");
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(8));
-        using var probe = NewChild();
-        probe.StartInfo.RedirectStandardInput = false;
-        probe.StartInfo.ArgumentList.Add("--diagnose-route");
-        probe.StartInfo.ArgumentList.Add("--source-id");
-        probe.StartInfo.ArgumentList.Add(sourceId);
-        probe.StartInfo.ArgumentList.Add("--output-id");
-        probe.StartInfo.ArgumentList.Add(outputId);
-        var started = false;
-        try
-        {
-            if (!probe.Start()) throw new InvalidOperationException("Native diagnostic did not start.");
-            started = true;
-            var outTask = probe.StandardOutput.ReadToEndAsync(timeout.Token);
-            var errTask = probe.StandardError.ReadToEndAsync(timeout.Token);
-            await probe.WaitForExitAsync(timeout.Token);
-            string json = await outTask;
-            _ = await errTask;
-            var result = NativeRouteReadiness.ParseSelectedDiagnostic(json);
-            if (result.StaticLabPreflightReady && probe.ExitCode != 0)
-                throw new InvalidDataException("Ready diagnostic exited unsuccessfully.");
-            return result;
-        }
-        finally
-        {
-            if (started)
-            {
-                try { if (!probe.HasExited) probe.Kill(entireProcessTree: true); }
-                catch (InvalidOperationException) { }
-                catch (System.ComponentModel.Win32Exception) { }
-            }
-        }
+        return NativeRouteReadiness.RunAsync(sourceId, outputId, cancellationToken);
     }
 
     internal async Task StartAsync(
@@ -232,6 +197,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
             var inspection = await InspectPairAsync(snapshot, sourceId, outputId, cancellationToken);
             if (!inspection.StaticLabPreflightReady)
                 throw new InvalidOperationException(inspection.Message);
+            cancellationToken.ThrowIfCancellationRequested();
 
             var child = NewChild();
             child.StartInfo.RedirectStandardInput = true;
@@ -246,6 +212,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
             long epoch = Interlocked.Increment(ref _sessionEpoch);
             try
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (!child.Start()) throw new InvalidOperationException("Own DSP bridge could not launch.");
                 _process = child; // retain ownership immediately after launch
                 _shutdownUnconfirmed = false;
@@ -290,6 +257,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
                 }, started);
                 _stderrDrain = DrainAsync(child.StandardError, _ => { }, null);
                 await started.Task.WaitAsync(TimeSpan.FromSeconds(12), cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
                 if (child.HasExited)
                     throw new InvalidOperationException("Native bridge exited before a stable session.");
                 _ = ObserveExitAsync(child, epoch);

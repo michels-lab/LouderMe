@@ -26,7 +26,7 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 7,
-  "inventory_fingerprint": "f7914744d9ed08574b515c6437fbe8144796d434453bcbbc8aa651f0189cb28d",
+  "inventory_fingerprint": "b55cc99924415665be77eb17b1156a514fe2f7b44b435e42e55028e3e3ef711e",
   "evidence_fingerprint": "864b045b768db318a36c2cda4375ae1dd48dfdc641aa50e70e3f6b645508f4d2",
   "files": [
     {
@@ -286,7 +286,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "cff782cca2b313dc6e78742e57ea40d61e14b5fc"
+      "blob": "06e9b6515c21d5bd64253d61f951dde5ec11ba04"
     },
     {
       "path": "app/build.gradle.kts",
@@ -1399,7 +1399,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "36493451cc8c2aa5ac2e94d99b417257eaf98ead"
+      "blob": "d245f39725de93d2b81deba72d1c0803a91b89df"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",

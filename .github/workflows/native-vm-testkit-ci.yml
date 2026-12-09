@@ -5,11 +5,15 @@ on:
     paths:
       - 'native/virtual-driver/build_vm_testkit.py'
       - 'native/virtual-driver/tests/test_vm_testkit.py'
+      - 'native/virtual-driver/package_wdk_lab.py'
+      - 'native/virtual-driver/tests/test_package_wdk_lab.py'
       - '.github/workflows/native-vm-testkit-ci.yml'
   pull_request:
     paths:
       - 'native/virtual-driver/build_vm_testkit.py'
       - 'native/virtual-driver/tests/test_vm_testkit.py'
+      - 'native/virtual-driver/package_wdk_lab.py'
+      - 'native/virtual-driver/tests/test_package_wdk_lab.py'
       - '.github/workflows/native-vm-testkit-ci.yml'
   workflow_dispatch:
 

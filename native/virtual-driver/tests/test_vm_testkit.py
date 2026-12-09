@@ -116,18 +116,29 @@ class VmKitTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.build()
         extra.unlink()
-        alias = self.stage / "bridge/louderme_aUdio_c.DLL"
-        alias.write_bytes(b"MZ")
-        with self.assertRaises(ValueError):
-            self.build()
-        alias.unlink()
+        # Model distinct case aliases at the exact shared validator,
+        # rather than overwriting the real DLL on ordinary Windows NTFS.
+        alias = "bridge/louderme_aUdio_c.DLL"
+        files = vm.collect(self.stage)
+        files[alias] = b"MZ"
+        with self.assertRaisesRegex(ValueError, "Case alias collision"):
+            vm.validate_contents(files, complete=False)
         sym = self.stage / "lab/junction.ps1"
         try:
             sym.symlink_to(self.stage / "lab/run_disposable_lab.ps1")
         except OSError:
-            return
-        with self.assertRaises(ValueError):
-            self.build()
+            pass
+        else:
+            with self.assertRaises(ValueError):
+                self.build()
+            sym.unlink()
+        # The real archive parser must independently reject both names,
+        # even when the extracting filesystem could collapse them.
+        self.build()
+        with zipfile.ZipFile(self.kit, "a") as z:
+            z.writestr(vm.PREFIX + alias, b"MZ")
+        with self.assertRaisesRegex(ValueError, "Case alias collision"):
+            vm.verify(self.kit)
 
     def runtime_fixture(self):
         self.build()

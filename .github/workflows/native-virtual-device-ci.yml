@@ -452,6 +452,7 @@ jobs:
           $root = Join-Path $extract 'LouderMe-Windows-VM-TEST-LAB'
           python louderme/native/virtual-driver/build_vm_testkit.py --verify $out --verify-runtime $root --expected-kit-sha256 $expected --source-sha $env:GITHUB_SHA --run-id $env:GITHUB_RUN_ID --runner-dir (Join-Path $PWD 'louderme/native/virtual-driver') --bridge-path (Join-Path $root 'bridge/LouderMeAudioBridge.dll') --source-path (Join-Path $root 'source/LouderMeIndependentTone.dll') --inner-zip-path (Join-Path $root 'driver/LouderMe-VirtualRender-LAB-UNSIGNED.zip') --inner-sidecar-path (Join-Path $root 'driver/LouderMe-VirtualRender-LAB-UNSIGNED.zip.sha256')
           if ($LASTEXITCODE -ne 0) { throw 'Actual assembled kit failed full runtime provenance verification.' }
+          Write-Host "VM_KIT_SOURCE_RECEIPT source_sha=$env:GITHUB_SHA actions_run_id=$env:GITHUB_RUN_ID kit_sha256=$expected"
           Write-Host 'PASS: unsigned driver + own .NET WASAPI bridge + C++ DSP + separate PCM app all in one verified offline VM kit.'
           Write-Warning 'NO DRIVER INSTALLED, SIGNED OR PUBLISHED; real Windows audio remains unverified.'
 

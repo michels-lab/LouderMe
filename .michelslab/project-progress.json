@@ -8,9 +8,9 @@
   "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 33,
-  "current_phase": "#204 OS-default route and role restoration candidate; previous exact head: trust/MSIX SUCCESS, native CI FAIL on test variable collision (C++/.NET builds passed), WDK/Android incomplete. Harness fixed; new exact CI pending.",
-  "source_merge_sha": "f2d055ba40144ed61d14b805cff9d223ce2b570f",
-  "candidate_source_sha": "badb65f6ae9b8d0035793761836917d7b0e33a51",
+  "current_phase": "#204 integrated after 6/6 exact-head CI SUCCESS; #205 evidence-bound default-route receipt v2/offline verifier candidate, 14 new negative fixtures, exact CI 48362772846 queued; 48362772991 queued; 48362772843 success; 48362773150 queued; 48362738182 success. Signed VM/physical PCM/EQ/rollback pending.",
+  "source_merge_sha": "c6cd5567b39305281397c7dbf65cbd9bf845d4fd",
+  "candidate_source_sha": "9ea8e748f1d4522a1d7712994bfc398d8f1c0041",
   "owner_acceptance": false,
   "milestones": [
     {
@@ -235,9 +235,23 @@
         "https://github.com/michels-lab/LouderMe/actions/runs/48355804529",
         "https://github.com/michels-lab/LouderMe/actions/runs/48355803753",
         "https://github.com/michels-lab/LouderMe/commit/badb65f6ae9b8d0035793761836917d7b0e33a51",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48355803785/job/148488564031"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48355803785/job/148488564031",
+        "https://github.com/michels-lab/LouderMe/commit/c6cd5567b39305281397c7dbf65cbd9bf845d4fd",
+        "https://github.com/michels-lab/LouderMe/pull/205",
+        "https://github.com/michels-lab/LouderMe/commit/9ea8e748f1d4522a1d7712994bfc398d8f1c0041",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48358225832",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48358206928",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48358225959",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48358225846",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48358225851",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48358225805",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48362772846",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48362772991",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48362772843",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48362773150",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48362738182"
       ],
-      "pending": "#204 OS-default route and role restoration candidate; previous exact head: trust/MSIX SUCCESS, native CI FAIL on test variable collision (C++/.NET builds passed), WDK/Android incomplete. Harness fixed; new exact CI pending. Physical signed-VM PCM/EQ/rollback acceptance remains pending."
+      "pending": "#204 integrated after 6/6 exact-head CI SUCCESS; #205 evidence-bound default-route receipt v2/offline verifier candidate, 14 new negative fixtures, exact CI 48362772846 queued; 48362772991 queued; 48362772843 success; 48362773150 queued; 48362738182 success. Signed VM/physical PCM/EQ/rollback pending."
     },
     {
       "id": "M12",
@@ -247,7 +261,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "synchronized",
-  "master_sync_reason": "Verified master main 64267e49f474709a608a6332aa119dca6b28ccf2, matching candidate, source merge, phase and progress.",
-  "next_action": "Converge #204 exact CI, then signed disposable VM default-route PCM/EQ and rollback; physical Windows acceptance and authorized upgrade. Android feature/distribution hold."
+  "master_sync_status": "MASTER_SYNC_BLOCKED",
+  "master_sync_reason": "Child receipt recorded; master synchronization not yet verified.",
+  "next_action": "Converge #205 exact CI; then authorized signed disposable VM default-route PCM/EQ/rollback, physical Windows acceptance and authorized upgrade. Android feature/distribution hold."
 }

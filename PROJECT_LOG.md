@@ -1,3 +1,13 @@
+## 2026-12-09 — Granada #204 candidate: OS-default source and reversible routing
+
+**33% → 33% (4/12).** [#204](https://github.com/michels-lab/LouderMe/pull/204), candidate `b5b306ec4a83ae61af6c65dbb60658032bc82f9b`, 4 commits, 13 files, +490/-26. Optional explicit-consent manual disposable-VM mode, real OS Multimedia default lookup with expected virtual endpoint fence, sticky route change detection, Console/Multimedia virtual and Communications unchanged, same tuple bound to 100/150 and silence controls, original three roles restored and checked after owned-device removal; strict final receipt binds session, kit, source, run, role tuples and measured ratio. No automated OS route setter or unattended enablement; stable APO path preserved. No physical/device/signing/release action. Candidate not merged.
+
+Exact [trust workflow](https://github.com/michels-lab/LouderMe/actions/runs/48355803690) SUCCESS; [WDK derive](https://github.com/michels-lab/LouderMe/actions/runs/48355803669/job/148488568579) 61 Python tests PASS, native relay/frame clock PASS. [Full WDK](https://github.com/michels-lab/LouderMe/actions/runs/48355803669), [native DSP](https://github.com/michels-lab/LouderMe/actions/runs/48355803785), [MSIX](https://github.com/michels-lab/LouderMe/actions/runs/48355804529), [Android regression](https://github.com/michels-lab/LouderMe/actions/runs/48355803753) incomplete at snapshot. Superseded candidate runs are not current proof. Source audit confirms 16/16 legacy input guards paired with full kit validation and final receipt after cleanup. Local .NET/PowerShell unavailable; git remote DNS blocked. No hardware evidence.
+
+Intake main `10352b8548a3ccaad1c055bb498a5445b4ee2099`: File Steward [48353319953](https://github.com/michels-lab/LouderMe/actions/runs/48353319953) SUCCESS for audited c0496ad3421598292298164235f6171fc3dfd731, master independently REPORT_ONLY_DRIFT_VERIFIED for intake head (five generated files only). Point-in-time proof. Stable Android 0.1.15 / Windows 0.1.21 unified tag, six assets and 3/3 feed URL/digest metadata matched; no fresh binary hash. Eight Sources and master rules reviewed; contrarian, user advocate and architect lenses used by one assistant, no independent live agent. Chose manual reversible route, not automatic policy mutation. #48 issue-scoped reservation; no separate master claim. #192 inspected, no parallel-safe scope declaration, no competing branch. No Android features or release. Full exact CI and physical Windows acceptance remain.
+
+---
+
 ## 2026-12-09 — Granada #201 and #203 integration receipt
 
 **33% → 33% (4/12).** Windows first. Eight exact-candidate workflows passed across two integrated PRs; no release, signing or physical acceptance claimed.

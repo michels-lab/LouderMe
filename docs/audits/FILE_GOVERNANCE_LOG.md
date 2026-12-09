@@ -652,3 +652,9 @@ Automatic evidence deltas, pending human triage. No deletion authority.
 - NO_LONGER_DETECTED — BROKEN_RELATIVE_LINK at `docs/INFRASTRUCTURE_AUDIT.md` (ID add32cf1f0e74b20).
 - NO_LONGER_DETECTED — BROKEN_RELATIVE_LINK at `docs/PROJECT_PROGRESS.md` (ID bc067be4450b59e6).
 - NO_LONGER_DETECTED — BROKEN_RELATIVE_LINK at `docs/RELEASE_NOTES_v0.1.14.md` (ID e899946628b4703e).
+
+## 2026-12-09 16:05 UTC
+
+- All tracked 406; findings 1; inventory 7efe4916606d; evidence cc1286c8f650. Full local report in reports/file-governance/. Status REVIEW_REQUIRED.
+- Finding changes: 1 NEW; 0 NO_LONGER_DETECTED (not necessarily resolved). Inventory: 0 new paths, 0 removed paths, 0 reclassified paths.
+- NEW — POTENTIAL_UNLOGGED_CHANGES at `PROJECT_LOG.md` (ID 882c5f9a5b9b640c).

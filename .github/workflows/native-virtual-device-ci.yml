@@ -398,6 +398,9 @@ jobs:
           # Scripts are shipped from the *same* source checkout, not from
           # another GitHub release. No certificates, installer or devcon.exe.
           Copy-Item -Path 'louderme/native/virtual-driver/*.ps1' -Destination (Join-Path $stage 'lab') -Force
+          foreach ($name in @('build_vm_testkit.py','package_wdk_lab.py')) {
+            Copy-Item -LiteralPath (Join-Path 'louderme/native/virtual-driver' $name) -Destination (Join-Path $stage 'lab') -ErrorAction Stop
+          }
           @(
             'LOUDERME WINDOWS VIRTUAL AUDIO TEST KIT — EXPERIMENTAL/UNSIGNED',
             'NOT A RELEASE / NOT APPROVED FOR MICROSOFT STORE.',
@@ -416,11 +419,14 @@ jobs:
             'SignTool.exe + WDK Devcon.exe, .NET 10 runtime, real physical',
             'audio output visible inside the VM and owner authorization.',
             '',
-            '1. Verify both kit and inner driver SHA256 hashes and manifest.',
+            '1. Use a separately trusted exact-source checkout and Python 3.11+.',
+            '   Independently approve the ZIP digest, source SHA and Actions run.',
+            '   Verify the archive and full extracted runtime using the checkout verifier.',
             '2. In VM, run lab/prepare_signed_vm_lab.ps1 with original ZIP,',
             '   ZIP sidecar, exact VM LAB thumbprint and SignTool path.',
             '3. After local signing succeeds, run the consented',
-            '   lab/run_disposable_lab.ps1 with original ZIP/sidecar, the',
+            '   checkout native/virtual-driver/run_disposable_lab.ps1 with the',
+            '   full kit ZIP/root/approved digest/source SHA/run ID plus inner ZIP/sidecar, the',
             '   signed package, SignTool/thumbprint, Devcon, paths to the',
             '   bridge/source DLLs and explicitly chosen physical output.',
             '   The runner re-verifies INF/CAT/SYS, tests PCM before setup,',
@@ -439,6 +445,13 @@ jobs:
           if (-not (Get-Content "$out.sha256" -Raw).StartsWith("$expected  ")) {
             throw 'VM kit outer ZIP SHA256 sidecar does not match.'
           }
+          # Exercise the runtime boundary against the real built artifact,
+          # not only synthetic fixtures. No executable from this extraction is run.
+          $extract = Join-Path $base 'runtime-verification'
+          Expand-Archive -LiteralPath $out -DestinationPath $extract
+          $root = Join-Path $extract 'LouderMe-Windows-VM-TEST-LAB'
+          python louderme/native/virtual-driver/build_vm_testkit.py --verify $out --verify-runtime $root --expected-kit-sha256 $expected --source-sha $env:GITHUB_SHA --run-id $env:GITHUB_RUN_ID --runner-dir (Join-Path $PWD 'louderme/native/virtual-driver') --bridge-path (Join-Path $root 'bridge/LouderMeAudioBridge.dll') --source-path (Join-Path $root 'source/LouderMeIndependentTone.dll') --inner-zip-path (Join-Path $root 'driver/LouderMe-VirtualRender-LAB-UNSIGNED.zip') --inner-sidecar-path (Join-Path $root 'driver/LouderMe-VirtualRender-LAB-UNSIGNED.zip.sha256')
+          if ($LASTEXITCODE -ne 0) { throw 'Actual assembled kit failed full runtime provenance verification.' }
           Write-Host 'PASS: unsigned driver + own .NET WASAPI bridge + C++ DSP + separate PCM app all in one verified offline VM kit.'
           Write-Warning 'NO DRIVER INSTALLED, SIGNED OR PUBLISHED; real Windows audio remains unverified.'
 

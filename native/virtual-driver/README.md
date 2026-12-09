@@ -1,3 +1,11 @@
+## 2026-12-09 — Complete runtime kit provenance (candidate, #48)
+
+The VM operator must obtain the **approved outer ZIP SHA-256, source SHA and Actions run ID independently** from the selected verified CI artifact. The archive manifest is not its own trust anchor. Use a separately trusted exact-source checkout, Python 3.11+, and extract the entire kit into a fresh direct local directory. Keep the signed driver directory and evidence outside the extracted kit. Before signing or running any supplied code, use the trusted checkout `build_vm_testkit.py --verify <kit.zip> --verify-runtime <kit-root> --expected-kit-sha256 <approved-hash> --source-sha <approved-sha> --run-id <approved-run> --runner-dir <trusted-checkout-native-virtual-driver> --bridge-path <kit-bridge-dll> --source-path <kit-tone-dll> --inner-zip-path <kit-inner-zip> --inner-sidecar-path <kit-inner-sidecar>`. Use the checkout runner (not an unverified script extracted from the kit); its executable helpers must be byte-identical to the approved kit.
+
+The consented manual VM runner now requires `-KitZip`, `-KitRoot`, `-KitSha256`, `-KitSourceSha`, and `-KitRunId` in addition to its existing signed-package and selected-output parameters. It repeats the full payload and exact executable-path binding at phase boundaries, before the first bridge query and after owned-device removal. Older kits lacking the two verifier sources cannot satisfy this new contract; build a fresh matching kit. The signed CAT remains separately verified against exact inner INF/SYS; only approved local VM trust is accepted. No real PnP, physical audio, signing or release is claimed. This does not make the VM immune to hostile concurrent filesystem writers or a compromised trusted Python/runtime; isolate the lab and restore its snapshot on failure. Explicit endpoint selection remains distinct from normal-app default routing.
+
+---
+
 ## 2026-11-13 — Granada #48: kit de VM integrado (WDK virtual driver + .NET WASAPI + DSP C++ + segunda app)
 
 - **Problema funcional resuelto en la cadena de pruebas:** los únicos artefactos anteriores eran el **controlador virtual WDK sin firma** y, por separado, una interfaz/bridge de audio; la VM no recibía un paquete coincidente y completo con el **mismo código fuente** del kernel, el DSP y la **aplicación independiente**. El flujo WDK ahora, después de validar realmente `StampInf/InfVerif/Inf2Cat`, compila **el C++ DSP de LouderMe**, publica `LouderMeAudioBridge.dll` y `LouderMeIndependentTone.dll` con dependencias .NET 10, ejecuta sus verificaciones PCM/ABI/controles y copia los scripts completos de instalación/medición/rollback.
@@ -355,9 +363,14 @@ Example **only inside that VM** after reviewing actual local paths:
 pwsh -NoProfile -File native/virtual-driver/run_disposable_lab.ps1 `
   -PackageDir "C:\lab\louderme-lab-package" `
   -DevconExe "C:\lab\devcon.exe" `
-  -BridgeDll "C:\lab\LouderMeAudioBridge.dll" `
-  -IndependentToneDll "C:\lab\LouderMeIndependentTone.dll" `
+  -BridgeDll "<KIT_ROOT>/bridge/LouderMeAudioBridge.dll" `
+  -IndependentToneDll "<KIT_ROOT>/source/LouderMeIndependentTone.dll" `
   -PhysicalEndpointId "<PHYSICAL_RENDER_ID_FROM_LIST_DEVICES>" `
+  -UnsignedLabZip "<KIT_ROOT>/driver/LouderMe-VirtualRender-LAB-UNSIGNED.zip" `
+  -UnsignedLabSha256 "<KIT_ROOT>/driver/LouderMe-VirtualRender-LAB-UNSIGNED.zip.sha256" `
+  -KitZip "<APPROVED_KIT_ZIP>" -KitRoot "<KIT_ROOT>" `
+  -KitSha256 "<APPROVED_64_HEX>" -KitSourceSha "<APPROVED_SOURCE_40_HEX>" -KitRunId "<APPROVED_RUN_ID>" `
+  -SignToolExe "<SIGNTOOL_EXE>" -SignerThumbprint "<LAB_CERTIFICATE_THUMBPRINT>" `
   -LabConsent I_ACCEPT_DISPOSABLE_WINDOWS_VM_DRIVER_TEST
 ```
 

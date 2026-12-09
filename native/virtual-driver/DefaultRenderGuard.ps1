@@ -96,6 +96,49 @@ function Wait-LouderMeOperatorRenderRoles {
   throw 'Manual default route selection/restoration timed out. No automatic route change; restore VM snapshot.'
 }
 
+# Final acceptance is deliberately separate from measurement. It must
+# attest both manual restoration and the observed post-removal role tuple.
+# Pure helper: no Windows, file, device or network access.
+function New-LouderMeDefaultRouteReceipt {
+  param(
+    [string]$SessionId, [string]$Original, [string]$Approved,
+    [string]$Restored, [string]$AfterCleanup, [string]$VirtualHash,
+    [string]$KitSha256, [string]$KitSourceSha, [string]$KitRunId,
+    [double]$GainRatio
+  )
+  $session = [guid]::Empty
+  if (-not [guid]::TryParse($SessionId, [ref]$session) -or $session -eq [guid]::Empty -or
+      $KitSha256 -cnotmatch '\A[a-f0-9]{64}\z' -or $KitSourceSha -cnotmatch '\A[a-f0-9]{40}\z' -or
+      $KitRunId -cnotmatch '\A[0-9]{5,20}\z' -or
+      -not [double]::IsFinite($GainRatio) -or $GainRatio -lt 1.30 -or $GainRatio -gt 1.70) {
+    throw 'Missing or invalid session, kit or measured gain provenance.'
+  }
+  Assert-LouderMeRenderRoles -Expected (New-LouderMeApprovedDefaultRoles -Original $Original -VirtualHash $VirtualHash) -Actual $Approved
+  Assert-LouderMeRenderRoles -Expected $Original -Actual $Restored
+  Assert-LouderMeRenderRoles -Expected $Original -Actual $AfterCleanup
+  return [ordered]@{
+    schema_version = 1
+    status = 'PASS'
+    session_id = $session.ToString('D')
+    source_selection = 'windows-default-multimedia'
+    original_roles = $Original
+    approved_roles = $Approved
+    restored_roles = $Restored
+    after_owned_device_removal_roles = $AfterCleanup
+    virtual_endpoint_sha256 = $VirtualHash
+    kit_sha256 = $KitSha256
+    kit_source_sha = $KitSourceSha
+    kit_actions_run_id = $KitRunId
+    gain_ratio_150_to_100 = $GainRatio
+    manual_default_restore_verified = $true
+    owned_device_cleanup_verified = $true
+    general_third_party_audio_proven = $false
+    equalizer_proven = $false
+    acoustic_spl_proven = $false
+    production_signing_proven = $false
+  }
+}
+
 # Pure ownership decision. No PnP calls, no automatic cleanup of a merely
 # matching root ID. An absent confirmed instance requires no deletion.
 function Get-LouderMeLabCleanupPlan {

@@ -249,6 +249,9 @@ class IndependentSourceBoundaryTests(unittest.TestCase):
                         lab.index("before cleanup endpoint query"))
         self.assertGreater(lab.index("LAB_DEFAULT_SELECTED_MULTIMEDIA_SOURCE_100_150_GAIN=PASS"),
                            lab.index("if ($cleanupFailure) { throw $cleanupFailure }"))
+        self.assertGreater(lab.index("default-route-session-proof.json"),
+                           lab.index("if ($cleanupFailure) { throw $cleanupFailure }"))
+        self.assertIn("-Restored $restoredDefaultRoles -AfterCleanup $afterCleanupRoles", lab)
         self.assertNotIn("I_WILL_MANUALLY_SELECT_AND_RESTORE_VM_DEFAULT_PLAYBACK", WORKFLOW.read_text())
         for text in (source, bridge, lab, probe):
             self.assertNotIn("SetDefaultEndpoint(", text)

@@ -45,6 +45,8 @@ $cleanupFailure = $null
 $operatorRoutePending = $false
 $originalRoles = ''
 $approvedDefaultRoles = ''
+$restoredDefaultRoles = ''
+$afterCleanupRoles = ''
 $defaultRouteArgs = @()
 . (Join-Path $PSScriptRoot 'LabProcessGuard.ps1')
 
@@ -368,7 +370,8 @@ try {
     Wait-LouderMeOperatorRenderRoles -BridgeDll $BridgeDll -Expected $originalRoles `
       -Instruction 'All test audio stopped. Manually restore the original Console/Multimedia/Communications defaults in this disposable VM. 90-second window; no automatic switch.'
     Assert-LouderMeKitRuntime 'after manual default restoration'
-    Assert-LouderMeRenderRoles -Expected $originalRoles -Actual (Get-LouderMeRenderRoles -BridgeDll $BridgeDll)
+    $restoredDefaultRoles = Get-LouderMeRenderRoles -BridgeDll $BridgeDll
+    Assert-LouderMeRenderRoles -Expected $originalRoles -Actual $restoredDefaultRoles
     $operatorRoutePending = $false
     Write-LouderMeLabTextOnce -Path (Join-Path $evidence 'operator-default-route-restored.txt') -Content ("MANUAL_DEFAULT_ROUTE_RESTORED=PASS" + [Environment]::NewLine)
   }
@@ -426,6 +429,10 @@ try {
     Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase 'before cleanup endpoint query'
     $defaultAfterCleanup = Get-LouderMeDefaultRenderFingerprint -BridgeDll $BridgeDll
     Assert-LouderMeDefaultRenderUnchanged -Expected $defaultBefore -Actual $defaultAfterCleanup -Phase 'driver cleanup'
+    if ($DefaultRouteConsent) {
+      $afterCleanupRoles = Get-LouderMeRenderRoles -BridgeDll $BridgeDll
+      Assert-LouderMeRenderRoles -Expected $originalRoles -Actual $afterCleanupRoles
+    }
     Write-LouderMeLabTextOnce -Path (Join-Path $evidence 'default-render-identity-after-cleanup.txt') -Content ("DEFAULT_RENDER_UNCHANGED=PASS" + [Environment]::NewLine + "SHA256=$defaultAfterCleanup" + [Environment]::NewLine)
   } catch {
     $cleanupFailure = "Windows default playback was changed or cannot be verified after cleanup: $($_.Exception.Message). Restore VM snapshot."
@@ -450,5 +457,9 @@ Write-Host (("LAB_ROUTE_INDEPENDENT_APP_100_150_GAIN=PASS ratio={0:F3}; " +
   "NOT consumer sound, physical SPL or general app compatibility.") -f $ratio)
 
 if ($DefaultRouteConsent) {
+  $receipt = New-LouderMeDefaultRouteReceipt -SessionId $sessionId -Original $originalRoles `
+    -Approved $approvedDefaultRoles -Restored $restoredDefaultRoles -AfterCleanup $afterCleanupRoles `
+    -VirtualHash $virtualHash -KitSha256 $KitSha256 -KitSourceSha $KitSourceSha -KitRunId $KitRunId -GainRatio $ratio
+  Write-LouderMeLabJsonOnce -Path (Join-Path $evidence 'default-route-session-proof.json') -Record $receipt
   Write-Host 'LAB_DEFAULT_SELECTED_MULTIMEDIA_SOURCE_100_150_GAIN=PASS; synthetic external Windows process, manual original roles restored; NOT universal third-party apps, EQ, or acoustic SPL.'
 }

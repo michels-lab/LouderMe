@@ -7,10 +7,10 @@
   "progress_percent": 25,
   "verified_milestones": 3,
   "total_milestones": 12,
-  "previous_progress_percent": null,
-  "current_phase": "Reactivation authorized; candidate safe audio-state recovery and retired-edition cleanup, CI pending",
-  "source_merge_sha": "732c890e53c17ade9198850d24f0db35a450b3a7",
-  "candidate_source_sha": "b42f3bc1f5d16438f2c46aef1eb2534bbdcb2d9b",
+  "previous_progress_percent": 25,
+  "current_phase": "Source reactivated in master; PR #185 integrated with six green workflows; native PCM/bridge candidate #186 under exact-head CI.",
+  "source_merge_sha": "29200c499fdf2553c7f4b9e1b829f957799d8e9a",
+  "candidate_source_sha": "7d2ed245d293f31624492919e45d60762d589894",
   "owner_acceptance": false,
   "milestones": [
     {
@@ -47,15 +47,24 @@
       "id": "M04",
       "goal": "Retire separately launchable Developer Editions and their build/release gates without data loss",
       "verified": false,
-      "evidence": [],
-      "pending": "Candidate code; exact-head Android and Windows runtime QA and merge, external private runner retirement check."
+      "evidence": [
+        "https://github.com/michels-lab/LouderMe/pull/185",
+        "https://github.com/michels-lab/LouderMe/commit/29200c499fdf2553c7f4b9e1b829f957799d8e9a",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48191573934",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48191573860"
+      ],
+      "pending": "Source and installed CI candidate integrated; actual old binaries remain released, external private runner retirement and physical upgrade/data-preservation acceptance pending."
     },
     {
       "id": "M05",
       "goal": "Safe saved Boost and endpoint state, 275/300 preservation, invalid restore fail closed",
       "verified": false,
-      "evidence": [],
-      "pending": "Candidate source and regressions; exact-head QA, integration and target device restore."
+      "evidence": [
+        "https://github.com/michels-lab/LouderMe/pull/185",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48191573934",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48191573860"
+      ],
+      "pending": "Integrated source and exact candidate QA passed; target device restoration remains pending."
     },
     {
       "id": "M06",
@@ -82,22 +91,30 @@
       "id": "M09",
       "goal": "Historical Android signing artifact retirement and administrative secret access review",
       "verified": false,
-      "evidence": [],
-      "pending": "Issue #40; metadata-only exact-ID retirement evidence and admin review."
+      "evidence": [
+        "https://github.com/michels-lab/LouderMe/issues/40"
+      ],
+      "pending": "Exact historical archive still retained (metadata only); admin backup/retirement/access review pending; current signer not changed."
     },
     {
       "id": "M10",
       "goal": "Android and Windows actual stable in-place update with preserved settings and verified provenance",
       "verified": false,
-      "evidence": [],
-      "pending": "Signed exact package and installed updater on target; #33 final reconciliation."
+      "evidence": [
+        "https://github.com/michels-lab/LouderMe/issues/33"
+      ],
+      "pending": "Stable source/public asset metadata and exact shipping provenance reconciled; actual in-place update and owner acceptance pending."
     },
     {
       "id": "M11",
       "goal": "Independent Windows DSP route with signed driver, external-app PCM proof, safety and rollback",
       "verified": false,
-      "evidence": [],
-      "pending": "Issue #48; signed authorized disposable VM, real route and production signing."
+      "evidence": [
+        "https://github.com/michels-lab/LouderMe/pull/186",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48195197240",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48195508050"
+      ],
+      "pending": "Native source-only PCM/ABI/bridge candidate. First run native C++ failures fixed; revised Linux DSP PASS, Windows and Android checks pending as of this record. Signed disposable VM, physical independent-source proof, production signing and rollback remain pending."
     },
     {
       "id": "M12",
@@ -107,7 +124,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "MASTER_SYNC_BLOCKED",
-  "master_sync_reason": "Main registry remains standby pending PR #130; existing unrelated FoamLens progress validation failure and active master claim. Do not overwrite other work or claim central integration.",
-  "next_action": "Validate candidate on exact head, integrate only after gates, reconcile master with owner claim and then validate physical audio."
+  "master_sync_status": "BASELINE_SYNCED_CONTINUATION_PENDING",
+  "master_sync_reason": "Master admission and 3/12 baseline integrated in main at 10d145cf5c85f84f1d3b84e8396c8ddefdd1ed1d; current receipt will be reconciled on master main.",
+  "next_action": "Complete exact-head native CI and integrate source if all checks pass; historical signing admin retirement and authorized physical acceptance remain independent."
 }

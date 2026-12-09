@@ -8,9 +8,9 @@
   "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 33,
-  "current_phase": "#204 integrated after 6/6 exact-head CI SUCCESS; #205 evidence-bound default-route receipt v2/offline verifier candidate, 14 new negative fixtures, exact CI 48362772846 queued; 48362772991 queued; 48362772843 success; 48362773150 queued; 48362738182 success. Signed VM/physical PCM/EQ/rollback pending.",
-  "source_merge_sha": "c6cd5567b39305281397c7dbf65cbd9bf845d4fd",
-  "candidate_source_sha": "9ea8e748f1d4522a1d7712994bfc398d8f1c0041",
+  "current_phase": "#205 evidence-bound receipt v2 integrated after 5/5 exact CI SUCCESS; #206 Windows shared bounded diagnostic, close cancellation/reap and explicit endpoint selection candidate, exact CI 48366978981 in_progress; 48366979025 pending; 48366978995 in_progress. Signed VM/physical PCM/EQ/rollback pending.",
+  "source_merge_sha": "407639607fe6f6785d6942a25f9e2a646adfb42b",
+  "candidate_source_sha": "1243750014c1786d32e41cb5e984df065bbe398d",
   "owner_acceptance": false,
   "milestones": [
     {
@@ -249,9 +249,15 @@
         "https://github.com/michels-lab/LouderMe/actions/runs/48362772991",
         "https://github.com/michels-lab/LouderMe/actions/runs/48362772843",
         "https://github.com/michels-lab/LouderMe/actions/runs/48362773150",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48362738182"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48362738182",
+        "https://github.com/michels-lab/LouderMe/commit/407639607fe6f6785d6942a25f9e2a646adfb42b",
+        "https://github.com/michels-lab/LouderMe/pull/206",
+        "https://github.com/michels-lab/LouderMe/commit/1243750014c1786d32e41cb5e984df065bbe398d",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48366978981",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48366979025",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48366978995"
       ],
-      "pending": "#204 integrated after 6/6 exact-head CI SUCCESS; #205 evidence-bound default-route receipt v2/offline verifier candidate, 14 new negative fixtures, exact CI 48362772846 queued; 48362772991 queued; 48362772843 success; 48362773150 queued; 48362738182 success. Signed VM/physical PCM/EQ/rollback pending."
+      "pending": "#205 evidence-bound receipt v2 integrated after 5/5 exact CI SUCCESS; #206 Windows shared bounded diagnostic, close cancellation/reap and explicit endpoint selection candidate, exact CI 48366978981 in_progress; 48366979025 pending; 48366978995 in_progress. Signed VM/physical PCM/EQ/rollback pending."
     },
     {
       "id": "M12",
@@ -261,7 +267,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "synchronized",
-  "master_sync_reason": "Verified master main 04d44d890ddcc302dafbebdbe9120f4347a0e623, matching candidate, source merge, phase and progress; coordination claim released with linked handoff.",
-  "next_action": "Converge #205 exact CI; then authorized signed disposable VM default-route PCM/EQ/rollback, physical Windows acceptance and authorized upgrade. Android feature/distribution hold."
+  "master_sync_status": "MASTER_SYNC_BLOCKED",
+  "master_sync_reason": "Child receipt recorded; master synchronization not yet verified.",
+  "next_action": "Converge #206 exact CI; independently confirm applicable installed Windows/MSIX and Android regression; then authorized signed disposable VM default-route PCM/EQ/rollback and physical Windows acceptance. Android feature/distribution hold."
 }

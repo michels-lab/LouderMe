@@ -52,8 +52,15 @@ class DefaultRenderVMGuardTests(unittest.TestCase):
         self.assertGreater(LAB.index("$defaultAfterCleanup", finally_start), finally_start)
         # A concurrent root-device addition must not be wiped out by a blanket
         # device removal command; only run-owned instance can be removed.
-        self.assertIn("Where-Object { $_.InstanceId -ceq $createdInstance }", LAB)
-        self.assertIn("Ambiguous partial LAB installs", LAB)
+        self.assertIn("Where-Object { $_.InstanceId -ceq $createdInstance -and $plan.RemoveConfirmed }", LAB)
+        self.assertIn("Get-LouderMeLabCleanupPlan", GUARD)
+        self.assertIn("Unowned or partial LAB install", GUARD)
+        self.assertNotIn("$toRemove = $allLabDevices", LAB)
+        self.assertLess(LAB.index("$installAttempted = $true"), first_install)
+        self.assertGreater(LAB.index("LAB_ROUTE_INDEPENDENT_APP_100_150_GAIN=PASS"),
+                           LAB.index("if ($cleanupFailure) { throw $cleanupFailure }"))
+        self.assertIn("-TimeoutMs 15000 -MaximumCharacters 4096", GUARD)
+        self.assertIn("eight exact PnP cleanup ownership fixtures", FIXTURES)
 
     def test_parser_and_ci_are_hardware_free(self):
         self.assertIn(r"\ADEFAULT_RENDER_SHA256=", GUARD)

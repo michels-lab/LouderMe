@@ -29,3 +29,24 @@ Reject 'invalid expected digest' { Assert-LouderMeDefaultRenderUnchanged -Expect
 Reject 'faked uppercase actual' { Assert-LouderMeDefaultRenderUnchanged -Expected $expected -Actual $expected.ToUpperInvariant() -Phase 'after-cleanup' }
 if ($script:rejectCount -ne 14) { throw "Expected 14 adversarial route fixtures; got $script:rejectCount." }
 Write-Host "PASS: default Windows multimedia render identity guard and 14 false-positive controls (no device)."
+
+# No real PnP devices. Confirmed ownership and observed inventory only.
+$owned = 'ROOT\LAB\OWNED'
+$otherId = 'ROOT\LAB\OTHER'
+foreach ($fixture in @(
+  @{ Tried=$false; Id=$null; Seen=@(); Remove=$false; Fail=$false },
+  @{ Tried=$false; Id=$null; Seen=@($otherId); Remove=$false; Fail=$true },
+  @{ Tried=$true; Id=$null; Seen=@($otherId); Remove=$false; Fail=$true },
+  @{ Tried=$true; Id=$owned; Seen=@($owned); Remove=$true; Fail=$false },
+  @{ Tried=$true; Id=$owned; Seen=@(); Remove=$false; Fail=$false },
+  @{ Tried=$true; Id=$owned; Seen=@($owned,$otherId); Remove=$true; Fail=$true },
+  @{ Tried=$true; Id=$owned; Seen=@($owned,$owned); Remove=$false; Fail=$true },
+  @{ Tried=$true; Id=$owned; Seen=@($otherId); Remove=$false; Fail=$true }
+)) {
+  $plan = Get-LouderMeLabCleanupPlan -InstallAttempted $fixture.Tried `
+    -ConfirmedInstance $fixture.Id -ObservedIds $fixture.Seen
+  if ($plan.RemoveConfirmed -ne $fixture.Remove -or [bool]$plan.Failure -ne $fixture.Fail) {
+    throw 'Unsafe LAB cleanup ownership decision.'
+  }
+}
+Write-Host 'PASS: eight exact PnP cleanup ownership fixtures; no device calls.'

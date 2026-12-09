@@ -31,6 +31,7 @@ Set-StrictMode -Version Latest
 $hardwareId = 'Root\LouderMe_VirtualRender_Lab'
 $instancePattern = 'ROOT\LOUDERME_VIRTUALRENDER_LAB\*'
 $createdInstance = $null
+$installAttempted = $false
 $cleanupFailure = $null
 . (Join-Path $PSScriptRoot 'LabProcessGuard.ps1')
 
@@ -172,9 +173,14 @@ try {
   # Recheck the catalog membership and selected certificate at the
   # privileged boundary, not only before independent audio preflight.
   [void](Assert-LouderMeSignedLabCatalog -PackageDir $package -UnsignedSource $unsignedSource -SignToolExe $SignToolExe -SignerThumbprint $SignerThumbprint)
+  # Recheck immediately before the only privileged creation operation.
+  if ((Get-LabDevices).Count -ne 0) {
+    throw 'LAB device appeared before install; no ownership established, refusing PnP operation.'
+  }
   Write-Host "Installing LAB root device '$hardwareId' in disposable VM only."
   # WDK tools can echo private generated PnP instance IDs in stdout/stderr.
   # Keep only exit status; never upload their raw text to shared Actions logs.
+  $installAttempted = $true
   $install = Invoke-LouderMeLabFiniteProcess -Executable $DevconExe `
     -Arguments @('install', $inf, $hardwareId) -TimeoutMs 45000
   if ($install.ExitCode -ne 0) {
@@ -294,27 +300,15 @@ try {
   # the pre-existing multimedia playback device.
   $defaultAfterProbe = Get-LouderMeDefaultRenderFingerprint -BridgeDll $BridgeDll
   Assert-LouderMeDefaultRenderUnchanged -Expected $defaultBefore -Actual $defaultAfterProbe -Phase 'completed audio probes'
-  Write-Host (("LAB_ROUTE_INDEPENDENT_APP_100_150_GAIN=PASS ratio={0:F3}; " +
-    "NOT consumer sound, physical SPL or general app compatibility.") -f $ratio)
 } finally {
-  # Even a failed probe must clean up the exact disposable test device.
-  # If a partial devcon install returned an error, detect that new instance.
-  # Prefer the exact instance created by this run; never remove an
-  # unrelated PnP instance discovered through a broad hardware-ID query.
+  # A device seen in a failed/partial install is not automatically ours.
+  # Only a confirmed exact instance may be removed; otherwise restore the
+  # required disposable VM snapshot, never guess from a root-ID wildcard.
   $allLabDevices = @(Get-LabDevices)
-  if ($createdInstance) {
-    $toRemove = @($allLabDevices | Where-Object { $_.InstanceId -ceq $createdInstance })
-    if ($allLabDevices.Count -ne $toRemove.Count) {
-      $cleanupFailure = 'Unexpected additional LAB devices detected; leave unrelated instances alone and restore VM snapshot.'
-    }
-  } elseif ($allLabDevices.Count -le 1) {
-    # A failed devcon install can leave precisely one newly created
-    # instance. Preflight proved none existed before this run.
-    $toRemove = $allLabDevices
-  } else {
-    $toRemove = @()
-    $cleanupFailure = 'Ambiguous partial LAB installs detected; refusing broad device removal; restore VM snapshot.'
-  }
+  $plan = Get-LouderMeLabCleanupPlan -InstallAttempted $installAttempted `
+    -ConfirmedInstance $createdInstance -ObservedIds @($allLabDevices | ForEach-Object { $_.InstanceId })
+  $cleanupFailure = $plan.Failure
+  $toRemove = @($allLabDevices | Where-Object { $_.InstanceId -ceq $createdInstance -and $plan.RemoveConfirmed })
   foreach ($device in $toRemove) {
     $id = $device.InstanceId
     Write-Warning 'Removing only LouderME LAB-owned device instance (private ID withheld).'
@@ -355,5 +349,9 @@ try {
     $cleanupFailure = 'A critical lab binary changed or became unobservable during session; restore VM snapshot.'
   }
   if ($cleanupFailure) { throw $cleanupFailure }
-  Write-Host 'LAB root device removed; original default multimedia playback SHA256 retained. Restore VM snapshot.'
+  Write-Host 'LAB cleanup verified; original default playback fingerprint retained. Restore VM snapshot.'
 }
+# A successful measurement is not a successful complete lab session until
+# the exact owned device cleanup and input/default checks have also passed.
+Write-Host (("LAB_ROUTE_INDEPENDENT_APP_100_150_GAIN=PASS ratio={0:F3}; " +
+  "NOT consumer sound, physical SPL or general app compatibility.") -f $ratio)

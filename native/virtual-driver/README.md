@@ -448,3 +448,5 @@ The command is **read-only**; it prints only one SHA-256 and returns a failure w
 
 ### Relay lifetime safety
 Initialization and shutdown are PASSIVE_LEVEL lifecycle operations. PCM copies and buffer detachment share the spin lock; retired storage is wiped and freed outside the lock. Callers must still retain the miniport object through all callbacks and serialize lifecycle activation with teardown. A nonempty null input invalidates old FIFO content. Host fixtures race callbacks against shutdown and check zero output after shutdown/reinitialize. No driver installation or physical acceptance is implied.
+
+Lab teardown now removes only a uniquely observed, confirmed instance after this session's install attempt. If Devcon fails before a specific instance is confirmed, the script does not guess based on the root-ID pattern; revert the required disposable VM snapshot. Final route PASS is emitted only after successful cleanup and default/input integrity checks. Default fingerprint subprocesses have bounded deadlines. No test-signing or installation is performed by source CI.

@@ -45,13 +45,17 @@ internal sealed class ApoListeningProbe : IDisposable
         RestorationPending = true;
     }
 
-    internal void Restore()
+    // True only if our exact suffix was actually removed. An already
+    // restored exact baseline is safe to unblock but cannot certify a test.
+    internal bool Restore()
     {
-        if (!RestorationPending) return;
-        if (!_engine.RecoverInterruptedDiagnostic(_snapshot))
+        if (!RestorationPending) return false;
+        bool removed = _engine.RecoverInterruptedDiagnostic(_snapshot);
+        if (!removed && _engine.CaptureListeningFingerprint(_snapshot) != _fingerprint)
             throw new InvalidOperationException(
                 "Temporary attenuation was changed externally; original file was not overwritten.");
         RestorationPending = false;
+        return removed;
     }
 
     internal void CancelAndRestore()

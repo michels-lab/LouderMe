@@ -14,6 +14,8 @@ on:
   pull_request:
     paths:
       - 'desktop/**'
+      - 'native/windows-bridge/**'
+      - 'native/audio-engine/**'
       - 'app/src/main/assets/branding/louderme/**'
       - '.github/workflows/ms-store-msix-preflight.yml'
       - 'tools/tests/test_store_msix_manifest.py'
@@ -229,6 +231,17 @@ jobs:
               throw "Native independent QA ZIP missing: $file"
             }
           }
+          # Test the exact unpacked binaries, not the earlier build output.
+          # These flags exercise only device-free contracts, never start a
+          # native route, driver or physical playback on the hosted runner.
+          $gui = Start-Process -FilePath (Join-Path $check 'LouderMe.exe') -ArgumentList '--check-store-contract' -PassThru -Wait
+          if ($gui.ExitCode -ne 0) { throw 'Unpacked QA GUI contract failed.' }
+          foreach ($flag in @('--check-native','--check-pipeline','--check-controls',
+            '--check-route-preflight','--check-recovery','--check-scratch')) {
+            $bridge = Start-Process -FilePath (Join-Path $check 'native/LouderMeAudioBridge.exe') -ArgumentList $flag -PassThru -Wait
+            if ($bridge.ExitCode -ne 0) { throw "Unpacked QA bridge contract failed: $flag" }
+          }
+          Write-Host 'PASS: exact unpacked GUI/bridge protocol, route continuity and recovery contracts (no devices).'
           (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant() |
             Set-Content (Join-Path $PWD 'artifacts/msix/LouderMe-Native-Lab-UNSIGNED.zip.sha256')
           Write-Host 'PASS: standalone native bridge QA ZIP includes own UI, .NET bridge and C++ DSP.'

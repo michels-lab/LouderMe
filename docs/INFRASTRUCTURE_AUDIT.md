@@ -1,3 +1,9 @@
+## Final Granada convergence — 2026-12-09
+
+[#190](https://github.com/michels-lab/LouderMe/pull/190) integrated `ebb437ad03cd40760e4253e0f39d7a49183f0747` with exact-head Windows/Android Direct/Play/MSIX workflows successful. Installed Windows runtime and seven screenshot hashes verified; Android emulator Home/About passed. Updater contract/negative tests green. No release or physical in-place update. M08 verified (4/12, 33%); M10 remains pending. Distribution standby.
+
+---
+
 ## Granada continuation — 2026-12-09: identity accepted, update integrity candidate
 
 - [#189](https://github.com/michels-lab/LouderMe/pull/189) six exact-head workflows passed and merged, actual installed Windows geometry and seven PNG hashes bound to EXE/Setup/Portable; installed Android emulator navigation passed. [#191](https://github.com/michels-lab/LouderMe/pull/191) exact master managed block sync and CI merged. Current main 9/9 canonical assets and corrected hierarchy/gate checks match. M08 verified; 4/12 (33%). No new release or owner review.

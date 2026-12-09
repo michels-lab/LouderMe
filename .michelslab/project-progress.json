@@ -8,9 +8,9 @@
   "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 25,
-  "current_phase": "#189 installed identity/geometry integrated after all six workflows; #191 current shared contract integrated. M08 verified. #190 stable updater integrity candidate, exact-head CI pending.",
-  "source_merge_sha": "42b5062cb037c33db3afbb76fa64ecbddb7716c1",
-  "candidate_source_sha": "0b435fa697843364f7ada9533d151f9998e70c5a",
+  "current_phase": "M08 verified (4/12); #189, #191 and #190 integrated after exact-head CI. Cross-platform stable updater integrity integrated; physical acceptance and administrative gates pending.",
+  "source_merge_sha": "ebb437ad03cd40760e4253e0f39d7a49183f0747",
+  "candidate_source_sha": null,
   "owner_acceptance": false,
   "milestones": [
     {
@@ -135,9 +135,10 @@
         "https://github.com/michels-lab/LouderMe/actions/runs/48283270265",
         "https://github.com/michels-lab/LouderMe/actions/runs/48283270274",
         "https://github.com/michels-lab/LouderMe/actions/runs/48283270267",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48283270331"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48283270331",
+        "https://github.com/michels-lab/LouderMe/commit/ebb437ad03cd40760e4253e0f39d7a49183f0747"
       ],
-      "pending": "#190 source candidate verifies exact stable tag/file names, newer versions, bounded trusted redirects, atomic version/hash APK cache, current signer set, checked session bytes, explicit retry and Windows launch digest lock. Local 100 exact-source JVM assertions passed. Latest CI LouderMe Google Play AAB preflight (no publication): success (48283270265); LouderMe Android CI & Direct Release: in_progress (48283270274); LouderMe Microsoft Store MSIX GUI packaging preflight (native route blocked): success (48283270267); Build LouderMe Desktop for Windows: success (48283270331). Actual in-place update with preserved settings and owner acceptance still pending."
+      "pending": "#190 integrated after all four exact-head workflows passed; local 100 exact-source JVM checks, Windows updater contract and installed Setup/launch, Android unit/build and installed emulator, Play and MSIX preflights verified. No actual in-place update or preserved-settings hardware acceptance; Windows signature and Android production release not newly verified."
     },
     {
       "id": "M11",
@@ -171,6 +172,6 @@
     }
   ],
   "master_sync_status": "BASELINE_SYNCED",
-  "master_sync_reason": "New verified M08 receipt to be synchronized with master in this campaign.",
-  "next_action": "Complete #190 exact-head Windows, Android Direct/Play and MSIX CI, review current base before merge; physical upgrade, audio, VM and #40 admin remain pending."
+  "master_sync_reason": "33% baseline verified in central receipt; final source integration receipt to synchronize.",
+  "next_action": "Physical Windows/Android route and stable in-place update on authorized targets; signed disposable VM for independent native route; #40 administrative historical archive retirement. Distribution remains standby."
 }

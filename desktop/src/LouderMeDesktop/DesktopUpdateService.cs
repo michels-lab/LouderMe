@@ -232,6 +232,7 @@ internal sealed class DesktopUpdateService
             catch (InvalidDataException) { }
         }
         DesktopUpdateSession.RunSelfTests(good);
+        DesktopUpdatePanelController.RunSelfTests(good);
         Console.WriteLine("WINDOWS_UPDATE_MANIFEST_STRICT_CONTRACT_PASS");
         var badFeeds = new[]
         {

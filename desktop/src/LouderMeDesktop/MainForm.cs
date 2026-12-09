@@ -61,7 +61,7 @@ internal sealed class MainForm : Form
     private readonly Button _aboutAction = new();
     private IMessageFilter? _wheelFilter;
     private Panel? _contentViewport;
-    private DesktopUpdateCheck? _lastUpdateCheck;
+    private readonly DesktopUpdatePanelController _updateController;
 
     private bool _loading;
     private readonly System.Windows.Forms.Timer _deviceVolumeSyncTimer = new() { Interval = 1500 };
@@ -115,6 +115,8 @@ internal sealed class MainForm : Form
         }
         // Recover before building controls: UI setup must never accidentally
         // apply defaults over a still-pending legacy diagnostic suffix.
+        _updateController = new DesktopUpdatePanelController(_updates, _updateAction, _updateStatus,
+            () => !_closingForProbe && !IsDisposed && !Disposing, CanInstallUpdate);
         BuildUi();
         LoadState();
         if (_startupProbeRecoveryNotice is not null)
@@ -149,6 +151,7 @@ internal sealed class MainForm : Form
                     }
                 }
             }
+            _updateController.Close();
             if (AudioEditBlocked) return;
             // Commit ordinary pending edits only with no probe owning APO.
             FlushPendingBoostApply(force: true);
@@ -164,6 +167,7 @@ internal sealed class MainForm : Form
         if (disposing)
         {
             _closingForProbe = true;
+            _updateController?.Close();
             if (_activeListeningProbe is { } probe)
             {
                 try { probe.CancelAndRestore(); }
@@ -311,7 +315,7 @@ internal sealed class MainForm : Form
 
             SaveRenderedForm(this, Path.Combine(destination, $"home-{viewport}.png"));
 
-            using var about = new AboutForm(_updates)
+            using var about = new AboutForm(_updates, CanInstallUpdate)
             {
                 StartPosition = FormStartPosition.CenterParent,
                 Size = new Size(width, height),
@@ -362,7 +366,7 @@ internal sealed class MainForm : Form
         var displayed = false;
         try
         {
-            using var form = new AboutForm(_updates);
+            using var form = new AboutForm(_updates, CanInstallUpdate);
             form.Shown += (_, _) => displayed = true;
             form.ShowDialog(this);
             // ShowDialog returning is not evidence that About was actually
@@ -2048,98 +2052,13 @@ internal sealed class MainForm : Form
             _eqBandValues[i].Text = $"{_eqBands[i].Value:+0.0;-0.0;0.0} dB";
     }
 
-    private async Task CheckForUpdatesAsync(bool silent)
-    {
-        if (DeveloperMode.Enabled || StorePackageContext.IsPackaged) return; // Store owns MSIX updates; Developer never self-updates.
-        try
-        {
-            if (!silent)
-            {
-                _updateAction.Enabled = false;
-                _updateStatus.ForeColor = Muted;
-                _updateStatus.Text = "Checking stable channel…";
-            }
+    private bool CanInstallUpdate() =>
+        !_closingForProbe && !IsDisposed && !Disposing && !AudioEditBlocked;
 
-            _lastUpdateCheck = await _updates.CheckAsync();
+    private Task CheckForUpdatesAsync(bool silent) =>
+        silent ? _updateController.CheckOnStartupAsync() : _updateController.HandleActionAsync();
 
-            if (_lastUpdateCheck.UpdateAvailable)
-            {
-                _updateStatus.ForeColor = Gold;
-                _updateStatus.Text = $"v{_lastUpdateCheck.LatestVersion} available";
-                _updateAction.Text = $"Install v{_lastUpdateCheck.LatestVersion}";
-            }
-            else
-            {
-                _updateStatus.ForeColor = Cyan;
-                _updateStatus.Text = $"v{_updates.CurrentVersionText} · current";
-                _updateAction.Text = "Check updates";
-            }
-        }
-        catch (Exception ex)
-        {
-            if (!silent)
-            {
-                _updateStatus.ForeColor = Red;
-                _updateStatus.Text = "Update check failed";
-                MessageBox.Show(
-                    ex.Message,
-                    "LouderMe update",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
-            }
-        }
-        finally
-        {
-            _updateAction.Enabled = true;
-        }
-    }
-
-    private async Task HandleUpdateActionAsync()
-    {
-        if (StorePackageContext.IsPackaged || AudioEditBlocked) return; // No installer while a probe owns APO.
-        if (_lastUpdateCheck?.UpdateAvailable != true || _lastUpdateCheck.Manifest is null)
-        {
-            await CheckForUpdatesAsync(silent: false);
-            return;
-        }
-
-        try
-        {
-            _updateAction.Enabled = false;
-            _updateStatus.ForeColor = Gold;
-            _updateStatus.Text = "Downloading update…";
-
-            var progress = new Progress<int>(percent =>
-            {
-                _updateStatus.Text = $"Downloading · {percent}%";
-            });
-
-            var manifest = _lastUpdateCheck.Manifest;
-            var installer = await _updates.DownloadInstallerAsync(
-                manifest,
-                progress);
-
-            _updateStatus.ForeColor = Cyan;
-            _updateStatus.Text = "Verified · opening installer";
-            if (AudioEditBlocked)
-                throw new InvalidOperationException("Finish audio recovery before launching the installer.");
-            _updates.LaunchInstaller(installer, manifest);
-        }
-        catch (Exception ex)
-        {
-            _updateStatus.ForeColor = Red;
-            _updateStatus.Text = "Update failed";
-            MessageBox.Show(
-                ex.Message,
-                "LouderMe update",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Warning);
-        }
-        finally
-        {
-            _updateAction.Enabled = true;
-        }
-    }
+    private Task HandleUpdateActionAsync() => _updateController.HandleActionAsync();
 
     private void ShowEngineError(Exception ex)
     {

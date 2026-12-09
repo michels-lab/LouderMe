@@ -63,6 +63,7 @@ internal static class Program
         {
             if (updaterContractTest)
             {
+                ApplicationConfiguration.Initialize();
                 DesktopUpdateService.RunContractSelfTests();
                 return 0;
             }

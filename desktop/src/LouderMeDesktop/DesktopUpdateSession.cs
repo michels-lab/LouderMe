@@ -22,6 +22,8 @@ internal sealed class DesktopUpdateSession
         private readonly DesktopUpdateSession _session;
         private readonly CancellationTokenSource _source = new();
         private bool _disposed;
+        private bool _startedCheck;
+        private bool _launching;
         internal Lease(DesktopUpdateSession session)
         {
             _session = session;
@@ -30,7 +32,10 @@ internal sealed class DesktopUpdateSession
         public CancellationToken Token { get; }
         public void Cancel()
         {
-            if (!_disposed) _source.Cancel();
+            if (_disposed || Token.IsCancellationRequested) return;
+            if (_startedCheck) _session._current = null;
+            try { _source.Cancel(); }
+            catch (AggregateException) { /* token remains cancelled; task still owns lease */ }
         }
         private void RequireActive()
         {
@@ -42,12 +47,14 @@ internal sealed class DesktopUpdateSession
         {
             RequireActive();
             // Failed or cancelled refresh must never authorize a stale install.
+            _startedCheck = true;
             _session._current = null;
         }
         public void PublishCheck(DesktopUpdateCheck check)
         {
             RequireActive();
             ArgumentNullException.ThrowIfNull(check);
+            if (!_startedCheck) throw new InvalidOperationException("No active refresh.");
             _session._current = check;
         }
         public void RequireInstall(DesktopUpdateCheck check, Func<bool> allowed)
@@ -55,7 +62,7 @@ internal sealed class DesktopUpdateSession
             RequireActive();
             if (!_session.IsCurrent(check) || !check.UpdateAvailable || check.Manifest is null)
                 throw new InvalidOperationException("Refresh the stable update before installing.");
-            if (_session.LaunchIssued)
+            if (_session.LaunchIssued || _launching)
                 throw new InvalidOperationException("Installer already opened in this LouderMe session.");
             if (!allowed())
                 throw new InvalidOperationException("Finish audio recovery or close the conflicting action before installing.");
@@ -65,8 +72,13 @@ internal sealed class DesktopUpdateSession
             RequireInstall(check, allowed);
             // Mark only after Windows accepts the launch. An exception does
             // not lock the user out of a new explicitly requested attempt.
-            launch();
-            _session.LaunchIssued = true;
+            _launching = true;
+            try
+            {
+                launch();
+                _session.LaunchIssued = true;
+            }
+            finally { _launching = false; }
         }
         public void Dispose()
         {
@@ -103,6 +115,7 @@ internal sealed class DesktopUpdateSession
             Reject(() => first.PublishCheck(check));
             Reject(() => first.Launch(check, () => true, () => launches++));
         }
+        Check(!session.IsCurrent(check), "Cancelled refresh retained authorization.");
         using (var refresh = session.TryBegin()!)
         {
             refresh.StartCheck();

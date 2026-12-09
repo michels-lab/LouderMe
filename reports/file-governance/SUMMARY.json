@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 418,
-  "classified_files_total": 413,
-  "docs_content_inspected": 139,
+  "tracked_files_total": 419,
+  "classified_files_total": 414,
+  "docs_content_inspected": 140,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 7,
     "config": 23,
-    "document": 131,
+    "document": 132,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "4b533c61d578cb024706c71a45952c7f548100d1c01e7a82bbf8dd9d646648f1",
-  "evidence_fingerprint": "cc1286c8f650da61d54f35edaa1a9ead22835059c2f98b509619bc794c5471f9",
+  "inventory_fingerprint": "590feb795529f5588a04a2dd6bb907a45b80963fbaf5f7f2af087c6402540a4f",
+  "evidence_fingerprint": "1a1b8d5c9b0f97d7f1282e0bd7801ce7d697d1c353aea38e5cd29f6ad6714ae2",
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

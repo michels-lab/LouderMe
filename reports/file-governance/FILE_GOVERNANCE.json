@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 418,
-  "classified_files_total": 413,
-  "docs_content_inspected": 139,
+  "tracked_files_total": 419,
+  "classified_files_total": 414,
+  "docs_content_inspected": 140,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 7,
     "config": 23,
-    "document": 131,
+    "document": 132,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "4b533c61d578cb024706c71a45952c7f548100d1c01e7a82bbf8dd9d646648f1",
-  "evidence_fingerprint": "cc1286c8f650da61d54f35edaa1a9ead22835059c2f98b509619bc794c5471f9",
+  "inventory_fingerprint": "590feb795529f5588a04a2dd6bb907a45b80963fbaf5f7f2af087c6402540a4f",
+  "evidence_fingerprint": "1a1b8d5c9b0f97d7f1282e0bd7801ce7d697d1c353aea38e5cd29f6ad6714ae2",
   "files": [
     {
       "path": ".gitattributes",
@@ -2017,6 +2017,13 @@
       "blob": "ce5a9830d532e020d6ed5dd3ffcc3ab978e933f7"
     },
     {
+      "path": "docs/audits/GRANADA_2026-12-09_NATIVE_PCM_RECEIPT_INTEGRITY.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "0a4bd7b2497dcdbaa98db2252940893c8808e1d5"
+    },
+    {
       "path": "docs/audits/GRANADA_2026-12-09_NATIVE_SEVEN_BAND_EQ_EVIDENCE.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -2238,7 +2245,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "be008fa649ad6d8b1544a9752b8c65a356c306a1"
+      "blob": "dc6d92fe66ca734a0b83e5507b9ac21e4285d939"
     },
     {
       "path": "native/virtual-driver/LabEvidenceDirectory.ps1",
@@ -2280,14 +2287,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "6f3e6f3091031d71bdc707340c7e4d97add73df3"
+      "blob": "f7885819e0d4ea6b40437f9fb9ef7f369aea1dc9"
     },
     {
       "path": "native/virtual-driver/PositiveSourceCheck.ps1",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "5fffa17e1425a6e68583510d0ee61651741cba1a"
+      "blob": "f377a1ecc8bcdfa2ebe5946bd4154df00fb4a1cb"
     },
     {
       "path": "native/virtual-driver/README.md",
@@ -2315,7 +2322,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "4a1f1ffdaa1bfcac31aab3d8d1a765170b892972"
+      "blob": "3e175deb349199d563f4d14797361fbd503c7792"
     },
     {
       "path": "native/virtual-driver/VirtualSpeakerMapCheck.ps1",
@@ -2357,14 +2364,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "4a9352108e682946cf9dc4940fb9681f6d6f7a6b"
+      "blob": "7d0add5c88c5e849e8e45d48c8380aacca7e6cc5"
     },
     {
       "path": "native/virtual-driver/probe_independent_virtual_pcm.ps1",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "877441bd6fd67e1f4f906fde02da7131d9befb01"
+      "blob": "547228ef3f61b54277963849400e916356fad57b"
     },
     {
       "path": "native/virtual-driver/run_disposable_lab.ps1",
@@ -2385,7 +2392,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "e48c63af677cb4d62b0bdc179749c5aaee15599d"
+      "blob": "bfb87d5b79010c742be4bee9f7c6b8f1e77fc7f6"
     },
     {
       "path": "native/virtual-driver/test_LabEvidenceDirectory.ps1",
@@ -2441,7 +2448,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ffed1ce89012ddf1e7525864567b3f068379264f"
+      "blob": "b3446fddbeccb8e25e5baca57b0553a6d166da5d"
     },
     {
       "path": "native/virtual-driver/test_VirtualSpeakerMapCheck.ps1",
@@ -2462,7 +2469,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "00e6ea3be0870dcf5cc423bd389a996c476883ad"
+      "blob": "8c96715e9db5111d6ad63b9b22eeffbd2b8ea1b4"
     },
     {
       "path": "native/virtual-driver/tests/test_package_wdk_lab.py",
@@ -2630,7 +2637,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "c75efc4643d38ea38ce7101736e42b8e97164885"
+      "blob": "d649e8e3f61cf72c18a03d49428ea56fb9a8f856"
     },
     {
       "path": "native/windows-bridge/README.md",
@@ -2922,11 +2929,11 @@
   ],
   "findings": [
     {
-      "id": "882c5f9a5b9b640c",
+      "id": "06cd29956a52aba8",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "1 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json",
+      "observation": "11 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, native/virtual-driver/IndependentGainCheck.ps1, native/virtual-driver/NoSourceControlCheck.ps1, native/virtual-driver/PositiveSourceCheck.ps1, native/virtual-driver/VirtualSourceSilenceCheck.ps1, native/virtual-driver/probe_independent_app_route.ps1",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

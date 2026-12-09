@@ -30,6 +30,7 @@ class SessionZeroAudioEngine : AudioEngine {
                 loudnessEnhancer = it
             }
 
+            check(effect.hasControl()) { "Loudness effect is not controlled by LouderMe" }
             effect.setTargetGain(BoostMath.percentToMillibels(safePercent))
             val enableCode = effect.setEnabled(true)
             val hasControl = effect.hasControl()
@@ -92,6 +93,7 @@ class SessionZeroAudioEngine : AudioEngine {
                 dynamicsProcessing = it
             }
 
+            check(effect.hasControl()) { "Dynamics effect is not controlled by LouderMe" }
             val protection = PeakProtectionPolicy.forPercent(safePercent)
             // Apply the limiter (including explicit OFF) at unity before
             // raising gain. If any setter throws, never claim or apply the

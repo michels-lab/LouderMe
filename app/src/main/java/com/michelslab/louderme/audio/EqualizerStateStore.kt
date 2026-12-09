@@ -7,25 +7,29 @@ object EqualizerStateStore {
 
     fun read(context: Context): EqualizerUiState {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val preset = runCatching {
-            EqualizerPreset.valueOf(
-                prefs.getString("preset", EqualizerPreset.FLAT.name)
-                    ?: EqualizerPreset.FLAT.name
-            )
-        }.getOrDefault(EqualizerPreset.FLAT)
+        return decode(runCatching<Map<String, *>> { prefs.all }.getOrDefault(
+            mapOf<String, Any>("enabled" to false)))
+    }
 
-        
-
+    internal fun decode(values: Map<String, *>): EqualizerUiState {
+        val preset = (values["preset"] as? String)?.let {
+            runCatching { EqualizerPreset.valueOf(it) }.getOrNull()
+        }
+        val malformed = (values.containsKey("preset") && preset == null) ||
+            (values.containsKey("enabled") && values["enabled"] !is Boolean) ||
+            (values.containsKey("gains_db") && values["gains_db"] !is String)
+        val enabled = !malformed && (values["enabled"] as? Boolean ?: true)
+        val selected = if (malformed) EqualizerPreset.FLAT else preset ?: EqualizerPreset.FLAT
         return EqualizerUiState(
-            enabled = prefs.getBoolean("enabled", true),
-            preset = preset,
-            gainsDb = EqualizerPresets.fromStoredString(
-                prefs.getString("gains_db", null),
-                preset,
-            ),
-            status = EqualizerStatus.READY,
+            enabled = enabled,
+            preset = selected,
+            gainsDb = if (malformed) EqualizerPresets.gainsFor(EqualizerPreset.FLAT)
+                else EqualizerPresets.fromStoredString(values["gains_db"] as? String, selected),
+            status = if (enabled) EqualizerStatus.READY else EqualizerStatus.DISABLED,
             implementation = "Waiting for audio engine",
-            message = "EQ will apply when Global Boost is active.",
+            message = if (malformed) "Invalid saved EQ. Enable manually."
+                else if (enabled) "EQ will apply when Global Boost is active."
+                else "EQ is disabled.",
         )
     }
 

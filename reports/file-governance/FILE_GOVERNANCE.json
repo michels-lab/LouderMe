@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 410,
-  "classified_files_total": 405,
-  "docs_content_inspected": 133,
+  "tracked_files_total": 411,
+  "classified_files_total": 406,
+  "docs_content_inspected": 134,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 7,
     "config": 23,
-    "document": 125,
+    "document": 126,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "6706ee84a047b43ca026b4f6ecdda672db3986f7e4e1ede6baa23b115f70a81e",
-  "evidence_fingerprint": "cc1286c8f650da61d54f35edaa1a9ead22835059c2f98b509619bc794c5471f9",
+  "inventory_fingerprint": "5e11ef5ba9ed64f35fe5ad14528dbead8a75724c219431022cabe43a72dd527f",
+  "evidence_fingerprint": "3472420a5244d38a57ea10385d798c0010cc86ae6708b9929ee18f2b67234bc6",
   "files": [
     {
       "path": ".gitattributes",
@@ -1989,6 +1989,13 @@
       "blob": "25209c2c69696a4936251301fd74b1cf4466954a"
     },
     {
+      "path": "docs/audits/GRANADA_2026-12-09_NATIVE_DEFAULT_ROUTE.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "4184528dea23b1fc24704a8bfb3a94331466181b"
+    },
+    {
       "path": "docs/audits/GRANADA_2026-12-09_NATIVE_KIT_PROVENANCE.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -2182,21 +2189,21 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "8f73a654455f3f9e68a1871a40c74d3b753fe01a"
+      "blob": "04844199c98d9e6d486587d4ab713891c306b797"
     },
     {
       "path": "native/virtual-driver/DefaultRenderGuard.ps1",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "8572de8867dd2bd315b7848d5497485c7c7e5fea"
+      "blob": "5138d4d31844f14ae5a8606f0de05ba40db8a21a"
     },
     {
       "path": "native/virtual-driver/IndependentGainCheck.ps1",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ce91e2b895de87645d3102ed76c0653dd715456b"
+      "blob": "ec66b5a4f5b0cfbc4ccf46a09b40d91da4b0926d"
     },
     {
       "path": "native/virtual-driver/LabEvidenceDirectory.ps1",
@@ -2245,14 +2252,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "5228494d0b9aef024a1b4d2be096aa43b1d2c645"
+      "blob": "18461928d13205f4c7b313743ce66d96a337aa7b"
     },
     {
       "path": "native/virtual-driver/README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "59feb818fd1fca628c5fb17728faa30b68efd861"
+      "blob": "2a7ff52607a3da2fb3414fbb8f5fccace9aefbc9"
     },
     {
       "path": "native/virtual-driver/SignedLabCatalogGuard.ps1",
@@ -2315,7 +2322,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "17c4a96c30164e2fe978a53adfd6095314903feb"
+      "blob": "4a9352108e682946cf9dc4940fb9681f6d6f7a6b"
     },
     {
       "path": "native/virtual-driver/probe_independent_virtual_pcm.ps1",
@@ -2329,21 +2336,21 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "35e9a6cd3dc6550b90419124ec109242693c78b1"
+      "blob": "4350bfd4e97a0b2613fe53a6436a617eb6af275f"
     },
     {
       "path": "native/virtual-driver/test_DefaultRenderGuard.ps1",
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a5d185475f9af25975aadb06cf6a2a4e0c7301ce"
+      "blob": "0b4dc5c8bb90b8a4fbb398a6832b9c94863f320d"
     },
     {
       "path": "native/virtual-driver/test_IndependentGainCheck.ps1",
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "35c3098b77cb0fce04eda60034bb68e818cbe6dd"
+      "blob": "579d218c63c4a278f8e178045113b4af1aa56c06"
     },
     {
       "path": "native/virtual-driver/test_LabEvidenceDirectory.ps1",
@@ -2378,7 +2385,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "2e13e360e6c93b5b2ce707756c815a6192aea7c5"
+      "blob": "3b6b119b6bf6b869d1bf8088ea88f382efb6b00a"
     },
     {
       "path": "native/virtual-driver/test_SignedLabCatalogGuard.ps1",
@@ -2420,7 +2427,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "5d164a5c933027b29cd1e0a33c9d33b305f34203"
+      "blob": "f37a680e1dab5bf16e42ebe85e96ea635e0041d9"
     },
     {
       "path": "native/virtual-driver/tests/test_package_wdk_lab.py",
@@ -2574,7 +2581,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "e83baad5b7e5f021116ca584a563449b64c97afc"
+      "blob": "b15eb78579e30495023e8216e3e96bdcecc0e514"
     },
     {
       "path": "native/windows-bridge/README.md",
@@ -2866,11 +2873,11 @@
   ],
   "findings": [
     {
-      "id": "882c5f9a5b9b640c",
+      "id": "b9d2e7d5408bc426",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "1 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json",
+      "observation": "12 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, native/independent-tone/Program.cs, native/virtual-driver/DefaultRenderGuard.ps1, native/virtual-driver/IndependentGainCheck.ps1, native/virtual-driver/PositiveSourceCheck.ps1, native/virtual-driver/probe_independent_app_route.ps1",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

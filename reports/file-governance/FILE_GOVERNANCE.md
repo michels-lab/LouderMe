@@ -5,7 +5,7 @@ No file is auto-deleted or declared unused.
 
 ## Coverage
 
-Tracked: 410; classified: 405; readable documents: 133; above read cap: 1; findings: 1.
+Tracked: 411; classified: 406; readable documents: 134; above read cap: 1; findings: 1.
 
 ## File roles
 
@@ -16,7 +16,7 @@ Tracked: 410; classified: 405; readable documents: 133; above read cap: 1; findi
 | bitacora | 2 |
 | build_script | 7 |
 | config | 23 |
-| document | 125 |
+| document | 126 |
 | index | 7 |
 | installer_metadata | 1 |
 | license | 1 |
@@ -27,7 +27,7 @@ Tracked: 410; classified: 405; readable documents: 133; above read cap: 1; findi
 
 ## Findings (human review required)
 
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 1 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 882c5f9a5b9b640c)
+- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 12 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, native/independent-tone/Program.cs, native/virtual-driver/DefaultRenderGuard.ps1, native/virtual-driver/IndependentGainCheck.ps1, native/virtual-driver/PositiveSourceCheck.ps1, native/virtual-driver/probe_independent_app_route.ps1. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID b9d2e7d5408bc426)
 
 Complete path → purpose/role/certainty list lives in FILE_GOVERNANCE.json. SUMMARY.json has counts only for master polling.
 A dated file, duplicate, or suspicious name is an **investigation candidate**, not unwanted material.

@@ -292,7 +292,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "MASTER_SYNC_BLOCKED",
-  "master_sync_reason": "Final candidate CI receipt committed; central verification pending.",
+  "master_sync_status": "synchronized",
+  "master_sync_reason": "Verified live master 6ffaa006f9a7e308d8b307c8f2e37f8e2b24a616; matching phase, merge, exact candidate and 4/12 progress.",
   "next_action": "Converge immutable #208 exact CI; inspect failure if any and merge only applicable green checks. Signed disposable VM and independent external-app EQ/physical gain/rollback and real stable updates remain separate. Android feature/distribution held."
 }

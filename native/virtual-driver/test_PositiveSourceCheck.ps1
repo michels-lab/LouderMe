@@ -96,10 +96,11 @@ $selected = "$marker`r`n$goodSource"
 [void](Test-LouderMePositiveSourceRoute -ExitCode 0 -StdOut $goodOut -StdErr '' -SourceExitCode 0 -SourceStdOut $selected -SourceStdErr '' -ExpectedDefaultSourceHash $expected)
 foreach ($bad in @($goodSource, $selected.Replace($expected, ('b' * 64)), "$marker`n$selected",
                    $selected.Replace($expected, $expected.ToUpperInvariant()))) {
-  $rejected = $false
+  $defaultCaseRejected = $false
   try { [void](Test-LouderMePositiveSourceRoute -ExitCode 0 -StdOut $goodOut -StdErr '' -SourceExitCode 0 -SourceStdOut $bad -SourceStdErr '' -ExpectedDefaultSourceHash $expected) }
-  catch { $rejected = $true }
-  if (-not $rejected) { throw 'False default-selected source receipt accepted.' }
+  catch { $defaultCaseRejected = $true }
+  if (-not $defaultCaseRejected) { throw 'False default-selected source receipt accepted.' }
 }
 Assert-Rejected -Reason 'default receipt cannot masquerade as explicit source' -ToneOutput $selected
+if ($script:rejected -ne 37) { throw 'Explicit source negative-case counter changed unexpectedly.' }
 Write-Host 'PASS: independent OS-default source marker required; five adversarial scope/identity cases rejected.'

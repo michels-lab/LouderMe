@@ -58,6 +58,11 @@ internal static class DesktopSettingsStore
         "Preset", "EqualizerGainsDb"
     };
 
+    // v0.1.19 and earlier stable settings did not contain OutputDeviceId.
+    // Accept only that exact historical shape; do not accept arbitrary partial JSON.
+    private static readonly HashSet<string> LegacyFields = new(
+        KnownFields.Where(field => field != "OutputDeviceId"), StringComparer.Ordinal);
+
     private static Candidate ReadCandidate(string path)
     {
         byte[]? bytes = null;
@@ -85,7 +90,8 @@ internal static class DesktopSettingsStore
                 if (!names.Add(property.Name)) return new(ReadState.Invalid, bytes);
             }
             // A partial or empty object is not a recovery generation.
-            if (!KnownFields.SetEquals(names)) return new(ReadState.Invalid, bytes);
+            if (!KnownFields.SetEquals(names) && !LegacyFields.SetEquals(names))
+                return new(ReadState.Invalid, bytes);
             var settings = doc.RootElement.Deserialize<DesktopAudioSettings>(JsonOptions);
             if (settings is null ||
                 settings.BoostPercent is < 100 or > 300 ||
@@ -122,7 +128,13 @@ internal static class DesktopSettingsStore
         lock (Gate)
         {
             var primary = ReadCandidate(path);
-            if (primary.State == ReadState.Valid) return primary.Settings!;
+            if (primary.State == ReadState.Valid)
+            {
+                // Migration must preserve the exact old primary and create
+                // recovery copies even if the owner never changes a slider.
+                TrySeedMissingGenerations(path, primary);
+                return primary.Settings!;
+            }
             var latest = ReadCandidate(RecoveryPath(path, 1));
             var older = ReadCandidate(RecoveryPath(path, 2));
             if (primary.State == ReadState.Missing && latest.State == ReadState.Missing &&
@@ -136,6 +148,50 @@ internal static class DesktopSettingsStore
             return SafeRecovery(recovered?.Settings, recovered is null
                 ? "Preferences damaged or missing; no valid recovery copy. Original preserved."
                 : "Preferences recovered from a validated local copy; original preserved.");
+        }
+    }
+
+    private static void TrySeedMissingGenerations(string path, Candidate loaded)
+    {
+        try
+        {
+            string target = Path.GetFullPath(path);
+            string first = RecoveryPath(target, 1), second = RecoveryPath(target, 2);
+            var existingFirst = ReadCandidate(first);
+            var existingSecond = ReadCandidate(second);
+            if (existingFirst.State == ReadState.Valid && existingSecond.State == ReadState.Valid)
+                return;
+            if (existingFirst.State != ReadState.Missing && existingSecond.State != ReadState.Missing)
+            {
+                loaded.Settings!.RecoveryNotice =
+                    "Preferences loaded, but recovery copies are damaged or incompatible. Export a separate backup.";
+                return;
+            }
+            using var writer = new FileStream(target + ".lock", FileMode.OpenOrCreate,
+                FileAccess.ReadWrite, FileShare.None);
+            var current = ReadCandidate(target);
+            if (current.State != ReadState.Valid ||
+                !current.Bytes!.AsSpan().SequenceEqual(loaded.Bytes!))
+                return; // another writer published a newer primary; never seed stale state
+            var latest = ReadCandidate(first);
+            var older = ReadCandidate(second);
+            if (latest.State == ReadState.Missing)
+            {
+                PublishBytes(first, current.Bytes!);
+                latest = current;
+            }
+            if (older.State == ReadState.Missing && latest.State == ReadState.Valid)
+                PublishBytes(second, latest.Bytes!);
+            // A read never overwrites an invalid/incompatible existing backup.
+            if (ReadCandidate(first).State != ReadState.Valid ||
+                ReadCandidate(second).State != ReadState.Valid)
+                loaded.Settings!.RecoveryNotice =
+                    "Preferences loaded, but recovery copies are not both valid. Export a separate backup.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            loaded.Settings!.RecoveryNotice =
+                "Preferences loaded, but recovery copies could not be initialized. Export a separate backup.";
         }
     }
 
@@ -179,6 +235,20 @@ internal static class DesktopSettingsStore
         finally { CleanupStage(stage); }
     }
 
+    private static void PreserveDamagedGeneration(string path, Candidate candidate)
+    {
+        if (candidate.State != ReadState.Invalid) return;
+        if (candidate.Bytes is null) throw new IOException("Cannot preserve damaged preferences.");
+        string preserved = path + ".unreadable";
+        if (File.Exists(preserved))
+        {
+            if (new FileInfo(preserved).Length != candidate.Bytes.Length ||
+                !File.ReadAllBytes(preserved).AsSpan().SequenceEqual(candidate.Bytes))
+                throw new IOException("A different damaged preferences file is already preserved.");
+        }
+        else PublishBytes(preserved, candidate.Bytes);
+    }
+
     private static void RequireWritableGeneration(Candidate candidate)
     {
         if (candidate.State is ReadState.Incompatible or ReadState.Unavailable)
@@ -210,7 +280,8 @@ internal static class DesktopSettingsStore
             if (bytes.Length > MaxSettingsBytes) throw new IOException("Preferences exceed size limit.");
 
             if (current.State == ReadState.Valid &&
-                current.Bytes!.AsSpan().SequenceEqual(bytes)) return;
+                current.Bytes!.AsSpan().SequenceEqual(bytes) &&
+                latest.State == ReadState.Valid && older.State == ReadState.Valid) return;
 
             // Stage and verify the candidate before touching either recovery generation.
             string primaryStage = StageBytes(target, bytes);
@@ -218,39 +289,41 @@ internal static class DesktopSettingsStore
             {
                 beforePublishForTest?.Invoke();
 
-                if (current.State == ReadState.Invalid)
-                {
-                    // Never replace evidence with defaults or overwrite a different
-                    // preserved original. Explicit owner cleanup is required if full.
-                    if (current.Bytes is null) throw new IOException("Cannot preserve damaged preferences.");
-                    string preserved = target + ".unreadable";
-                    if (File.Exists(preserved))
-                    {
-                        if (new FileInfo(preserved).Length != current.Bytes.Length ||
-                            !File.ReadAllBytes(preserved).AsSpan().SequenceEqual(current.Bytes))
-                            throw new IOException("A different damaged preferences file is already preserved.");
-                    }
-                    else PublishBytes(preserved, current.Bytes);
-                }
+                PreserveDamagedGeneration(target, current);
+                PreserveDamagedGeneration(RecoveryPath(target, 1), latest);
+                PreserveDamagedGeneration(RecoveryPath(target, 2), older);
 
                 if (current.State == ReadState.Valid)
                 {
-                    // Rotate only validated committed primary bytes, never a damaged
-                    // file, empty defaults, or speculative settings from a failed write.
+                    // Keep two validated prior generations. Exact old-schema
+                    // bytes remain recoverable, not a fabricated default profile.
                     if (latest.State != ReadState.Valid ||
                         !latest.Bytes!.AsSpan().SequenceEqual(current.Bytes!))
                     {
                         if (latest.State == ReadState.Valid)
                             PublishBytes(RecoveryPath(target, 2), latest.Bytes!);
+                        else if (older.State != ReadState.Valid)
+                            PublishBytes(RecoveryPath(target, 2), current.Bytes!);
                         PublishBytes(RecoveryPath(target, 1), current.Bytes!);
                     }
+                    else if (older.State != ReadState.Valid)
+                        PublishBytes(RecoveryPath(target, 2), current.Bytes!);
                 }
-                else if (current.State == ReadState.Missing &&
-                         latest.State == ReadState.Missing && older.State == ReadState.Missing)
+                else
                 {
-                    // Seed the very first recovery copy before publishing primary.
-                    // If interrupted here, recovery still cannot enable effects.
-                    PublishBytes(RecoveryPath(target, 1), bytes);
+                    // Retain any last good recovery copy. If none exists, the
+                    // staged validated explicit selection seeds two copies;
+                    // recovered values are always disabled if publication fails.
+                    if (latest.State != ReadState.Valid)
+                    {
+                        if (older.State == ReadState.Valid)
+                            PublishBytes(RecoveryPath(target, 1), older.Bytes!);
+                        else
+                            PublishBytes(RecoveryPath(target, 1), bytes);
+                    }
+                    if (older.State != ReadState.Valid)
+                        PublishBytes(RecoveryPath(target, 2),
+                            latest.State == ReadState.Valid ? latest.Bytes! : bytes);
                 }
 
                 // Primary is last: any prior exception leaves it untouched.
@@ -259,6 +332,35 @@ internal static class DesktopSettingsStore
             }
             finally { CleanupStage(primaryStage); }
         }
+    }
+
+    internal static bool InstalledLegacyFixtureRequested =>
+        !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("LOUDERME_QA_LEGACY_SHA256"));
+
+    // Only the explicitly seeded GitHub-hosted runner profile is eligible.
+    // Ordinary --check-settings-contract remains isolated in temporary fixtures.
+    internal static void VerifyInstalledLegacyFixture()
+    {
+        if (!InstalledLegacyFixtureRequested) return;
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" ||
+            Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted")
+            throw new InvalidOperationException("Installed legacy profile test is restricted to hosted CI.");
+        string expected = Environment.GetEnvironmentVariable("LOUDERME_QA_LEGACY_SHA256")!;
+        string marker = Path.Combine(DirectoryPath, ".ci-legacy-preference-fixture");
+        if (expected.Length != 64 || expected.Any(c => !"0123456789abcdef".Contains(c)) ||
+            !File.Exists(marker) || File.ReadAllText(marker) != expected)
+            throw new InvalidOperationException("Synthetic upgrade fixture marker mismatch.");
+        byte[] original = File.ReadAllBytes(SettingsPath);
+        string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(original)).ToLowerInvariant();
+        if (hash != expected) throw new InvalidOperationException("Legacy primary changed during setup.");
+        var value = Load();
+        if (value.BoostEnabled || value.EqualizerEnabled || value.BoostPercent != 275 ||
+            value.OutputDeviceId is not null || value.Preset != "Custom" ||
+            !value.EqualizerGainsDb.SequenceEqual(new float[] {-8, -4, 0, 1, 3, 5, 7}) ||
+            !File.ReadAllBytes(SettingsPath).AsSpan().SequenceEqual(original) ||
+            !File.ReadAllBytes(RecoveryPath(SettingsPath, 1)).AsSpan().SequenceEqual(original) ||
+            !File.ReadAllBytes(RecoveryPath(SettingsPath, 2)).AsSpan().SequenceEqual(original))
+            throw new InvalidOperationException("Installed legacy settings did not survive migration.");
     }
 
     // Device-free tests on unique test paths, never the actual user profile.
@@ -423,11 +525,42 @@ internal static class DesktopSettingsStore
             File.WriteAllText(duplicate, "{\"BoostEnabled\":true,\"BoostEnabled\":false}");
             if (LoadFromPath(duplicate).BoostEnabled || LoadFromPath(duplicate).EqualizerEnabled)
                 throw new InvalidOperationException("Duplicate JSON keys accepted.");
+            if (File.ReadAllText(RecoveryPath(durable, 1) + ".unreadable") != "{broken-newest")
+                throw new InvalidOperationException("Corrupt recovery original was not preserved.");
+            File.WriteAllText(RecoveryPath(durable, 1), "{broken-again");
             File.WriteAllText(RecoveryPath(durable, 2), "{broken-older");
             File.Delete(durable);
             if (LoadFromPath(durable).BoostEnabled || LoadFromPath(durable).EqualizerEnabled ||
+                LoadFromPath(durable).BoostPercent != 100 ||
                 LoadFromPath(durable).RecoveryNotice is null)
                 throw new InvalidOperationException("Both bad backups did not fail closed.");
+            // The exact v0.1.19 serializer has only five fields. #193
+            // incorrectly rejected it because OutputDeviceId was added later.
+            string legacy = Path.Combine(root, "legacy", "desktop-settings.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(legacy)!);
+            const string legacyJson = "{\"BoostEnabled\":true,\"BoostPercent\":275,\"EqualizerEnabled\":true,\"Preset\":\"Custom\",\"EqualizerGainsDb\":[-8,-4,0,1,3,5,7]}";
+            File.WriteAllText(legacy, legacyJson);
+            byte[] legacyBytes = File.ReadAllBytes(legacy);
+            var migrated = LoadFromPath(legacy);
+            if (!migrated.BoostEnabled || !migrated.EqualizerEnabled || migrated.BoostPercent != 275 ||
+                migrated.Preset != "Custom" || migrated.EqualizerGainsDb[6] != 7 ||
+                migrated.OutputDeviceId is not null ||
+                !File.ReadAllBytes(legacy).AsSpan().SequenceEqual(legacyBytes) ||
+                !File.ReadAllBytes(RecoveryPath(legacy, 1)).AsSpan().SequenceEqual(legacyBytes) ||
+                !File.ReadAllBytes(RecoveryPath(legacy, 2)).AsSpan().SequenceEqual(legacyBytes))
+                throw new InvalidOperationException("Exact previous stable preferences did not migrate safely.");
+            migrated.OutputDeviceId = "new-endpoint";
+            SaveToPath(legacy, migrated);
+            if (LoadFromPath(legacy).OutputDeviceId != "new-endpoint")
+                throw new InvalidOperationException("Current-schema save failed after legacy load.");
+            File.Delete(legacy);
+            var legacyRecovered = LoadFromPath(legacy);
+            if (legacyRecovered.BoostEnabled || legacyRecovered.EqualizerEnabled ||
+                legacyRecovered.BoostPercent != 275 || legacyRecovered.EqualizerGainsDb[6] != 7 ||
+                legacyRecovered.OutputDeviceId is not null)
+                throw new InvalidOperationException("Legacy backup recovery activated effects or lost settings.");
+            Console.WriteLine("PASS: exact v0.1.19 five-field migration and recovery.");
+            PortableAudioPreferences.RunContractSelfTests();
             Console.WriteLine(
                 "PASS: atomic Boost/EQ prefs, two recovery generations, cache isolation, " +
                 "crash injection, safe recovery, schema/owner JSON preservation and finite clamping.");

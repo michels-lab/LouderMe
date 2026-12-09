@@ -243,6 +243,9 @@ jobs:
           Remove-Item $target -Recurse -Force -ErrorAction SilentlyContinue
           Remove-Item $crashLog -Force -ErrorAction SilentlyContinue
 
+          $upgradeEvidence=Join-Path (Resolve-Path 'desktop/artifacts').Path 'windows-settings-upgrade.json'
+          pwsh -File desktop/tools/check_windows_settings_upgrade.ps1 -Phase Prepare -Target $target -EvidencePath $upgradeEvidence
+          if ($LASTEXITCODE -ne 0) { throw 'Historical installer and profile preparation failed.' }
           $args=@('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=$target","/LOG=$log")
           $process=Start-Process -FilePath $setup -ArgumentList $args -PassThru -Wait
           if ($process.ExitCode -ne 0) {
@@ -251,6 +254,9 @@ jobs:
           }
 
           $installedExe=Join-Path $target 'LouderMe.exe'
+          $candidatePortable=(Resolve-Path "desktop/artifacts/LouderMe-Portable-v$v.exe").Path
+          pwsh -File desktop/tools/check_windows_settings_upgrade.ps1 -Phase Candidate -Target $target -EvidencePath $upgradeEvidence -CandidateSetup $setup -CandidatePortable $candidatePortable
+          if ($LASTEXITCODE -ne 0) { throw 'Installed historical-profile migration gate failed.' }
           if (-not (Test-Path $installedExe)) {
             if (Test-Path $log) { Get-Content $log }
             throw 'Installer completed but LouderMe.exe was not installed.'
@@ -295,6 +301,8 @@ jobs:
           if (-not (Test-Path $uninstaller)) { throw 'Installer did not register an uninstaller.' }
           $uninstall=Start-Process -FilePath $uninstaller -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -PassThru -Wait
           if ($uninstall.ExitCode -ne 0) { throw "Uninstaller smoke test failed with exit code $($uninstall.ExitCode)." }
+          pwsh -File desktop/tools/check_windows_settings_upgrade.ps1 -Phase AfterUninstall -Target $target -EvidencePath $upgradeEvidence
+          if ($LASTEXITCODE -ne 0) { throw 'Uninstall preference preservation gate failed.' }
 
           if (Test-Path $target) {
             Start-Sleep -Seconds 2
@@ -315,4 +323,5 @@ jobs:
             desktop/artifacts/LouderMe-Setup-v${{ steps.ver.outputs.version }}.exe.sha256
             desktop/artifacts/visual-windows/**
             desktop/artifacts/LouderMe-Installed-launch.txt
+            desktop/artifacts/windows-settings-upgrade.json
             desktop/src/LouderMeDesktop/Assets/LouderMe.ico

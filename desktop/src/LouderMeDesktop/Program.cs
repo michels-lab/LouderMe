@@ -79,6 +79,7 @@ internal static class Program
             if (settingsContractTest)
             {
                 DesktopSettingsStore.RunContractSelfTests();
+                DesktopSettingsStore.VerifyInstalledLegacyFixture();
                 return 0;
             }
             if (storeContractTest)

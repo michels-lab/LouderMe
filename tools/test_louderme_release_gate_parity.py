@@ -28,6 +28,9 @@ def check_gates(build: str, release: str, about: str, project: str) -> None:
             "MichelsLabDarkLockup",
             "MichelDuarte.jpg",
             "Equalizer APO",
+            "desktop/tools/check_windows_settings_upgrade.ps1 -Phase Prepare",
+            "desktop/tools/check_windows_settings_upgrade.ps1 -Phase Candidate",
+            "desktop/tools/check_windows_settings_upgrade.ps1 -Phase AfterUninstall",
         ):
             if required not in script:
                 raise AssertionError(f"{label} omits approved logo/About check: {required}")
@@ -84,6 +87,10 @@ def main() -> None:
                              "--skip-settings-contract")),
         (1, texts[1].replace("desktop/tools/check_developer_installed.ps1",
                             "desktop/tools/skip_retired_guard.ps1")),
+        (1, texts[1].replace("check_windows_settings_upgrade.ps1 -Phase Candidate",
+                            "check_windows_settings_upgrade.ps1 -Phase Skipped")),
+        (0, texts[0].replace("check_windows_settings_upgrade.ps1 -Phase AfterUninstall",
+                            "check_windows_settings_upgrade.ps1 -Phase Skipped")),
     ]
     for index, candidate in mutants:
         altered = list(texts)
@@ -97,7 +104,7 @@ def main() -> None:
         raise AssertionError("Unsafe release gate mutation was accepted")
     if not LOGO_SOURCE.is_file() or LOGO_SOURCE.stat().st_size != 526482:
         raise AssertionError("Approved Michel's Lab source PNG is missing")
-    print("PASS: build/release branding parity and 6 negative publishing regressions")
+    print("PASS: build/release branding parity and 8 negative publishing regressions")
 
 
 if __name__ == "__main__":

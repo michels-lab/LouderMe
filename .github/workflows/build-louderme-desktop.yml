@@ -301,7 +301,7 @@ jobs:
           if (-not (Test-Path $uninstaller)) { throw 'Installer did not register an uninstaller.' }
           $uninstall=Start-Process -FilePath $uninstaller -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -PassThru -Wait
           if ($uninstall.ExitCode -ne 0) { throw "Uninstaller smoke test failed with exit code $($uninstall.ExitCode)." }
-          pwsh -File desktop/tools/check_windows_settings_upgrade.ps1 -Phase AfterUninstall -Target $target -EvidencePath $upgradeEvidence
+          pwsh -File desktop/tools/check_windows_settings_upgrade.ps1 -Phase AfterUninstall -Target $target -EvidencePath $upgradeEvidence -CandidateSetup $setup
           if ($LASTEXITCODE -ne 0) { throw 'Uninstall preference preservation gate failed.' }
 
           if (Test-Path $target) {

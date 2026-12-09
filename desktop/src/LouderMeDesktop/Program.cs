@@ -81,6 +81,7 @@ internal static class Program
             if (settingsContractTest)
             {
                 DesktopSettingsStore.RunContractSelfTests();
+                StartupManager.RunContractSelfTests();
                 DesktopSettingsStore.VerifyInstalledLegacyFixture();
                 return 0;
             }
@@ -94,12 +95,17 @@ internal static class Program
                 return 0;
             }
 
+            // Ignore stale sign-in commands rather than launching the wrong copy.
+            var startupInvocation = StartupManager.IsStartupInvocation(args);
+            if (startupInvocation && !StartupManager.CanLaunchAtStartup(StartupManager.ReadRegistration()))
+                return 0;
+
             using var mutex = new Mutex(true, nativeLab
                 ? @"Local\MichelsLab.LouderMeDesktop.NativeLab"
                 : @"Local\MichelsLab.LouderMeDesktop", out var firstInstance);
             if (!firstInstance)
             {
-                if (!smokeTest)
+                if (!smokeTest && !startupInvocation)
                 {
                     MessageBox.Show(
                         "LouderMe is already running.",

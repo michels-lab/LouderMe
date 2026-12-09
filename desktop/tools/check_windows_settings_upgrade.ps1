@@ -26,6 +26,33 @@ $installed = Join-Path $target 'LouderMe.exe'
 $oldUrl = 'https://github.com/michels-lab/LouderME-Releases/releases/download/louderme-android-v0.1.14-desktop-v0.1.19/LouderMe-Setup-v0.1.19.exe'
 $oldSetupHash = 'fe58241970223b82feb71e4ebc65a320cf9d67bf9b87b982027282647a6da00f'
 $oldExeHash = 'f8e750bc9ed9b661b89cf7b9ed29371ad436679f4fb2d2c679c139defbcc837e'
+# This script is already guarded to a disposable GitHub-hosted runner.
+$startupRun = 'Software\Microsoft\Windows\CurrentVersion\Run'
+$startupName = 'LouderMe'
+$otherCommand = '"' + (Join-Path $env:RUNNER_TEMP 'Other LouderMe\LouderMe-Portable.exe') + '" --startup'
+$installedCommand = '"' + $installed + '" --startup'
+function Read-Startup {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($startupRun,$false)
+    if ($null -eq $key) { return $null }
+    try { return $key.GetValue($startupName,$null,[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) }
+    finally { $key.Dispose() }
+}
+function Write-StartupFixture([string]$Expected,[string]$Value) {
+    $actual = Read-Startup
+    if ($null -ne $actual -or $Expected -ne '') {
+        if ($actual -cne $Expected) { throw 'Unexpected startup registration; refusing fixture write.' }
+    }
+    $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($startupRun,$true)
+    try { $key.SetValue($startupName,$Value,[Microsoft.Win32.RegistryValueKind]::String) }
+    finally { $key.Dispose() }
+    if ((Read-Startup) -cne $Value) { throw 'Startup fixture write not verified.' }
+}
+function Remove-StartupFixture([string]$Expected) {
+    if ((Read-Startup) -cne $Expected) { throw 'Unexpected startup registration; refusing fixture cleanup.' }
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($startupRun,$true)
+    try { $key.DeleteValue($startupName,$true) } finally { $key.Dispose() }
+    if ($null -ne (Read-Startup)) { throw 'Startup fixture removal not verified.' }
+}
 function Hash([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw 'Fixture input missing.' }
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -49,6 +76,7 @@ function Verify-Fixture([string]$Expected) {
 }
 if ($Phase -eq 'Prepare') {
     if (Test-Path -LiteralPath $target) { throw 'Historical installer target is not empty.' }
+    if ($null -ne (Read-Startup)) { throw 'Existing startup registration found; refusing fixture.' }
     foreach ($path in @($primary,$one,$two,$marker,"$primary.lock","$primary.unreadable")) {
         if (Test-Path -LiteralPath $path) { throw 'Existing profile data found; refusing to seed.' }
     }
@@ -59,6 +87,8 @@ if ($Phase -eq 'Prepare') {
         Invoke-Owned $oldSetup @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',
             '/TASKS=""','/MERGETASKS="!startup,!desktopicon"',"/DIR=""$target""") 120
         if ((Hash $installed) -ne $oldExeHash) { throw 'Historical installed EXE identity mismatch.' }
+        if ($null -ne (Read-Startup)) { throw 'Unselected historical startup task registered unexpectedly.' }
+        Write-StartupFixture '' $otherCommand
         # Exact five-field schema from the released v0.1.19 source. Synthetic
         # profile only, no live audio or historical Developer Edition execution.
         [IO.Directory]::CreateDirectory($profileDir) | Out-Null
@@ -77,6 +107,9 @@ if ($Phase -eq 'Prepare') {
             synthetic_primary_sha256 = $sha
             candidate_verified = $false
             uninstall_preserved = $false
+            startup_other_preserved = $false
+            startup_owned_cleanup = $false
+            startup_opt_out_preserved = $false
             physical_audio = 'NOT TESTED'
         }
         $record | ConvertTo-Json | Set-Content -LiteralPath $EvidencePath -Encoding utf8
@@ -91,6 +124,13 @@ if ($record.source_sha -ne $env:GITHUB_SHA -or $record.synthetic_primary_sha256 
 if ($Phase -eq 'Candidate') {
     if ((Hash $primary) -ne $expected) { throw 'Candidate installer changed the legacy primary.' }
     if ((Hash $installed) -ne (Hash $CandidatePortable)) { throw 'Installed candidate is not the portable binary.' }
+    if ((Read-Startup) -cne $otherCommand) { throw 'Upgrade changed other startup registration.' }
+    # Even an explicitly selected setup task must not take another copy's
+    # existing registration. Transfer requires explicit confirmation in-app.
+    Invoke-Owned $CandidateSetup @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',
+        '/TASKS=startup',"/DIR=""$target""") 120
+    if ((Read-Startup) -cne $otherCommand) { throw 'Selected setup task replaced another copy.' }
+    if ((Hash $installed) -ne (Hash $CandidatePortable)) { throw 'Reinstalled candidate identity mismatch.' }
     $env:LOUDERME_QA_LEGACY_SHA256 = $expected
     try {
         Invoke-Owned $installed @('--check-settings-contract') 120
@@ -98,7 +138,12 @@ if ($Phase -eq 'Candidate') {
         # listening consent and restoration/rollback, not the machine's APO.
         Invoke-Owned $installed @('--check-apo-contract') 120
         Write-Host 'INSTALLED_APO_LISTENING_SAFETY_CONTRACT_PASS'
+        # A stale sign-in invocation must exit without opening a window. The
+        # normal installed UI independently renders the other-copy state.
+        Invoke-Owned $installed @('--startup') 15
+        if ((Read-Startup) -cne $otherCommand) { throw 'Stale startup invocation changed registration.' }
         Invoke-Owned $installed @('--layout-smoke-test') 60
+        Write-Host 'INSTALLED_STARTUP_OTHER_COPY_UI_AND_STALE_LAUNCH_PASS'
     } finally { Remove-Item Env:LOUDERME_QA_LEGACY_SHA256 -ErrorAction SilentlyContinue }
     Verify-Fixture $expected
     $record | Add-Member -NotePropertyName candidate_setup_sha256 -NotePropertyValue (Hash $CandidateSetup)
@@ -110,6 +155,28 @@ if ($Phase -eq 'Candidate') {
 }
 if (-not $record.candidate_verified) { throw 'Candidate preference verification did not pass.' }
 Verify-Fixture $expected
+if ((Read-Startup) -cne $otherCommand) { throw 'Uninstall removed another copy startup registration.' }
+$record.startup_other_preserved = $true
+Remove-StartupFixture $otherCommand
+# Fresh explicit opt-in, then simulate an owner opting out. Reinstall with no
+# /TASKS: previous install task selection must not silently re-enable it.
+if ((Hash $CandidateSetup) -ne $record.candidate_setup_sha256) { throw 'Candidate Setup identity mismatch.' }
+Invoke-Owned $CandidateSetup @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',
+    '/TASKS=startup',"/DIR=""$target""") 120
+if ((Read-Startup) -cne $installedCommand) { throw 'Explicit Setup startup opt-in not registered.' }
+Remove-StartupFixture $installedCommand
+Invoke-Owned $CandidateSetup @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',
+    "/DIR=""$target""") 120
+if ($null -ne (Read-Startup)) { throw 'Upgrade replayed prior opt-in after owner disabled startup.' }
+$record.startup_opt_out_preserved = $true
+# Simulate a current-user registration made from the normal installed app,
+# not an installer-owned registry value.
+Write-StartupFixture '' $installedCommand
+Invoke-Owned (Join-Path $target 'unins000.exe') @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') 120
+if ($null -ne (Read-Startup)) { throw 'Owned app startup registration survived uninstall.' }
+$record.startup_owned_cleanup = $true
+Verify-Fixture $expected
+Write-Host 'WINDOWS_STARTUP_SETUP_PORTABLE_UPGRADE_UNINSTALL_PASS'
 $record.uninstall_preserved = $true
 $record | ConvertTo-Json | Set-Content -LiteralPath $EvidencePath -Encoding utf8
 Write-Host 'UNINSTALL_PRESERVED_SYNTHETIC_PREFERENCES_AND_RECOVERY_PASS'

@@ -45,8 +45,8 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 [CustomMessages]
 english.DesktopShortcut=Create a desktop shortcut
 spanish.DesktopShortcut=Crear un acceso directo en el escritorio
-english.StartupOption=Start LouderMe with Windows
-spanish.StartupOption=Iniciar LouderMe con Windows
+english.StartupOption=Start LouderMe with Windows (if no startup entry exists)
+spanish.StartupOption=Iniciar LouderMe con Windows (si no existe una entrada de inicio)
 english.AdditionalOptions=Additional options:
 spanish.AdditionalOptions=Opciones adicionales:
 english.LaunchApp=Launch LouderMe
@@ -68,11 +68,45 @@ Type: files; Name: "{autoprograms}\LouderMe Developer Edition.lnk"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:DesktopShortcut}"; GroupDescription: "{cm:AdditionalOptions}"; Flags: unchecked
-Name: "startup"; Description: "{cm:StartupOption}"; GroupDescription: "{cm:AdditionalOptions}"; Flags: unchecked
+; This task alone is never replayed from a prior installation.
+Name: "startup"; Description: "{cm:StartupOption}"; GroupDescription: "{cm:AdditionalOptions}"; Flags: unchecked checkedonce
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "LouderMe"; ValueData: """{app}\LouderMe.exe"" --startup"; Tasks: startup; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "LouderMe"; ValueData: """{app}\LouderMe.exe"" --startup"; Tasks: startup; Flags: createvalueifdoesntexist; Check: StartupRegistrationAvailable
 
 [Run]
 Filename: "{app}\LouderMe.exe"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
 Filename: "{sys}\notepad.exe"; Parameters: """{app}\TaskbarPinning.txt"""; Description: "{cm:PinTaskbarHelp}"; Flags: nowait postinstall skipifsilent unchecked
+
+[Code]
+const
+  StartupRunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  StartupValueName = 'LouderMe';
+
+function InstalledStartupCommand: String;
+begin
+  Result := '"' + ExpandConstant('{app}\LouderMe.exe') + '" --startup';
+end;
+
+function StartupRegistrationAvailable: Boolean;
+begin
+  { Leave every preexisting entry untouched, including another copy or unknown type.
+    The normal app provides explicit transfer after reading the current state. }
+  Result := not RegValueExists(HKCU, StartupRunKey, StartupValueName);
+  if not Result then Log('Existing LouderMe startup registration preserved.');
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Existing: String;
+begin
+  if CurUninstallStep = usUninstall then begin
+    { Only remove the command for the copy actually being uninstalled. }
+    if RegQueryStringValue(HKCU, StartupRunKey, StartupValueName, Existing) then begin
+      if CompareText(Existing, InstalledStartupCommand) = 0 then begin
+        if not RegDeleteValue(HKCU, StartupRunKey, StartupValueName) then
+          Log('LouderMe startup registration cleanup could not be verified.');
+      end else Log('Different LouderMe startup registration preserved.');
+    end;
+  end;
+end;

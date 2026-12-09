@@ -1,6 +1,12 @@
 # LouderMe — project progress (2026-12-09 Monterrey)
 
-**33% → 33% (4/12 acceptance milestones).** #209 integrated 7cb5fa61 after 4/4 exact PR workflows and native push SUCCESS. #210 candidate c0f32899 adds all-channel virtual/physical PCM energy, peak and coherence receipt validation, duration and silence controls; exact PR CI 48415119167 in_progress; 48415119199 in_progress; 48415119145 in_progress; 48415119147 success; push 48415067204 success. Signed VM, external-app EQ, physical audio and stable updates pending.
+**33% → 33% (4/12 acceptance milestones).** #209 integrated 7cb5fa61 after 4/4 exact PR workflows and native push SUCCESS. #210 candidate c0f32899 native C++/C#/PowerShell regression PASS, all-channel virtual/physical PCM energy, peak, coherence, duration and silence receipt validation; exact PR CI 48415119145 in_progress; 48415119147 success; 48415119199 in_progress; 48415119167 success; push 48415067204 success. Signed VM, external-app EQ, physical audio and stable updates pending.
+
+## 2026-12-09 — #210 exact native regression and convergence checkpoint
+
+Candidate `c0f32899483df37908726ff899c1a38ae0b3e6da`: [native PR 48415119147](https://github.com/michels-lab/LouderMe/actions/runs/48415119147), [native push 48415067204](https://github.com/michels-lab/LouderMe/actions/runs/48415067204) and [MSIX 48415119167](https://github.com/michels-lab/LouderMe/actions/runs/48415119167) SUCCESS. Actual [Windows managed/native job 148700987059](https://github.com/michels-lab/LouderMe/actions/runs/48415119147/job/148700987059) logs confirm new virtual positive and negative receipt checks, energy/peak continuity, persisted 100/150 and silence evidence, evidence-bound v2 offline replay, 21 native EQ combinations and existing physical negative regressions passed. Exact PR workflows at checkpoint: 48415119145 in_progress; 48415119147 success; 48415119199 in_progress; 48415119167 success. WDK derivation and Android build stages successful; final packaging/installed checks tracked separately. Master prior checkpoint [381a34b](https://github.com/michels-lab/Michel-Software-Standards/commit/381a34b29c18cd33fa9915ae1b2cedebbd279ce8) and [governance CI 48415662895](https://github.com/michels-lab/Michel-Software-Standards/actions/runs/48415662895) verified. No merge until required checks succeed, no physical or release evidence; 33% (4/12). No duplicate implementation, no persistent reservation, no live writer after handoff.
+
+---
 
 ## 2026-12-09 — Granada #209 integration and #210 PCM receipt integrity
 

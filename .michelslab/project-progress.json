@@ -8,7 +8,7 @@
   "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 33,
-  "current_phase": "#209 integrated 7cb5fa61 after 4/4 exact PR workflows and native push SUCCESS. #210 candidate c0f32899 adds all-channel virtual/physical PCM energy, peak and coherence receipt validation, duration and silence controls; exact PR CI 48415119167 in_progress; 48415119199 in_progress; 48415119145 in_progress; 48415119147 success; push 48415067204 success. Signed VM, external-app EQ, physical audio and stable updates pending.",
+  "current_phase": "#209 integrated 7cb5fa61 after 4/4 exact PR workflows and native push SUCCESS. #210 candidate c0f32899 native C++/C#/PowerShell regression PASS, all-channel virtual/physical PCM energy, peak, coherence, duration and silence receipt validation; exact PR CI 48415119145 in_progress; 48415119147 success; 48415119199 in_progress; 48415119167 success; push 48415067204 success. Signed VM, external-app EQ, physical audio and stable updates pending.",
   "source_merge_sha": "7cb5fa61b233c66eadd68cb034f6e7ce6a9b9b30",
   "candidate_source_sha": "c0f32899483df37908726ff899c1a38ae0b3e6da",
   "owner_acceptance": false,
@@ -297,9 +297,10 @@
         "https://github.com/michels-lab/LouderMe/actions/runs/48415119199",
         "https://github.com/michels-lab/LouderMe/actions/runs/48415119145",
         "https://github.com/michels-lab/LouderMe/actions/runs/48415119147",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48415067204"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48415067204",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48415119147/job/148700987059"
       ],
-      "pending": "#209 integrated 7cb5fa61 after 4/4 exact PR workflows and native push SUCCESS. #210 candidate c0f32899 adds all-channel virtual/physical PCM energy, peak and coherence receipt validation, duration and silence controls; exact PR CI 48415119167 in_progress; 48415119199 in_progress; 48415119145 in_progress; 48415119147 success; push 48415067204 success. Signed VM, external-app EQ, physical audio and stable updates pending."
+      "pending": "#209 integrated 7cb5fa61 after 4/4 exact PR workflows and native push SUCCESS. #210 candidate c0f32899 native C++/C#/PowerShell regression PASS, all-channel virtual/physical PCM energy, peak, coherence, duration and silence receipt validation; exact PR CI 48415119145 in_progress; 48415119147 success; 48415119199 in_progress; 48415119167 success; push 48415067204 success. Signed VM, external-app EQ, physical audio and stable updates pending."
     },
     {
       "id": "M12",
@@ -309,7 +310,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "synchronized",
-  "master_sync_reason": "Verified live master commit 381a34b29c18cd33fa9915ae1b2cedebbd279ce8: same phase, merge, candidate and 4/12.",
-  "next_action": "Verify #210 exact native, WDK, MSIX and Android compatibility CI; repair red gates, merge only when complete. Signed VM and physical acceptance remain separate."
+  "master_sync_status": "MASTER_SYNC_BLOCKED",
+  "master_sync_reason": "Synchronize latest exact native and MSIX regression checkpoint.",
+  "next_action": "Reenter #210 exact WDK and installed Android CI; merge only applicable checks successful. Signed VM and actual physical acceptance separate."
 }

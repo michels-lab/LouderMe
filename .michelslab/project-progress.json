@@ -267,7 +267,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "MASTER_SYNC_BLOCKED",
-  "master_sync_reason": "Child receipt recorded; master synchronization not yet verified.",
+  "master_sync_status": "synchronized",
+  "master_sync_reason": "Verified master main 6d9179f2ca1dca4d2d84250f96d1cd2dba2d2a11, matching phase, source merge, candidate and progress; claim released with linked handoff.",
   "next_action": "Converge #206 exact CI; independently confirm applicable installed Windows/MSIX and Android regression; then authorized signed disposable VM default-route PCM/EQ/rollback and physical Windows acceptance. Android feature/distribution hold."
 }

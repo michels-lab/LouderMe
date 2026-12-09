@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
   "repository": "michels-lab/LouderMe",
-  "audited_head_sha": "782e0d1248ca40e6b450467ad609a5a1af9b41d6",
-  "inventory_fingerprint": "dc3874a1bdf53341ee87e5e08893d6d468de1ad5ec362290476bb93458166d67",
+  "audited_head_sha": "9088d7db43c587affedda0fd4f0abd28bae9c66a",
+  "inventory_fingerprint": "f7914744d9ed08574b515c6437fbe8144796d434453bcbbc8aa651f0189cb28d",
   "scan_stage": "FILE_STEWARD_SCAN_COMPLETED",
   "evidence_state": "ACTIONS_CLAIM_PENDING_EXTERNAL_VERIFICATION",
-  "recorded_at_utc": "2026-12-09T14:35:35.194089+00:00",
-  "workflow_run_id": 48325599243,
+  "recorded_at_utc": "2026-12-09T14:36:23.289560+00:00",
+  "workflow_run_id": 48325815424,
   "workflow_run_attempt": 1
 }

@@ -26,7 +26,7 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 7,
-  "inventory_fingerprint": "dc3874a1bdf53341ee87e5e08893d6d468de1ad5ec362290476bb93458166d67",
+  "inventory_fingerprint": "f7914744d9ed08574b515c6437fbe8144796d434453bcbbc8aa651f0189cb28d",
   "evidence_fingerprint": "864b045b768db318a36c2cda4375ae1dd48dfdc641aa50e70e3f6b645508f4d2",
   "files": [
     {
@@ -237,7 +237,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "9883ca60bfbf8feb1fc517c0ce9a875058056261"
+      "blob": "675cfbe7aa1f5ac4be668fb7b0e03afbc94da1d5"
     },
     {
       "path": ".michelslab/project.yml",

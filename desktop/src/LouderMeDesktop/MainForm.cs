@@ -1236,10 +1236,9 @@ internal sealed class MainForm : Form
             DesktopSettingsStore.VerifyCurrent(_settings);
             // Do not pretend an existing live APO configuration was disabled by
             // a settings import. Require the managed route to be neutral first.
-            if (!StorePackageContext.IsPackaged && !_apo.ManagedRouteIsNeutralForRestore())
-                throw new IOException("Disable Boost and EQ in LouderMe and resolve any APO mismatch first.");
             var restored = PortableAudioPreferences.ForImport(incoming, _settings);
-            DesktopSettingsStore.Save(restored);
+            DesktopSettingsStore.SaveImported(restored, () =>
+                StorePackageContext.IsPackaged || _apo.ManagedRouteIsNeutralForRestore());
             _settings = restored;
             _lastAudioTestEvidence = null;
             LoadState();

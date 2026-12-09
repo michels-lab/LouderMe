@@ -240,6 +240,23 @@ internal static class DesktopSettingsStore
     public static void Save(DesktopAudioSettings settings) =>
         SaveToPath(SettingsPath, settings, requireRevision: true);
 
+    // Import validation belongs inside the commit lock: a cooperating
+    // ordinary APO apply must not run between the neutral check and save.
+    internal static void SaveImported(DesktopAudioSettings settings, Func<bool> isNeutral) =>
+        SaveImportedAtPath(SettingsPath, settings, isNeutral);
+
+    internal static void SaveImportedAtPath(string path, DesktopAudioSettings settings, Func<bool> isNeutral)
+    {
+        ArgumentNullException.ThrowIfNull(isNeutral);
+        if (settings.BoostEnabled || settings.EqualizerEnabled)
+            throw new InvalidDataException("Imported audio effects must remain disabled.");
+        SaveToPath(path, settings, requireRevision: true, beforeCommit: () =>
+        {
+            if (!isNeutral())
+                throw new IOException("Disable Boost and EQ in LouderMe and resolve any APO mismatch first.");
+        });
+    }
+
     // Revalidate under the same writer gate immediately before the ordinary
     // managed APO write. Cooperating copies cannot commit settings mid-apply.
     // This does not lock unrelated external APO tools or old app binaries.
@@ -326,7 +343,8 @@ internal static class DesktopSettingsStore
 
     internal static void SaveToPath(
         string path, DesktopAudioSettings settings, Action? beforePublishForTest = null,
-        Action? beforePrimaryRenameForTest = null, bool requireRevision = false)
+        Action? beforePrimaryRenameForTest = null, bool requireRevision = false,
+        Action? beforeCommit = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         string target = Path.GetFullPath(path);
@@ -345,6 +363,7 @@ internal static class DesktopSettingsStore
             RequireWritableGeneration(latest);
             RequireWritableGeneration(older);
             if (requireRevision) RequireCurrent(settings, current, latest, older);
+            beforeCommit?.Invoke(); // before even a no-op acceptance or backup mutation
             var normalized = Normalize(settings);
             byte[] bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(normalized, JsonOptions));
             if (bytes.Length > MaxSettingsBytes) throw new IOException("Preferences exceed size limit.");
@@ -694,7 +713,40 @@ internal static class DesktopSettingsStore
             // Import with current consent still creates rollback generations.
             var fresh = LoadFromPath(concurrent);
             var accepted = PortableAudioPreferences.ForImport(next, fresh);
-            SaveToPath(concurrent, accepted, requireRevision: true);
+            byte[] beforeImport = File.ReadAllBytes(concurrent);
+            byte[] beforeFirst = File.ReadAllBytes(RecoveryPath(concurrent, 1));
+            byte[] beforeSecond = File.ReadAllBytes(RecoveryPath(concurrent, 2));
+            bool checkedNeutral = false, importRejected = false;
+            try
+            {
+                SaveImportedAtPath(concurrent, accepted, () =>
+                {
+                    checkedNeutral = true;
+                    // This guard must run under the real exclusive file lock.
+                    try
+                    {
+                        using var competing = new FileStream(concurrent + ".lock", FileMode.Open,
+                            FileAccess.ReadWrite, FileShare.None);
+                    }
+                    catch (IOException) { return false; }
+                    throw new InvalidOperationException("Import guard ran outside writer lock.");
+                });
+            }
+            catch (IOException) { importRejected = true; }
+            if (!checkedNeutral || !importRejected ||
+                !File.ReadAllBytes(concurrent).AsSpan().SequenceEqual(beforeImport) ||
+                !File.ReadAllBytes(RecoveryPath(concurrent, 1)).AsSpan().SequenceEqual(beforeFirst) ||
+                !File.ReadAllBytes(RecoveryPath(concurrent, 2)).AsSpan().SequenceEqual(beforeSecond))
+                throw new InvalidOperationException("Non-neutral import changed preferences or backups.");
+            accepted.BoostEnabled = true;
+            try
+            {
+                SaveImportedAtPath(concurrent, accepted, () => true);
+                throw new Exception("Active imported effects accepted.");
+            }
+            catch (InvalidDataException) { }
+            accepted.BoostEnabled = false;
+            SaveImportedAtPath(concurrent, accepted, () => true);
             if (accepted.PersistedRevision is null || LoadFromPath(concurrent).BoostPercent != 300 ||
                 LoadFromPath(concurrent).BoostEnabled || LoadFromPath(concurrent).EqualizerEnabled)
                 throw new InvalidOperationException("Revision-aware import failed.");

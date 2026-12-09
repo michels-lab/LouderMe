@@ -8,9 +8,9 @@
   "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 33,
-  "current_phase": "#195 integrated: Windows native route continuity, owned process lifecycle and packet receipts; 6/6 exact-head CI SUCCESS, real WDK unsigned VM kit built; physical acceptance pending.",
+  "current_phase": "#195 integrated 6/6 CI and WDK kit; #197 stable Windows APO listening/volume safety implemented, exact-head validation running. Physical acceptance pending.",
   "source_merge_sha": "9b3776617be128597c46866a3d8c43f4e362f4a3",
-  "candidate_source_sha": null,
+  "candidate_source_sha": "b88a9e9219fa6d81e9e3785a04cbfe827395fb32",
   "owner_acceptance": false,
   "milestones": [
     {
@@ -101,8 +101,12 @@
       "id": "M07",
       "goal": "Windows physical endpoint/default/hotplug, volume/mute and APO audio/restart acceptance",
       "verified": false,
-      "evidence": [],
-      "pending": "Real Windows target; no physical run in chat."
+      "evidence": [
+        "https://github.com/michels-lab/LouderMe/issues/196",
+        "https://github.com/michels-lab/LouderMe/pull/197",
+        "https://github.com/michels-lab/LouderMe/commit/b88a9e9219fa6d81e9e3785a04cbfe827395fb32"
+      ],
+      "pending": "#197 candidate: normal Windows route epochs and exact APO probe consent/recovery implemented; CI running. No real device, volume or audible attenuation tested. Physical target remains pending."
     },
     {
       "id": "M08",
@@ -198,7 +202,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "synchronized",
-  "master_sync_reason": "Central JSON and Markdown verified on master main f015e22ab1857b8642f60755f7a1865f1fd255af; child merge record 31692270ff63923d795e894b674408979b83f2b0, integrated 9b3776617be128597c46866a3d8c43f4e362f4a3, 4/12=33%.",
-  "next_action": "Windows first: close normal APO listening-test route continuity and safe restoration gaps; then authorized signed disposable VM/external PCM and physical endpoint acceptance. Android features held; distribution standby."
+  "master_sync_status": "pending",
+  "master_sync_reason": "Candidate #197 evidence checkpoint pending central synchronization.",
+  "next_action": "Finish #197 exact-head Windows/MSIX/Android regression gates; merge if green. Then authorized Windows physical APO/endpoint and signed disposable native VM tests. Android features held; distribution standby."
 }

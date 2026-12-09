@@ -102,7 +102,8 @@ internal static class DirectPhysicalDspProbe
     {
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(output);
-        verifyRoute?.Invoke();
+        verifyRoute ??= new DirectPhysicalRouteFence(output).Verify;
+        verifyRoute();
         if (output.State != DeviceState.Active ||
             output.FriendlyName.Contains("LouderMe Virtual",
                 StringComparison.OrdinalIgnoreCase))
@@ -208,23 +209,27 @@ internal static class DirectPhysicalDspProbe
         }
         finally
         {
-            Console.CancelKeyPress -= cancel;
-            try { playback.Stop(); }
-            finally
+            try
             {
-                if (monitorStarted)
+                try { playback.Stop(); }
+                finally
                 {
-                    monitor.StopRecording();
-                    // Wait even after cancel/error; never advance to another
-                    // phase with a previous owned capture still running.
-                    if (!monitorStopped.Wait(TimeSpan.FromSeconds(3)))
-                        throw new IOException("Physical WASAPI loopback did not confirm recording shutdown.");
+                    if (monitorStarted)
+                    {
+                        monitor.StopRecording();
+                        // Keep cancellation registered until the owned monitor
+                        // confirms shutdown; never accept a cancelled receipt.
+                        if (!monitorStopped.Wait(TimeSpan.FromSeconds(3)))
+                            throw new IOException("Physical WASAPI loopback did not confirm recording shutdown.");
+                    }
                 }
             }
+            finally { Console.CancelKeyPress -= cancel; }
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        verifyRoute?.Invoke();
+        if (cancelEvent.IsSet) throw new OperationCanceledException("LAB cancelled during cleanup; no evidence accepted.");
+        verifyRoute();
         if (callbackFailure is not null)
             throw new IOException("Physical WASAPI monitor or playback failed.",
                 callbackFailure);

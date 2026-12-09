@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 376,
-  "classified_files_total": 372,
+  "tracked_files_total": 382,
+  "classified_files_total": 378,
   "docs_content_inspected": 127,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
@@ -16,8 +16,8 @@
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
-    "source": 127,
-    "test": 50,
+    "source": 130,
+    "test": 53,
     "text_metadata": 2,
     "workflow": 15
   },
@@ -26,8 +26,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 3,
-  "inventory_fingerprint": "2d0772fc2443c35eb31dd53ca4ae3bffceb8d8104d9f421855c270b218a13cf1",
-  "evidence_fingerprint": "40b53db508d5776cdfd46d3d098d46a3a7302fa618545e3e3fa6f9f0cc6ed99b",
+  "inventory_fingerprint": "0bdfd3ba57420f445dac81cae2d4319f52b5c13c509703abcbaeae0c1be3263c",
+  "evidence_fingerprint": "855916ec218c0dca35c25c1d371b6e5aef97ef62fb57b5db2f393f28a23df8e1",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -230,7 +230,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "adb2f51ad09485bcdc04fdcd1fe50434be0201b3"
+      "blob": "01586f7e47e37cef72b98e30f005409de021ada1"
     },
     {
       "path": ".michelslab/project.yml",
@@ -272,14 +272,14 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "376bed8e1c640c8600b29416594d7b93bb0dd28b"
+      "blob": "113b8872cbd318ed3326052cda9941ce349a64fc"
     },
     {
       "path": "README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "6215610687b98cab871825268346648739aeae3b"
+      "blob": "2419103370f47dd7dba3148a1eb97e2bcd47ba69"
     },
     {
       "path": "app/build.gradle.kts",
@@ -349,7 +349,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "94de8f4e35bf8b2325d1bde9ed2a6d015f210619"
+      "blob": "08806abf55a3013db75c137c6a3e2cc5e172a5e5"
     },
     {
       "path": "app/src/main/java/com/michelslab/louderme/audio/AudioBoostContract.kt",
@@ -363,14 +363,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ff4c277061c9dd12fff93ff76d5226081dfc27ef"
+      "blob": "7bacd2ee6c1d56505fe0aef16692ab49b582b8a0"
     },
     {
       "path": "app/src/main/java/com/michelslab/louderme/audio/AudioBoostStateStore.kt",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "c1fca54e922bfca29a856b3680c936af855f518a"
+      "blob": "be7c00b5fe69abf698451c71406e74f4b7e7c6e2"
     },
     {
       "path": "app/src/main/java/com/michelslab/louderme/audio/AudioEngine.kt",
@@ -394,6 +394,13 @@
       "blob": "85660419e226c1f4fe800e5e6065b96c582b1bc6"
     },
     {
+      "path": "app/src/main/java/com/michelslab/louderme/audio/AudioRuntimeState.kt",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "0473d43da4476ff89aeca0552b24686579e1033e"
+    },
+    {
       "path": "app/src/main/java/com/michelslab/louderme/audio/BoostLevelPolicy.kt",
       "role": "source",
       "purpose": "code/test implementation",
@@ -415,6 +422,20 @@
       "blob": "b6c781e7e1ab441bdd9793a459c76bca71275765"
     },
     {
+      "path": "app/src/main/java/com/michelslab/louderme/audio/DynamicsGainTransition.kt",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "35c35b6ecda38af99077c5bf324b56be31338e93"
+    },
+    {
+      "path": "app/src/main/java/com/michelslab/louderme/audio/EqualizerBandPlan.kt",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "524792e0c83f8c57a22edc9fcae7b3a4fd599948"
+    },
+    {
       "path": "app/src/main/java/com/michelslab/louderme/audio/EqualizerModels.kt",
       "role": "source",
       "purpose": "code/test implementation",
@@ -426,7 +447,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f6080e25b138847a2b891ee074d9b2e088a0f163"
+      "blob": "965120cb3aadf84c0d2728f47d783399e477a343"
     },
     {
       "path": "app/src/main/java/com/michelslab/louderme/audio/MediaRouteContinuity.kt",
@@ -440,7 +461,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "5d1fd80d5db5d0a475d09479a8d227ae50c2bcad"
+      "blob": "09ba5d9cbf37d90b195fede9c9f22ad7911ab207"
     },
     {
       "path": "app/src/main/java/com/michelslab/louderme/audio/SessionZeroAttachmentPolicy.kt",
@@ -454,14 +475,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b854f516cfa99e9068a29c64df9da29410fd3b8e"
+      "blob": "99cd759b32c873bba17a6fe677cf9dec6af0aba6"
     },
     {
       "path": "app/src/main/java/com/michelslab/louderme/audio/SessionZeroEqualizer.kt",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a4623f85773aa40729b207a4bb5a0cf792fe58cf"
+      "blob": "a217b87c043acacc66a89e8aa87f8662376687f2"
     },
     {
       "path": "app/src/main/java/com/michelslab/louderme/startup/BootCompletedReceiver.kt",
@@ -475,14 +496,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "54cbca1f22ec3b09afb304bbaa99446e6e1a1c3d"
+      "blob": "dbbf3bf9183d15c60fec50e401520323552fed19"
     },
     {
       "path": "app/src/main/java/com/michelslab/louderme/startup/StartupPreferences.kt",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "1869fdf01d97a326198c48a4b9393d45456f0daf"
+      "blob": "95d9b6041bbdf581faebd279113f43b624608eb7"
     },
     {
       "path": "app/src/main/java/com/michelslab/louderme/ui/BrandComponents.kt",
@@ -685,7 +706,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ec04583313b0178d7063b9111713123c24dd7317"
+      "blob": "a9d36d9990c3b3b536b0742f1d8cd533d10e6c64"
     },
     {
       "path": "app/src/test/java/com/michelslab/louderme/audio/AudioRouteLabelTest.kt",
@@ -695,11 +716,18 @@
       "blob": "4f3384bbb2cc4692f356d3cab77b675744d5ad08"
     },
     {
+      "path": "app/src/test/java/com/michelslab/louderme/audio/AudioRuntimeStateTest.kt",
+      "role": "test",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "a13a4aec9aa745434bebb3f879fdbf675e0ac759"
+    },
+    {
       "path": "app/src/test/java/com/michelslab/louderme/audio/BoostLevelPolicyTest.kt",
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "cd57b2ca240c23385ad5ea53ffd84f1f296f9119"
+      "blob": "cd992bc1e450c55187743299715f9294db0b3331"
     },
     {
       "path": "app/src/test/java/com/michelslab/louderme/audio/BoostMathTest.kt",
@@ -716,6 +744,20 @@
       "blob": "13491fb9923af6bf440fc82fed5ff92c6021ef0b"
     },
     {
+      "path": "app/src/test/java/com/michelslab/louderme/audio/DynamicsGainTransitionTest.kt",
+      "role": "test",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "cbafbfb95d6f28c87fd7ff2c56166b2b3fb22893"
+    },
+    {
+      "path": "app/src/test/java/com/michelslab/louderme/audio/EqualizerBandPlanTest.kt",
+      "role": "test",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "e67cb2d4616ac080286d1b4adda3964dcec00a88"
+    },
+    {
       "path": "app/src/test/java/com/michelslab/louderme/audio/EqualizerPresetsTest.kt",
       "role": "test",
       "purpose": "code/test implementation",
@@ -727,7 +769,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "6d67d9b8ab4989ab4d00836c52752f4c5c30218b"
+      "blob": "f9d2c81647105eb54588361e5befa9a895a85cca"
     },
     {
       "path": "app/src/test/java/com/michelslab/louderme/audio/MediaRouteContinuityTest.kt",
@@ -741,7 +783,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "6fcc6452160e68cb06e45b40cae1190aa0519d66"
+      "blob": "9873605252c00ba2181210a8f6b1002a91b9ac99"
     },
     {
       "path": "app/src/test/java/com/michelslab/louderme/audio/SessionZeroAttachmentPolicyTest.kt",
@@ -755,7 +797,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "aa4ae988cc5e1abff942c795ceb33fa32d1e878d"
+      "blob": "58c529747bd15715622f2f3b7c968f6ce043acfe"
     },
     {
       "path": "app/src/test/java/com/michelslab/louderme/ui/DeveloperNavigationEvidenceTest.kt",
@@ -1287,7 +1329,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "46047590d1675d09ac3cc361cf4110120b0bdc5d"
+      "blob": "1a5b357c5f73dac9e8474e5df2dd627db3f361c4"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",
@@ -1315,7 +1357,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "1bd5c9b0edef1189bb99ec4a9bc1f40490bba40d"
+      "blob": "9c8da70c1c00d79085851ad1e507ecc8621dc478"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -2654,11 +2696,11 @@
       "state": "REVIEW_REQUIRED"
     },
     {
-      "id": "f13122e8e6ab8e72",
+      "id": "3045eabd91f82b9b",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "11 implementation/config paths changed since this log's last commit; examples: native/virtual-driver/DefaultRenderGuard.ps1, native/virtual-driver/LouderMeLabPcmRelay.h, native/virtual-driver/run_disposable_lab.ps1, native/virtual-driver/test_DefaultRenderGuard.ps1, native/virtual-driver/tests/test_default_render_guard.py, native/virtual-driver/tests/test_pcm_relay_host.cpp",
+      "observation": "20 implementation/config paths changed since this log's last commit; examples: app/src/main/java/com/michelslab/louderme/MainActivity.kt, app/src/main/java/com/michelslab/louderme/audio/AudioBoostService.kt, app/src/main/java/com/michelslab/louderme/audio/AudioBoostStateStore.kt, app/src/main/java/com/michelslab/louderme/audio/AudioRuntimeState.kt, app/src/main/java/com/michelslab/louderme/audio/DynamicsGainTransition.kt, app/src/main/java/com/michelslab/louderme/audio/EqualizerBandPlan.kt",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

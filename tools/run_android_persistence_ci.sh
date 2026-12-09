@@ -25,7 +25,7 @@ mkdir -p "$OUT"
 printf 'source_sha=%s\ninstalled_apk_sha256=%s\ntest_apk_sha256=%s\n' \
   "$GITHUB_SHA" "$ACTUAL" "$(sha256sum "$TEST" | awk '{print $1}')" > "$OUT/provenance.txt"
 adb install -r "$TEST"
-for PHASE in seed clean verify; do
+for PHASE in seed clean remove recover interrupt rollback import verify; do
   adb shell am force-stop "$PKG"
   adb shell am instrument -w -e phase "$PHASE" "$RUNNER" | tee "$OUT/$PHASE.txt"
   grep -Fx "INSTRUMENTATION_RESULT: persistence=PASS:$PHASE" "$OUT/$PHASE.txt"
@@ -33,3 +33,4 @@ for PHASE in seed clean verify; do
 done
 adb shell am force-stop "$PKG"
 echo 'ANDROID_PREFERENCES_CACHE_AND_RELAUNCH_PASS'
+echo 'ANDROID_PREFERENCES_GENERATIONS_IMPORT_ROLLBACK_PASS'

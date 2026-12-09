@@ -501,3 +501,8 @@ Test-LouderMeDefaultRouteBundle -EvidenceDir $EvidenceDir -Receipt $proof `
 Schema-1 historical receipts remain historical, not equivalent to this gate.
 Keep evidence local/redacted; no recording, upload, device access or new
 VM operation is needed for this read-only review.
+
+
+### Optional direct seven-band EQ experiment (not virtual-driver acceptance)
+
+See [native EQ audit](../../docs/audits/GRANADA_2026-12-09_NATIVE_SEVEN_BAND_EQ_EVIDENCE.md). The bridge's new `--probe-direct-eq --output-id EXACT_PHYSICAL_ID --band-hz 1000 --confirm-experimental` is for an isolated, explicitly consented physical endpoint only. Choose one of 60/150/400/1000/2500/6000/12000 Hz. Keep device volume safe and all other audio stopped. It uses five quiet 2-second synthetic phases at 100% Boost, one -4 dB cut and a distant control; it does not install a driver or change defaults. Direct WASAPI loopback ratios are not acoustic or third-party application evidence. `--check-direct-eq` is device-free and verifies the actual managed/native PCM pipeline for all seven bands. No physical EQ run is claimed.

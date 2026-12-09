@@ -24,13 +24,16 @@ function Test-LouderMeNoSourceControl {
   }
   $pattern = '(?m)^Physical LAB proof: frames=(?<frames>\d+) RMS=(?<rms>\d+(?:\.\d+)?) peak=(?<peak>\d+(?:\.\d+)?) matched440=(?<tone>\d+(?:\.\d+)?) coherence=(?<coherence>\d+(?:\.\d+)?) virtualProcessed=(?<virtual>\d+) physicalQueued=(?<queued>\d+) renderConsumed=(?<consumed>\d+) starvedRenderReads=(?<starved>\d+) dropped=(?<drops>\d+)\r?$'
   $metrics = [regex]::Matches($StdOut, $pattern)
-  if ($metrics.Count -ne 1) {
+  if ($metrics.Count -ne 1 -or
+      [regex]::Matches($StdOut, '(?m)^Physical LAB proof:').Count -ne 1) {
     throw 'No-source control requires exactly one complete physical WASAPI monitor measurement.'
   }
   $m = $metrics[0]
   $culture = [Globalization.CultureInfo]::InvariantCulture
   $tone = [double]::Parse($m.Groups['tone'].Value, $culture)
   $coherence = [double]::Parse($m.Groups['coherence'].Value, $culture)
+  $rms = [double]::Parse($m.Groups['rms'].Value, $culture)
+  $peak = [double]::Parse($m.Groups['peak'].Value, $culture)
   $frames = [long]::Parse($m.Groups['frames'].Value, $culture)
   $drops = [long]::Parse($m.Groups['drops'].Value, $culture)
   $virtual = [long]::Parse($m.Groups['virtual'].Value, $culture)
@@ -39,10 +42,13 @@ function Test-LouderMeNoSourceControl {
   $starved = [long]::Parse($m.Groups['starved'].Value, $culture)
   if (-not [double]::IsFinite($tone) -or $tone -lt 0 -or $tone -gt 0.003 -or
       -not [double]::IsFinite($coherence) -or $coherence -lt 0 -or $coherence -gt 1.0 -or
+      -not [double]::IsFinite($rms) -or $rms -lt 0 -or $rms -gt 0.003 -or
+      -not [double]::IsFinite($peak) -or $peak -lt $rms -or $peak -gt 0.012 -or
+      $tone -gt (2 * $peak + 0.00001) -or
       $frames -le 0 -or $drops -ne 0 -or $consumed -gt $queued -or
       $virtual -ne 0 -or $queued -ne 0 -or $consumed -ne 0 -or
       $starved -lt 0) {
-    throw 'No physical monitor data, lost packets, or external 440 Hz contamination detected.'
+    throw 'No physical monitor data, lost packets, or external audio contamination detected.'
   }
   return [ordered]@{
     status = 'PASS'

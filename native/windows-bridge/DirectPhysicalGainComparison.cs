@@ -20,7 +20,9 @@ internal static class DirectPhysicalGainComparison
     {
         // A 440-Hz identity alone is insufficient. Two individually valid
         // captures must have comparable durations and a real gain change.
-        if (!unity.Passed || !boosted.Passed ||
+        if (unity.MeasuredFrequencyHz != LoopbackToneVerifier.FrequencyHz ||
+            boosted.MeasuredFrequencyHz != LoopbackToneVerifier.FrequencyHz ||
+            !unity.Passed || !boosted.Passed ||
             unity.Frames < 1 || boosted.Frames < 1 ||
             !double.IsFinite(unity.Matched440Amplitude) ||
             !double.IsFinite(boosted.Matched440Amplitude) ||

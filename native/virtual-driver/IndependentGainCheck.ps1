@@ -254,6 +254,7 @@ function Test-LouderMeIndependentGain {
     }
   }
   $m = @{}
+  $physicalWindowFrames = $null
   $referenceSource = $null
   foreach ($boost in @(100, 150)) {
     $record = $records["independent-source-result-$boost.json"]
@@ -304,6 +305,8 @@ function Test-LouderMeIndependentGain {
         $pcmCounters.render_consumed_frames -gt $pcmCounters.physical_queued_frames -or
         $pcmCounters.dropped_frames -ne 0 -or
         $pcmCounters.independent_source_frames -lt 88200 -or
+        $pcmCounters.independent_source_frames -gt 384000 -or
+        $pcmCounters.independent_source_frames % 2 -ne 0 -or
         $pcmCounters.independent_source_channels -notin @(1, 2, 6, 8)) {
       throw "Incomplete independent-source and physical-output PCM at $boost."
     }
@@ -323,9 +326,17 @@ function Test-LouderMeIndependentGain {
          $pcmCounters.independent_source_channels -ne [double]$virtual.independent_source_channels)) {
       throw 'Virtual-only and physical A/B proofs came from different independent PCM source formats.'
     }
+    if ($null -eq $physicalWindowFrames) {
+      $physicalWindowFrames = $pcmCounters.physical_monitor_frames
+    } else {
+      $windowRatio = $pcmCounters.physical_monitor_frames / $physicalWindowFrames
+      if ($windowRatio -lt 0.90 -or $windowRatio -gt 1.10) {
+        throw 'Cannot compare Boost 100/150: physical monitor windows differ.'
+      }
+    }
     $amp = [double]$record.physical_matched440_amplitude
     $coherence = [double]$record.physical_coherence
-    if ($amp -le 0 -or $amp -ge 0.15 -or
+    if ($amp -lt 0.007 -or $amp -ge 0.15 -or
         $coherence -lt 0.50 -or $coherence -gt 1.0) {
       throw "Invalid physical 440 Hz amplitude/coherence at $boost percent boost."
     }

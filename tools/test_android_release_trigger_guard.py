@@ -11,6 +11,11 @@ WORKFLOW=Path(__file__).resolve().parents[1]/".github/workflows/android-ci-relea
 NON_PRODUCT_FILES={
     "tools/repository_file_auditor.py",
     "tools/test_repository_file_auditor.py",
+    "tools/file_governance_audit_proof.py",
+    "tools/file_steward_publish.py",
+    "tools/test_file_governance_audit_proof.py",
+    "tools/test_file_steward_publish.py",
+    "docs/audits/FILE_STEWARD_EXACT_PROOF_2026-12-09.md",
     "tools/test_android_release_trigger_guard.py",
     ".michelslab/agents/file-steward.md",
     ".michelslab/file-audit-policy.json",
@@ -41,6 +46,8 @@ class ReleaseTriggerGuard(unittest.TestCase):
         self.assertIn("    branches:\n",self.pr)
         self.assertIn("      - main\n",self.pr)
         self.assertNotIn("      - '.github/workflows/android-ci-release.yml'\n",self.pr)
+        ignored=set(re.findall(r"^\s+- '([^']+)'\s*$",self.pr,re.M))
+        self.assertTrue((NON_PRODUCT_FILES-{"tools/test_android_release_trigger_guard.py",".github/workflows/android-ci-release.yml"}).issubset(ignored))
         self.assertIn("  validate:\n",self.source)
 
     def test_real_app_sources_remain_build_eligible(self):

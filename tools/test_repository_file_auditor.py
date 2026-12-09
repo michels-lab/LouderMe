@@ -1,6 +1,7 @@
 """Synthetic local Git repository tests; no production file mutations."""
 import datetime as dt
 import importlib.util
+import re
 import subprocess
 import tempfile
 import unittest
@@ -98,21 +99,26 @@ class FileStewardTests(unittest.TestCase):
                 self.assertIn(exclusion,region)
         self.assertIn("  workflow_dispatch:", workflow)
 
-    def test_file_steward_rebuilds_on_concurrent_main_updates(self):
+    def test_file_steward_preserves_exact_scan_on_concurrent_main_updates(self):
         workflow=(HERE.parent/".github/workflows/file-governance-audit.yml").read_text(encoding="utf-8")
-        # Never try to merge/rebase machine-generated reports written from
-        # a stale tracked tree. Recompute against latest remote main.
-        self.assertIn("git fetch --no-tags origin main",workflow)
-        self.assertIn("git reset --hard FETCH_HEAD",workflow)
-        self.assertIn("python3 tools/repository_file_auditor.py --repo .",workflow)
-        self.assertIn("git push origin HEAD:main",workflow)
-        self.assertIn("for attempt in 1 2 3 4 5; do",workflow)
-        self.assertNotIn("git rebase origin/main",workflow)
-        self.assertNotIn("git push --force",workflow)
-        # A failed push must fall through to a new fetch and recomputation.
-        self.assertIn("main advanced before audit push; regenerating",workflow)
+        publisher=(HERE/"file_steward_publish.py").read_text(encoding="utf-8")
+        # One scan at the event SHA; publication may reuse its exact bytes
+        # on a newer descendant only if there is no competing output.
+        self.assertEqual(workflow.count("python3 tools/repository_file_auditor.py --repo ."),1)
+        self.assertIn('test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',workflow)
+        self.assertIn("--require-actions --expected-repository michels-lab/LouderMe",workflow)
+        self.assertIn('python3 tools/file_steward_publish.py "$GITHUB_SHA"',workflow)
+        self.assertIn("competing_inventory_snapshot",publisher)
+        self.assertIn("snapshot_run_attempt_mismatch",publisher)
+        self.assertIn('git("checkout", snapshot, "--", *outputs)',publisher)
+        self.assertIn('["git", "push", "origin", "HEAD:main"]',publisher)
+        self.assertNotIn("repository_file_auditor.py",publisher)
+        self.assertNotIn("git rebase",workflow+publisher)
+        self.assertNotIn("git push --force",workflow+publisher)
         pr=(HERE.parent/".github/workflows/file-steward-pr-validation.yml").read_text(encoding="utf-8")
-        self.assertIn("'.github/workflows/file-governance-audit.yml'",pr)
+        for path in (".github/workflows/file-governance-audit.yml","tools/file_steward_publish.py","tools/test_file_steward_publish.py"):
+            self.assertIn("'"+path+"'",pr)
+        self.assertIn("python3 tools/test_file_steward_publish.py",pr)
 
     def test_shared_css_and_native_header_have_purpose(self):
         self.assertEqual(audit.identify("shared-components/about-web/about.css", {})[0],"style")
@@ -129,13 +135,18 @@ class FileStewardTests(unittest.TestCase):
         # Read only local sources; no network or cross-repository checkout.
         agents=(HERE.parent/"AGENTS.md").read_text(encoding="utf-8")
         copilot=(HERE.parent/".github/copilot-instructions.md").read_text(encoding="utf-8")
-        begin="<!-- MICHELSLAB_SHARED_CONTRACT_BEGIN id=child-agent-core version=2026-10-21.1 -->"
+        begin="<!-- MICHELSLAB_SHARED_CONTRACT_BEGIN id=child-agent-core"
         end="<!-- MICHELSLAB_SHARED_CONTRACT_END id=child-agent-core -->"
+        pattern=re.compile(re.escape(begin)+r" version=([^\s]+) -->\n(.*?)\n"+re.escape(end),re.S)
         contents=[]
         for text in (agents,copilot):
             self.assertEqual(text.count(begin),1)
             self.assertEqual(text.count(end),1)
-            body=text.split(begin,1)[1].split(end,1)[0].strip()
+            matches=pattern.findall(text)
+            self.assertEqual(len(matches),1)
+            version,body=matches[0]
+            self.assertRegex(version,r"^\d{4}-\d{2}-\d{2}\.\d+$")
+            self.assertTrue(body.strip())
             self.assertIn("Mandatory cross-product isolation",body)
             self.assertIn("Each product owns its functionality",body)
             for foreign in ("Data shows only data ingestion/catalog/filter controls",
@@ -143,7 +154,7 @@ class FileStewardTests(unittest.TestCase):
                             "scientific functional checks and human review"):
                 with self.subTest(foreign=foreign):
                     self.assertNotIn(foreign,body)
-            contents.append(body)
+            contents.append((version,body))
         self.assertEqual(contents[0],contents[1])
         self.assertIn("installed/device/runtime/audio/privacy gates",agents)
         source=(HERE/"repository_file_auditor.py").read_text(encoding="utf-8")

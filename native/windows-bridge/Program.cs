@@ -103,6 +103,12 @@ internal static class Program
                 DirectPhysicalGainComparison.RunSelfTests();
                 return 0;
             }
+            if (args.Contains("--check-direct-eq"))
+            {
+                if (args.Length != 1) throw new ArgumentException("Use --check-direct-eq alone.");
+                DirectPhysicalEqComparison.RunSelfTests();
+                return 0;
+            }
             if (args.Contains("--check-route-preflight"))
             {
                 RoutePreflight.RunSelfTests();
@@ -210,6 +216,18 @@ internal static class Program
                     acoustic_output_verified = false
                 }));
                 return check.Ready ? 0 : 3;
+            }
+
+            if (args.Contains("--probe-direct-eq"))
+            {
+                // Explicit one-band, cut-only, low-amplitude lab. The old
+                // 440-Hz gain/virtual-app evidence protocol is unchanged.
+                var request = DirectPhysicalEqComparison.ParseRequest(args);
+                var matches = devices.Where(x =>
+                    string.Equals(x.ID, request.OutputId, StringComparison.Ordinal)).Take(2).ToArray();
+                if (matches.Length != 1)
+                    throw new InvalidOperationException("Selected physical output missing or ambiguous.");
+                return DirectPhysicalEqComparison.Run(matches[0], request.BandHz);
             }
 
             if (args.Contains("--probe-direct-gain"))

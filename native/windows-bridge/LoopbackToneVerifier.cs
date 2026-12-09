@@ -14,6 +14,7 @@ internal sealed class LoopbackToneVerifier
     public const int FrequencyHz = 440;
     private readonly int _sampleRate;
     private readonly int _channels;
+    private readonly int _frequencyHz;
     private readonly double _radiansPerFrame;
     private long _frames;
     private double _energy;
@@ -23,7 +24,8 @@ internal sealed class LoopbackToneVerifier
     private readonly double[]? _laneSine;
     private readonly double[]? _laneCosine;
 
-    public LoopbackToneVerifier(WaveFormat mix, bool requireEverySpeakerLane = false)
+    public LoopbackToneVerifier(WaveFormat mix, bool requireEverySpeakerLane = false,
+        int frequencyHz = FrequencyHz)
     {
         ArgumentNullException.ThrowIfNull(mix);
         if (mix.BitsPerSample != 32 ||
@@ -35,9 +37,13 @@ internal sealed class LoopbackToneVerifier
             mix.BlockAlign != mix.Channels * sizeof(float))
             throw new NotSupportedException(
                 "Lab tone proof requires float32 mono-to-eight-channel WASAPI mix.");
+        if (frequencyHz <= 0 || frequencyHz >= mix.SampleRate * 0.45)
+            throw new ArgumentOutOfRangeException(nameof(frequencyHz),
+                "Lab measurement frequency must be below the DSP center-frequency limit.");
         _sampleRate = mix.SampleRate;
         _channels = mix.Channels;
-        _radiansPerFrame = 2 * Math.PI * FrequencyHz / mix.SampleRate;
+        _frequencyHz = frequencyHz;
+        _radiansPerFrame = 2 * Math.PI * frequencyHz / mix.SampleRate;
         if (requireEverySpeakerLane)
         {
             _laneSine = new double[_channels];
@@ -63,6 +69,9 @@ internal sealed class LoopbackToneVerifier
                 if (!float.IsFinite(value))
                     throw new InvalidDataException("Nonfinite PCM from virtual loopback.");
                 mono += value;
+                // Bound EVERY physical sample, not only the mono average.
+                // An opposing or duplicated channel must not hide clipping.
+                _peak = Math.Max(_peak, Math.Abs(value));
                 if (_laneSine is not null)
                 {
                     _laneSine[channel] += value * sine;
@@ -74,7 +83,6 @@ internal sealed class LoopbackToneVerifier
             // an unmodified mono/stereo/7.1 endpoint to be checked uniformly.
             mono /= _channels;
             _energy += mono * mono;
-            _peak = Math.Max(_peak, Math.Abs(mono));
 
             // Maintain the sample index across WASAPI callback boundaries.
             // Both sine and cosine projections are necessary because the
@@ -88,7 +96,7 @@ internal sealed class LoopbackToneVerifier
     public ToneEvidence Evaluate()
     {
         if (_frames == 0)
-            return new ToneEvidence(0, 0, 0, 0, 0, false);
+            return new ToneEvidence(0, 0, 0, 0, 0, false, _frequencyHz);
         double rms = Math.Sqrt(_energy / _frames);
         double matchedAmplitude = (2.0 / _frames) *
             Math.Sqrt(_projectionSin * _projectionSin +
@@ -119,12 +127,17 @@ internal sealed class LoopbackToneVerifier
             }
         }
         return new ToneEvidence(_frames, rms, _peak, matchedAmplitude,
-            coherence, pass);
+            coherence, pass, _frequencyHz);
     }
 
     internal readonly record struct ToneEvidence(
         long Frames, double Rms, double Peak, double Matched440Amplitude,
-        double Coherence, bool Passed);
+        double Coherence, bool Passed, int MeasuredFrequencyHz = FrequencyHz)
+    {
+        // Keep the historic 440-Hz wire/diagnostic member for existing probes.
+        // Non-440 comparisons must use the frequency-tagged value.
+        internal double MatchedAmplitude => Matched440Amplitude;
+    }
 
     /// <summary>
     /// Run device-free positive and adversarial regression checks. Their
@@ -179,6 +192,31 @@ internal sealed class LoopbackToneVerifier
         }
         catch (InvalidDataException) { }
 
+        var frequency = new LoopbackToneVerifier(f, frequencyHz: 2500);
+        var wrongFrequency = new LoopbackToneVerifier(f, frequencyHz: 60);
+        byte[] test = new byte[48000 * f.BlockAlign];
+        for (int frame = 0; frame < 48000; frame++)
+        {
+            float value = (float)(0.025 * Math.Sin(2 * Math.PI * 2500 * frame / 48000));
+            BinaryPrimitives.WriteSingleLittleEndian(test.AsSpan(frame * 8), value);
+            BinaryPrimitives.WriteSingleLittleEndian(test.AsSpan(frame * 8 + 4), value);
+        }
+        frequency.Add(test);
+        wrongFrequency.Add(test);
+        if (!frequency.Evaluate().Passed || frequency.Evaluate().MeasuredFrequencyHz != 2500 ||
+            wrongFrequency.Evaluate().Passed)
+            throw new InvalidOperationException("Frequency-tagged loopback proof confused two bands.");
+        // The old average-only peak could hide excessive opposite-channel PCM.
+        for (int frame = 0; frame < 48000; frame++)
+        {
+            float value = (float)(0.025 * Math.Sin(2 * Math.PI * 440 * frame / 48000));
+            BinaryPrimitives.WriteSingleLittleEndian(test.AsSpan(frame * 8), value + 0.2f);
+            BinaryPrimitives.WriteSingleLittleEndian(test.AsSpan(frame * 8 + 4), value - 0.2f);
+        }
+        var unsafeLane = new LoopbackToneVerifier(f);
+        unsafeLane.Add(test);
+        if (unsafeLane.Evaluate().Passed || unsafeLane.Evaluate().Peak < 0.2)
+            throw new InvalidOperationException("Average hid excessive individual-channel peak.");
         var nonfinite = new byte[8];
         BinaryPrimitives.WriteSingleLittleEndian(nonfinite, float.NaN);
         try

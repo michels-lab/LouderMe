@@ -38,7 +38,8 @@ internal static class DirectPhysicalDspProbe
     }
 
     internal static byte[] PreparePcm(
-        WaveFormat outputMix, int boost, float[]? eqGains = null)
+        WaveFormat outputMix, int boost, float[]? eqGains = null,
+        int frequencyHz = LoopbackToneVerifier.FrequencyHz)
     {
         ArgumentNullException.ThrowIfNull(outputMix);
         if (!PcmFormatAdapter.IsSupported(outputMix) || outputMix.Channels is < 1 or > 2)
@@ -54,6 +55,10 @@ internal static class DirectPhysicalDspProbe
                 nameof(eqGains));
 
         int rate = outputMix.SampleRate;
+        if (!DirectPhysicalEqComparison.IsLabFrequency(frequencyHz) ||
+            frequencyHz >= rate * 0.45)
+            throw new ArgumentOutOfRangeException(nameof(frequencyHz),
+                "Unsupported lab frequency for the selected mix.");
         int channels = outputMix.Channels;
         int paddingFrames = checked(rate * QuietPaddingMs / 1000);
         int toneFrames = checked(rate * ToneSeconds);
@@ -62,8 +67,8 @@ internal static class DirectPhysicalDspProbe
         var floatPcm = new byte[checked(totalFrames * floatMix.BlockAlign)];
         for (int frame = 0; frame < toneFrames; frame++)
         {
-            float value = InputAmplitude * MathF.Sin(
-                2f * MathF.PI * LoopbackToneVerifier.FrequencyHz * frame / rate);
+            float value = (float)(InputAmplitude * Math.Sin(
+                2 * Math.PI * frequencyHz * frame / rate));
             for (int channel = 0; channel < channels; channel++)
                 BinaryPrimitives.WriteSingleLittleEndian(
                     floatPcm.AsSpan(((paddingFrames + frame) * channels + channel) *
@@ -78,14 +83,26 @@ internal static class DirectPhysicalDspProbe
                 native.ConfigureEqualizer(true, eqGains);
             native.Process(floatPcm, floatPcm.Length, channels);
         }
+        // Check actual post-DSP samples before any audio is played, including
+        // optional legacy multi-band EQ. The limiter is not a lab level guard.
+        for (int offset = 0; offset < floatPcm.Length; offset += sizeof(float))
+        {
+            float value = BinaryPrimitives.ReadSingleLittleEndian(floatPcm.AsSpan(offset));
+            if (!float.IsFinite(value) || Math.Abs(value) > 0.15f)
+                throw new InvalidDataException("Direct DSP stimulus exceeds the quiet LAB peak ceiling.");
+        }
         return new PcmFormatAdapter(floatMix, outputMix)
             .Encode(floatPcm, floatPcm.Length);
     }
 
     internal static int Run(MMDevice output, int boost, float[]? eqGains,
-        Action<LoopbackToneVerifier.ToneEvidence>? onAcceptedEvidence = null)
+        Action<LoopbackToneVerifier.ToneEvidence>? onAcceptedEvidence = null,
+        int frequencyHz = LoopbackToneVerifier.FrequencyHz,
+        CancellationToken cancellationToken = default, Action? verifyRoute = null)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(output);
+        verifyRoute?.Invoke();
         if (output.State != DeviceState.Active ||
             output.FriendlyName.Contains("LouderMe Virtual",
                 StringComparison.OrdinalIgnoreCase))
@@ -93,7 +110,7 @@ internal static class DirectPhysicalDspProbe
                 "Direct experiment requires an active PHYSICAL output, not a virtual endpoint.");
 
         var mix = output.AudioClient.MixFormat;
-        var payload = PreparePcm(mix, boost, eqGains);
+        var payload = PreparePcm(mix, boost, eqGains, frequencyHz);
         using var source = new RawSourceWaveStream(
             new MemoryStream(payload, writable: false), mix);
         using var playback = new WasapiOut(
@@ -107,7 +124,8 @@ internal static class DirectPhysicalDspProbe
         var verifierFormat = WaveFormat.CreateIeeeFloatWaveFormat(
             captureFormat.SampleRate, captureFormat.Channels);
         var decoder = new PcmFormatAdapter(captureFormat, verifierFormat);
-        var verifier = new LoopbackToneVerifier(verifierFormat);
+        var verifier = new LoopbackToneVerifier(verifierFormat,
+            requireEverySpeakerLane: true, frequencyHz: frequencyHz);
         var gate = new object();
         using var monitorStopped = new ManualResetEventSlim(false);
         Exception? callbackFailure = null;
@@ -146,15 +164,22 @@ internal static class DirectPhysicalDspProbe
             cancelEvent.Set();
         };
         Console.CancelKeyPress += cancel;
+        bool monitorStarted = false;
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            verifyRoute?.Invoke();
             Console.WriteLine(
                 "DIRECT_NATIVE_DSP_LAB: selected physical output only; " +
                 "no virtual driver, no default change, no third-party audio.");
             Console.WriteLine(
-                "Low-level quiet 440 Hz stimulus, 2 seconds, native gain " +
+                $"Low-level quiet {frequencyHz} Hz stimulus, 2 seconds, native gain " +
                 boost + "%; 250 ms silence before and after.");
             monitor.StartRecording();
+            monitorStarted = true;
+            cancellationToken.ThrowIfCancellationRequested();
+            if (cancelEvent.IsSet) throw new OperationCanceledException("LAB canceled before playback.");
+            verifyRoute?.Invoke();
             playback.Play();
             var started = Stopwatch.GetTimestamp();
             // The waveform ends at 2.5s; an additional short interval lets
@@ -162,6 +187,8 @@ internal static class DirectPhysicalDspProbe
             while (!cancelEvent.Wait(100) &&
                    Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(4))
             {
+                cancellationToken.ThrowIfCancellationRequested();
+                verifyRoute?.Invoke();
                 if (Volatile.Read(ref callbackFailure) is not null)
                     throw new IOException(
                         "Physical WASAPI playback/monitor callback failed.",
@@ -176,15 +203,22 @@ internal static class DirectPhysicalDspProbe
         finally
         {
             Console.CancelKeyPress -= cancel;
-            playback.Stop();
-            monitor.StopRecording();
+            try { playback.Stop(); }
+            finally
+            {
+                if (monitorStarted)
+                {
+                    monitor.StopRecording();
+                    // Wait even after cancel/error; never advance to another
+                    // phase with a previous owned capture still running.
+                    if (!monitorStopped.Wait(TimeSpan.FromSeconds(3)))
+                        throw new IOException("Physical WASAPI loopback did not confirm recording shutdown.");
+                }
+            }
         }
 
-        // Capture shutdown may be asynchronous. Accept no stale/incomplete
-        // monitor frames after initiating StopRecording.
-        if (!monitorStopped.Wait(TimeSpan.FromSeconds(3)))
-            throw new IOException(
-                "Physical WASAPI loopback did not confirm recording shutdown.");
+        cancellationToken.ThrowIfCancellationRequested();
+        verifyRoute?.Invoke();
         if (callbackFailure is not null)
             throw new IOException("Physical WASAPI monitor or playback failed.",
                 callbackFailure);
@@ -195,7 +229,7 @@ internal static class DirectPhysicalDspProbe
         Console.WriteLine(
             $"DIRECT_PHYSICAL_PCM: monitorFrames={evidence.Frames} " +
             $"rms={evidence.Rms:F5} peak={evidence.Peak:F5} " +
-            $"matched440={evidence.Matched440Amplitude:F5} " +
+            $"matched{frequencyHz}={evidence.MatchedAmplitude:F5} " +
             $"coherence={evidence.Coherence:F3}");
         if (!evidence.Passed)
         {
@@ -208,7 +242,7 @@ internal static class DirectPhysicalDspProbe
         onAcceptedEvidence?.Invoke(evidence);
         Console.WriteLine(
             "PASS: owned DSP -> selected physical WASAPI loopback " +
-            "440 Hz signal identity. NOT proof of acoustic audibility, " +
+            $"{frequencyHz} Hz signal identity. NOT proof of acoustic audibility, " +
             "driver signing, gain ratio, or system-wide third-party routing.");
         return 0;
     }

@@ -222,7 +222,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "pending",
-  "master_sync_reason": "Final merge receipt; reconcile master.",
+  "master_sync_status": "synchronized",
+  "master_sync_reason": "Master main verified 21ae6143c0f83cebe9d313eced38d40f11bb3601; exact source merge e171b006c7f5c9576f90774e971d6746b48f1d01.",
   "next_action": "Physical Windows sign-in/startup policy/target upgrade, APO/default/hotplug/volume/mute/restart; #48 signed disposable native VM/external PCM/rollback. Android features held; distribution standby."
 }

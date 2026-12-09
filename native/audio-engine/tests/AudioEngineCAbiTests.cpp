@@ -33,6 +33,14 @@ int main() {
                 "300% ABI processing failed");
         require(std::abs(samples.back() - 0.30f) < 0.001f,
                 "300% ABI failed to deliver 3x gain on low-level PCM");
+        // Exercise the same real shared-library path used by the managed
+        // bridge, after the 300% gain has settled.
+        std::array<float, 2> crest{0.8f, -0.2f};
+        require(louderme_engine_process_checked(engine, crest.data(), crest.size(), 2) == 0,
+                "linked limiter C ABI processing failed");
+        require(crest[0] <= 1.0f && crest[0] > 0.95f &&
+                std::abs(crest[1] + crest[0] / 4) < 0.000002f,
+                "C ABI changed stereo balance at high Boost");
         require(louderme_engine_process(engine, nullptr, 2) != 0, "null PCM accepted");
         require(louderme_engine_set_boost(engine, 2, 150) != 0, "non-boolean boost accepted");
         require(louderme_engine_set_eq(engine, -1, flat.data()) != 0, "non-boolean EQ accepted");

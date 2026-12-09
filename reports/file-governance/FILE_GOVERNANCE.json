@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 412,
-  "classified_files_total": 407,
-  "docs_content_inspected": 135,
+  "tracked_files_total": 413,
+  "classified_files_total": 408,
+  "docs_content_inspected": 136,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 7,
     "config": 23,
-    "document": 127,
+    "document": 128,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "638b5aa3ad1788fdb19b02efe59467935b5a1b6affdd4cf2a647753b44e341f0",
-  "evidence_fingerprint": "cc1286c8f650da61d54f35edaa1a9ead22835059c2f98b509619bc794c5471f9",
+  "inventory_fingerprint": "00645558fa44802c7a1363625efbed9c90eecab660a78a22cfb850331eb9cc4d",
+  "evidence_fingerprint": "2b82a49ee5a45c9fdb5e1a243333498a21bd582cdb8b9a50705abaa6233a1737",
   "files": [
     {
       "path": ".gitattributes",
@@ -1216,7 +1216,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "6d4cac76a062625ded854f92c23ae97c177dbe06"
+      "blob": "69371551bf7d6b1422a5268e88e6072cac2b9756"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteControlProtocol.cs",
@@ -1230,21 +1230,21 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "85d70b10552f0844de9dcbaf02d316807432d681"
+      "blob": "801397ebe5493d8337b1886105bbed033bc9c7b2"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteReadiness.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "5b0211a7c67d1f13beffb48ca9ead1bf3bfeab87"
+      "blob": "70e1ce68da4a737f8ca49375fb6b83b2b8e1afc8"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteSession.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "21a455afd0f5392a12a0ef11b049bb72599c63a8"
+      "blob": "118c3c4cccc8ecb4396f156697adc51f3de166b3"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteTelemetry.cs",
@@ -2015,6 +2015,13 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "877d546a7d0143ec8bb9302cc10b935efef18db6"
+    },
+    {
+      "path": "docs/audits/GRANADA_2026-12-09_WINDOWS_NATIVE_DIAGNOSTIC_LIFECYCLE.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "345008a2d861cc0fbb4526021fddd8fce2722809"
     },
     {
       "path": "docs/audits/GRANADA_2026-12-09_WINDOWS_UPDATE_SESSION.md",
@@ -2880,11 +2887,11 @@
   ],
   "findings": [
     {
-      "id": "882c5f9a5b9b640c",
+      "id": "c5ff0694f9aa0773",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "1 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json",
+      "observation": "5 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, desktop/src/LouderMeDesktop/MainForm.cs, desktop/src/LouderMeDesktop/NativeRouteLabForm.cs, desktop/src/LouderMeDesktop/NativeRouteReadiness.cs, desktop/src/LouderMeDesktop/NativeRouteSession.cs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

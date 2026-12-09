@@ -640,3 +640,15 @@ Automatic evidence deltas, pending human triage. No deletion authority.
 
 - All tracked 406; findings 7; inventory b55cc9992441; evidence 864b045b768d. Full local report in reports/file-governance/. Status REVIEW_REQUIRED.
 - Finding changes: 0 NEW; 0 NO_LONGER_DETECTED (not necessarily resolved). Inventory: 0 new paths, 0 removed paths, 0 reclassified paths.
+
+## 2026-12-09 16:04 UTC
+
+- All tracked 406; findings 0; inventory 84b515f4d14e; evidence 4f53cda18c2b. Full local report in reports/file-governance/. Status REVIEW_REQUIRED.
+- Finding changes: 0 NEW; 7 NO_LONGER_DETECTED (not necessarily resolved). Inventory: 0 new paths, 0 removed paths, 0 reclassified paths.
+- NO_LONGER_DETECTED — BROKEN_RELATIVE_LINK at `docs/INFRASTRUCTURE_AUDIT.md` (ID 0b02034d8c9e5ec5).
+- NO_LONGER_DETECTED — POTENTIAL_UNLOGGED_CHANGES at `PROJECT_LOG.md` (ID 882c5f9a5b9b640c).
+- NO_LONGER_DETECTED — BROKEN_RELATIVE_LINK at `docs/INFRASTRUCTURE_AUDIT.md` (ID 95eb022994947f93).
+- NO_LONGER_DETECTED — BROKEN_RELATIVE_LINK at `docs/PROJECT_PROGRESS.md` (ID a0a3b08f98a0cf5f).
+- NO_LONGER_DETECTED — BROKEN_RELATIVE_LINK at `docs/INFRASTRUCTURE_AUDIT.md` (ID add32cf1f0e74b20).
+- NO_LONGER_DETECTED — BROKEN_RELATIVE_LINK at `docs/PROJECT_PROGRESS.md` (ID bc067be4450b59e6).
+- NO_LONGER_DETECTED — BROKEN_RELATIVE_LINK at `docs/RELEASE_NOTES_v0.1.14.md` (ID e899946628b4703e).

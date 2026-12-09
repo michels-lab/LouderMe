@@ -5,7 +5,7 @@ No file is auto-deleted or declared unused.
 
 ## Coverage
 
-Tracked: 406; classified: 401; readable documents: 131; above read cap: 1; findings: 7.
+Tracked: 406; classified: 401; readable documents: 131; above read cap: 1; findings: 0.
 
 ## File roles
 
@@ -27,13 +27,6 @@ Tracked: 406; classified: 401; readable documents: 131; above read cap: 1; findi
 
 ## Findings (human review required)
 
-- **CONFIRMED / BROKEN_RELATIVE_LINK** docs/INFRASTRUCTURE_AUDIT.md: Missing: docs/docs/audits/GRANADA_2026-11-12_OWNER_ACCEPTANCE_LOUDERME_300PCT.md. Next: Fix link or restore target (ID add32cf1f0e74b20)
-- **CONFIRMED / BROKEN_RELATIVE_LINK** docs/INFRASTRUCTURE_AUDIT.md: Missing: docs/docs/audits/GRANADA_2026-12-09_WINDOWS_LISTENING_SAFETY.md. Next: Fix link or restore target (ID 0b02034d8c9e5ec5)
-- **CONFIRMED / BROKEN_RELATIVE_LINK** docs/INFRASTRUCTURE_AUDIT.md: Missing: docs/docs/product-reviews/2026-12-09_WINDOWS_LISTENING_SAFETY.md. Next: Fix link or restore target (ID 95eb022994947f93)
-- **CONFIRMED / BROKEN_RELATIVE_LINK** docs/PROJECT_PROGRESS.md: Missing: docs/docs/audits/GRANADA_2026-12-09_WINDOWS_LISTENING_SAFETY.md. Next: Fix link or restore target (ID a0a3b08f98a0cf5f)
-- **CONFIRMED / BROKEN_RELATIVE_LINK** docs/PROJECT_PROGRESS.md: Missing: docs/docs/product-reviews/2026-12-09_WINDOWS_LISTENING_SAFETY.md. Next: Fix link or restore target (ID bc067be4450b59e6)
-- **CONFIRMED / BROKEN_RELATIVE_LINK** docs/RELEASE_NOTES_v0.1.14.md: Missing: docs/docs/audits/GRANADA_2026-11-12_OWNER_ACCEPTANCE_LOUDERME_300PCT.md. Next: Fix link or restore target (ID e899946628b4703e)
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 1 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 882c5f9a5b9b640c)
 
 Complete path → purpose/role/certainty list lives in FILE_GOVERNANCE.json. SUMMARY.json has counts only for master polling.
 A dated file, duplicate, or suspicious name is an **investigation candidate**, not unwanted material.

@@ -138,7 +138,12 @@ if ($Phase -eq 'Candidate') {
         # listening consent and restoration/rollback, not the machine's APO.
         Invoke-Owned $installed @('--check-apo-contract') 120
         Write-Host 'INSTALLED_APO_LISTENING_SAFETY_CONTRACT_PASS'
+        # A stale sign-in invocation must exit without opening a window. The
+        # normal installed UI independently renders the other-copy state.
+        Invoke-Owned $installed @('--startup') 15
+        if ((Read-Startup) -cne $otherCommand) { throw 'Stale startup invocation changed registration.' }
         Invoke-Owned $installed @('--layout-smoke-test') 60
+        Write-Host 'INSTALLED_STARTUP_OTHER_COPY_UI_AND_STALE_LAUNCH_PASS'
     } finally { Remove-Item Env:LOUDERME_QA_LEGACY_SHA256 -ErrorAction SilentlyContinue }
     Verify-Fixture $expected
     $record | Add-Member -NotePropertyName candidate_setup_sha256 -NotePropertyValue (Hash $CandidateSetup)

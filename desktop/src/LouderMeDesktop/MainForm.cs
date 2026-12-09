@@ -450,8 +450,28 @@ internal sealed class MainForm : Form
                 visible.Height < button.ClientSize.Height - 4)
                 throw new InvalidOperationException("Preference backup action is not reachable: " + name);
         }
+        viewport.ScrollControlIntoView(_startWithWindows);
+        Application.DoEvents();
+        var startupBounds = _startWithWindows.RectangleToScreen(_startWithWindows.ClientRectangle);
+        var startupVisible = Rectangle.Intersect(startupBounds, viewport.RectangleToScreen(viewport.ClientRectangle));
+        if (!_startWithWindows.Visible || startupVisible.Width < startupBounds.Width - 4 ||
+            startupVisible.Height < startupBounds.Height - 4 || !_startWithWindows.ThreeState ||
+            _startWithWindows.AutoCheck || string.IsNullOrWhiteSpace(_startupRegistrationInfo.Text))
+            throw new InvalidOperationException("Startup registration control is not reachable or verified.");
+        var startupState = StartupManager.ReadRegistration().State;
+        var expectedStartupState = startupState switch
+        {
+            StartupRegistrationState.Current => CheckState.Checked,
+            StartupRegistrationState.Absent or StartupRegistrationState.Packaged => CheckState.Unchecked,
+            _ => CheckState.Indeterminate
+        };
+        if (_startWithWindows.CheckState != expectedStartupState)
+            throw new InvalidOperationException("Startup checkbox disagrees with current registry state.");
         if (DesktopSettingsStore.InstalledLegacyFixtureRequested)
         {
+            if (startupState != StartupRegistrationState.Other ||
+                _startWithWindows.CheckState != CheckState.Indeterminate || !_startWithWindows.Enabled)
+                throw new InvalidOperationException("Installed fixture did not expose the other copy's startup registration.");
             DesktopSettingsStore.VerifyInstalledLegacyFixture();
             if (_boost.Value != 275 || _boostEnabled.Checked || _eqEnabled.Checked ||
                 _preset.SelectedItem as string != "Custom" ||

@@ -21,8 +21,6 @@ VersionInfoProductName=LouderMe Desktop
 DefaultDirName={autopf}\LouderMe
 DefaultGroupName=LouderMe
 DisableProgramGroupPage=yes
-; Never replay an old installer's opt-in after an owner opted out in the app.
-UsePreviousTasks=no
 OutputDir=..\artifacts
 OutputBaseFilename=LouderMe-Setup-v{#MyAppVersion}
 Compression=lzma2
@@ -47,8 +45,8 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 [CustomMessages]
 english.DesktopShortcut=Create a desktop shortcut
 spanish.DesktopShortcut=Crear un acceso directo en el escritorio
-english.StartupOption=Start LouderMe with Windows
-spanish.StartupOption=Iniciar LouderMe con Windows
+english.StartupOption=Register this copy for Windows sign-in (if no entry exists)
+spanish.StartupOption=Registrar esta copia al iniciar Windows (si no existe una entrada)
 english.AdditionalOptions=Additional options:
 spanish.AdditionalOptions=Opciones adicionales:
 english.LaunchApp=Launch LouderMe
@@ -70,10 +68,11 @@ Type: files; Name: "{autoprograms}\LouderMe Developer Edition.lnk"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:DesktopShortcut}"; GroupDescription: "{cm:AdditionalOptions}"; Flags: unchecked
-Name: "startup"; Description: "{cm:StartupOption}"; GroupDescription: "{cm:AdditionalOptions}"; Flags: unchecked
+; This task alone is never replayed from a prior installation.
+Name: "startup"; Description: "{cm:StartupOption}"; GroupDescription: "{cm:AdditionalOptions}"; Flags: unchecked checkedonce
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "LouderMe"; ValueData: """{app}\LouderMe.exe"" --startup"; Tasks: startup; Check: StartupRegistrationAvailable
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "LouderMe"; ValueData: """{app}\LouderMe.exe"" --startup"; Tasks: startup; Flags: createvalueifdoesntexist; Check: StartupRegistrationAvailable
 
 [Run]
 Filename: "{app}\LouderMe.exe"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent

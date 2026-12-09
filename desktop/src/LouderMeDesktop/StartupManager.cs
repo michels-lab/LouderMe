@@ -130,7 +130,7 @@ internal static class StartupManager
         Check(!CanLaunchAtStartup(other), "other copy cannot launch");
         Reject(() => Change(other, true), "no transfer consent");
         Reject(() => Change(other, false, true), "cannot remove other copy");
-        Check(writes == 0 && removes == 0 && Equals(raw, CommandFor(portable)), "other preserved");
+        Check(writes == 0 && removes == 0 && object.Equals(raw, CommandFor(portable)), "other preserved");
         raw = "\"unexpected.exe\" --different";
         Reject(() => Change(other, true, true), "snapshot changed after consent");
         Check(writes == 0, "no stale write");
@@ -157,7 +157,12 @@ internal static class StartupManager
         denyWrite = false; ignoreWrite = true;
         Reject(() => Change(Read(), true), "write readback failure");
         Check(Read().State == StartupRegistrationState.Absent, "unverified enable remains absent");
-        ignoreWrite = false; Change(Read(), true);
+        ignoreWrite = false;
+        Reject(() => ApplyChange(Read(), true, false, exe, Read,
+            _ => raw = CommandFor(portable), Remove), "external edit during mutation");
+        Check(Read().State == StartupRegistrationState.Other && object.Equals(raw, CommandFor(portable)),
+            "failed readback must preserve external registration");
+        raw = null; Change(Read(), true);
         Check(Read().State == StartupRegistrationState.Current, "retry enable");
         Check(IsStartupInvocation(new[] { "--STARTUP" }) &&
             !IsStartupInvocation(Array.Empty<string>()) &&

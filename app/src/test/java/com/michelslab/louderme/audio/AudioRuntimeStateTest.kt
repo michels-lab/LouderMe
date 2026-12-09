@@ -24,4 +24,12 @@ class AudioRuntimeStateTest {
         assertEquals(EqualizerStatus.APPLYING, AudioRuntimeState.displayEqualizer(saved, live, attached).status)
         assertEquals(EqualizerStatus.DISABLED, AudioRuntimeState.displayEqualizer(saved.copy(enabled = false), live, off).status)
     }
+    @Test fun invalidSavedEqualizerRetainsRecoveryNoticeInInactiveUi() {
+        val saved = EqualizerStateStore.decode(mapOf(
+            "enabled" to true, "preset" to "CUSTOM", "gains_db" to "1,2,NaN"))
+        val display = AudioRuntimeState.displayEqualizer(saved, null, AudioEngineUiState())
+        assertFalse(display.enabled)
+        assertEquals(EqualizerStatus.DISABLED, display.status)
+        assertEquals("Invalid saved EQ. Enable manually.", display.message)
+    }
 }

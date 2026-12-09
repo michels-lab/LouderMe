@@ -122,6 +122,7 @@ jobs:
             :app:testSideloadDebugUnitTest \
             :app:assemblePlayDebug \
             :app:assembleSideloadDebug \
+            :app:assembleSideloadDebugAndroidTest \
             :app:assembleSideloadRelease \
             --stacktrace
 
@@ -189,6 +190,23 @@ jobs:
           name: LouderMe-Android-v${{ steps.version.outputs.version }}
           path: artifacts/
 
+      # Keep the QA-only instrumentation APK OUT of release validation artifacts.
+      - name: Stage isolated Android persistence instrumentation
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t TEST_APKS < <(find app/build/outputs/apk/androidTest/sideload/debug -type f -name '*.apk')
+          test "${#TEST_APKS[@]}" -eq 1
+          mkdir -p persistence-test
+          cp "${TEST_APKS[0]}" persistence-test/louderme-persistence-test.apk
+
+      - name: Upload QA-only persistence instrumentation
+        uses: actions/upload-artifact@v4
+        with:
+          name: LouderMe-Android-Persistence-Test
+          path: persistence-test/
+          if-no-files-found: error
+
   visual_qa:
     name: Install Android APK and validate Home/About screenshot evidence
     needs: validate
@@ -209,6 +227,10 @@ jobs:
         with:
           name: LouderMe-Android-v${{ needs.validate.outputs.version }}
           path: visual-input
+      - uses: actions/download-artifact@v4
+        with:
+          name: LouderMe-Android-Persistence-Test
+          path: persistence-input
       - name: Enable hardware-assisted Android emulator acceleration
         run: |
           if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
@@ -219,12 +241,20 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_6
-          script: bash tools/run_android_visual_ci.sh
+          script: bash tools/run_android_visual_ci.sh && bash tools/run_android_persistence_ci.sh
       - name: Enforce Michel's Lab exact-candidate Android rendered UI gate
         run: |
           python3 tools/visual_release_gate.py \
             --manifest artifacts/visual/android/manifest.json \
             --source-sha "$GITHUB_SHA" --platforms android --surfaces home,about
+      - name: Retain exact-candidate Android persistence evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LouderMe-Android-Persistence-${{ github.sha }}
+          path: artifacts/persistence/android/
+          if-no-files-found: warn
+          retention-days: 30
       - name: Retain immutable screenshot evidence for post-release human review
         if: always()
         uses: actions/upload-artifact@v4

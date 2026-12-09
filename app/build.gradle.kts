@@ -16,6 +16,7 @@ android {
         targetSdk = 36
         versionCode = 16
         versionName = "0.1.15"
+        testInstrumentationRunner = "com.michelslab.louderme.qa.PreferencePersistenceInstrumentation"
         buildConfigField("boolean", "DEVELOPER_EDITION", "false")
     }
 

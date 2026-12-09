@@ -8,9 +8,9 @@
   "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 33,
-  "current_phase": "#208 integrated 609bc1f2 after 4/4 exact workflows SUCCESS. #209 candidate 0a3131cc native and MSIX exact PR CI SUCCESS, push native SUCCESS; new contamination/route/cancel/dry-repeat regressions executed PASS and 21/21 EQ PCM revalidated. Android installed regression 48412566083 SUCCESS; WDK 48412566095 in progress at checkpoint; signed VM/external-app EQ/physical audio and stable updates pending.",
-  "source_merge_sha": "609bc1f271cd66587ac70c53a76a5d218b95b2a3",
-  "candidate_source_sha": "0a3131cceafa38f9ae5eda278138681a660b7f88",
+  "current_phase": "#209 integrated 7cb5fa61 after 4/4 exact PR workflows and native push SUCCESS. #210 candidate c0f32899 adds all-channel virtual/physical PCM energy, peak and coherence receipt validation, duration and silence controls; exact PR CI 48415119167 in_progress; 48415119199 in_progress; 48415119145 in_progress; 48415119147 success; push 48415067204 success. Signed VM, external-app EQ, physical audio and stable updates pending.",
+  "source_merge_sha": "7cb5fa61b233c66eadd68cb034f6e7ce6a9b9b30",
+  "candidate_source_sha": "c0f32899483df37908726ff899c1a38ae0b3e6da",
   "owner_acceptance": false,
   "milestones": [
     {
@@ -289,9 +289,17 @@
         "https://github.com/michels-lab/LouderMe/actions/runs/48412566119",
         "https://github.com/michels-lab/LouderMe/actions/runs/48412566083",
         "https://github.com/michels-lab/LouderMe/actions/runs/48412508915",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48412566119/job/148691842162"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48412566119/job/148691842162",
+        "https://github.com/michels-lab/LouderMe/commit/7cb5fa61b233c66eadd68cb034f6e7ce6a9b9b30",
+        "https://github.com/michels-lab/LouderMe/pull/210",
+        "https://github.com/michels-lab/LouderMe/commit/c0f32899483df37908726ff899c1a38ae0b3e6da",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48415119167",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48415119199",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48415119145",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48415119147",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48415067204"
       ],
-      "pending": "#208 integrated 609bc1f2 after 4/4 exact workflows SUCCESS. #209 candidate 0a3131cc native and MSIX exact PR CI SUCCESS, push native SUCCESS; new contamination/route/cancel/dry-repeat regressions executed PASS and 21/21 EQ PCM revalidated. Android installed regression 48412566083 SUCCESS; WDK 48412566095 in progress at checkpoint; signed VM/external-app EQ/physical audio and stable updates pending."
+      "pending": "#209 integrated 7cb5fa61 after 4/4 exact PR workflows and native push SUCCESS. #210 candidate c0f32899 adds all-channel virtual/physical PCM energy, peak and coherence receipt validation, duration and silence controls; exact PR CI 48415119167 in_progress; 48415119199 in_progress; 48415119145 in_progress; 48415119147 success; push 48415067204 success. Signed VM, external-app EQ, physical audio and stable updates pending."
     },
     {
       "id": "M12",
@@ -301,7 +309,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "SYNCED",
-  "master_sync_reason": "Master main commit 2b6dee501bb8fe61827e30e78d075cc3d5e7bccd verified by readback: matching Android installed success, candidate SHA and 4/12 milestones.",
-  "next_action": "Reenter #209 exact WDK CI; Android installed regression passed. Integrate only all applicable checks successful. Signed VM, real external-app gain/EQ, physical rollback and stable target updates still open."
+  "master_sync_status": "MASTER_SYNC_BLOCKED",
+  "master_sync_reason": "Reconcile latest #210 checkpoint against current master row; local source receipt first.",
+  "next_action": "Verify #210 exact native, WDK, MSIX and Android compatibility CI; repair red gates, merge only when complete. Signed VM and physical acceptance remain separate."
 }

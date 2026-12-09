@@ -8,9 +8,9 @@
   "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 33,
-  "current_phase": "#195 integrated 6/6 CI and WDK kit; #197 stable Windows APO listening/volume safety implemented, exact-head validation running. Physical acceptance pending.",
-  "source_merge_sha": "9b3776617be128597c46866a3d8c43f4e362f4a3",
-  "candidate_source_sha": "b88a9e9219fa6d81e9e3785a04cbfe827395fb32",
+  "current_phase": "#195 native continuity integrated 6/6 CI and WDK unsigned kit; #197 normal Windows route/volume/listening recovery integrated 3/3 exact-head CI. Physical acceptance pending.",
+  "source_merge_sha": "efc87d7423af1af35b19573b854230d9d64891c0",
+  "candidate_source_sha": null,
   "owner_acceptance": false,
   "milestones": [
     {
@@ -104,9 +104,13 @@
       "evidence": [
         "https://github.com/michels-lab/LouderMe/issues/196",
         "https://github.com/michels-lab/LouderMe/pull/197",
-        "https://github.com/michels-lab/LouderMe/commit/b88a9e9219fa6d81e9e3785a04cbfe827395fb32"
+        "https://github.com/michels-lab/LouderMe/commit/b88a9e9219fa6d81e9e3785a04cbfe827395fb32",
+        "https://github.com/michels-lab/LouderMe/commit/efc87d7423af1af35b19573b854230d9d64891c0",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48314303309",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48314303229",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48314303238"
       ],
-      "pending": "#197 candidate: normal Windows route epochs and exact APO probe consent/recovery implemented; CI running. No real device, volume or audible attenuation tested. Physical target remains pending."
+      "pending": "#197 integrated after 3/3 exact-head workflows SUCCESS; synthetic route epochs, consent, exact attenuation rollback/restore and actual installed EXE contract PASS. Physical Windows endpoint/volume/mute, real APO attachment/audible gain and restart remain pending. No OS notification delivery or hardware acoustics inferred from fixtures."
     },
     {
       "id": "M08",
@@ -202,7 +206,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "synchronized",
-  "master_sync_reason": "Central JSON and Markdown verified on master main d6e78ec5c39e4398a43a2a060659db86ee333654; child checkpoint 04e41210a3bae29d391acf0b981811559937c594, candidate b88a9e9219fa6d81e9e3785a04cbfe827395fb32; 4/12=33%.",
-  "next_action": "Finish #197 exact-head Windows/MSIX/Android regression gates; merge if green. Then authorized Windows physical APO/endpoint and signed disposable native VM tests. Android features held; distribution standby."
+  "master_sync_status": "pending",
+  "master_sync_reason": "Merged evidence pending central verification.",
+  "next_action": "Windows first: authorized real Windows APO output/default/hotplug, volume/mute/restart and listening acceptance (M07); signed disposable native VM/external PCM/rollback (M11). Android feature branch held, distribution standby."
 }

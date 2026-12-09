@@ -301,7 +301,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "MASTER_SYNC_BLOCKED",
-  "master_sync_reason": "Synchronize current Android regression checkpoint against latest master row.",
-  "next_action": "Reenter #209 exact WDK and installed Android CI; integrate only all applicable checks successful. Signed VM, real external-app gain/EQ, physical rollback and stable target updates still open."
+  "master_sync_status": "SYNCED",
+  "master_sync_reason": "Master main commit 2b6dee501bb8fe61827e30e78d075cc3d5e7bccd verified by readback: matching Android installed success, candidate SHA and 4/12 milestones.",
+  "next_action": "Reenter #209 exact WDK CI; Android installed regression passed. Integrate only all applicable checks successful. Signed VM, real external-app gain/EQ, physical rollback and stable target updates still open."
 }

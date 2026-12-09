@@ -14,7 +14,8 @@ function Test-LouderMePositiveSourceRoute {
     [Parameter(Mandatory)][AllowEmptyString()][string]$StdErr,
     [Parameter(Mandatory)][int]$SourceExitCode,
     [Parameter(Mandatory)][AllowEmptyString()][string]$SourceStdOut,
-    [Parameter(Mandatory)][AllowEmptyString()][string]$SourceStdErr
+    [Parameter(Mandatory)][AllowEmptyString()][string]$SourceStdErr,
+    [AllowEmptyString()][string]$ExpectedDefaultSourceHash = ''
   )
   if ($ExitCode -ne 0 -or $SourceExitCode -ne 0 -or
       $StdErr -match '(?im)^(FAIL:|Recoverable LAB route interruption:)' -or
@@ -23,6 +24,18 @@ function Test-LouderMePositiveSourceRoute {
   }
   if ([regex]::Matches($StdOut, '(?m)^EXTERNAL_SOURCE_READY\r?$').Count -ne 1) {
     throw 'Independent source must follow exactly one live bridge readiness marker.'
+  }
+  # An explicit-device source cannot stand in for a default-selected app.
+  $defaultMarkers = [regex]::Matches($SourceStdOut,
+    '(?m)^EXTERNAL_APP_DEFAULT_MULTIMEDIA_SHA256=.*\r?$')
+  if ($ExpectedDefaultSourceHash) {
+    if ($ExpectedDefaultSourceHash -cnotmatch '\A[a-f0-9]{64}\z' -or
+        $defaultMarkers.Count -ne 1 -or
+        $defaultMarkers[0].Value.TrimEnd("`r") -cne "EXTERNAL_APP_DEFAULT_MULTIMEDIA_SHA256=$ExpectedDefaultSourceHash") {
+      throw 'Missing or mismatched independently resolved Multimedia default source.'
+    }
+  } elseif ($defaultMarkers.Count -ne 0) {
+    throw 'Unexpected default-source evidence in explicit endpoint mode.'
   }
   $finished = [regex]::Matches($SourceStdOut,
     '(?m)^EXTERNAL_APP_TONE_FINISHED 440Hz frames=(?<frames>\d+) channels=(?<channels>\d+); physical loopback is verified only by the separate bridge\.\r?$')

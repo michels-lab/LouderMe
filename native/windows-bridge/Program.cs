@@ -138,6 +138,13 @@ internal static class Program
             }
 
             using var enumerator = new MMDeviceEnumerator();
+            if (args.Contains("--default-render-roles"))
+            {
+                if (args.Length != 1)
+                    throw new ArgumentException("Read-only default role query accepts no other arguments.");
+                Console.WriteLine(ReadDefaultRoleHashes(enumerator));
+                return 0;
+            }
             if (args.Contains("--default-render-fingerprint"))
             {
                 // Read-only metadata-only preflight for an isolated VM. Never
@@ -335,6 +342,14 @@ internal static class Program
             // Capture the baseline BEFORE opening any stream, then pin it
             // across every bounded reconnect; never change Windows defaults.
             defaultRouteFence.VerifyOrPin(enumerator);
+            var expectedDefaultRoles = GetArg(args, "--expected-default-roles");
+            if (args.Contains("--expected-default-roles") &&
+                (!proveExternalAppRoute || string.IsNullOrWhiteSpace(expectedDefaultRoles) ||
+                 !expectedDefaultRoles.StartsWith(
+                     $"DEFAULT_RENDER_ROLES console={HashRenderId(sourceId)} multimedia={HashRenderId(sourceId)} communications=",
+                     StringComparison.Ordinal) ||
+                 ReadDefaultRoleHashes(enumerator) != expectedDefaultRoles))
+                throw new InvalidOperationException("Approved default role tuple is not active; no audio opened.");
             routeGuard.RequireSafe();
             using var capture = new WasapiLoopbackCapture(source);
             var inputFormat = capture.WaveFormat;
@@ -1075,6 +1090,22 @@ internal static class Program
             ? "PASS: independent Windows process -> LouderMe virtual WASAPI loopback 440 Hz identity. No physical output or DSP was opened."
             : "PASS: loopback PCM contained the specific generated 440 Hz tone (frequency-matched, phase-insensitive). This proves only the isolated LAB virtual endpoint signal. Physical playback and other applications remain unverified.");
         return 0;
+    }
+
+    private static string HashRenderId(string id) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)));
+
+    private static string ReadDefaultRoleHashes(MMDeviceEnumerator enumerator)
+    {
+        var hashes = new List<string>();
+        foreach (var role in new[] { Role.Console, Role.Multimedia, Role.Communications })
+        {
+            using var endpoint = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, role);
+            if (endpoint is null || endpoint.State != DeviceState.Active || string.IsNullOrWhiteSpace(endpoint.ID))
+                throw new InvalidOperationException("An active default render role is unavailable.");
+            hashes.Add(HashRenderId(endpoint.ID));
+        }
+        return $"DEFAULT_RENDER_ROLES console={hashes[0]} multimedia={hashes[1]} communications={hashes[2]}";
     }
 
     private static string? GetArg(string[] args, string name)

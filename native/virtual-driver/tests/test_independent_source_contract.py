@@ -227,6 +227,36 @@ class IndependentSourceBoundaryTests(unittest.TestCase):
         ci = (ROOT / ".github/workflows/native-audio-engine-ci.yml").read_text()
         self.assertIn("test_VirtualSourceSilenceCheck.ps1", ci)
 
+    def test_opt_in_default_source_binds_real_os_selection_and_manual_restore(self):
+        source, bridge, probe, lab = (p.read_text() for p in (APP, BRIDGE, RUNNER, LAB))
+        for token in ('--expected-default-id',
+                      'GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia)',
+                      'RequireDefaultUnchanged()', 'EXTERNAL_APP_DEFAULT_MULTIMEDIA_SHA256=',
+                      'TestDefaultSelection()', 'CreateNotificationClient(useSynchronizationContext: false)'):
+            self.assertIn(token, source)
+        for token in ('--expected-default-roles', 'ReadDefaultRoleHashes(enumerator) != expectedDefaultRoles',
+                      'Approved default role tuple is not active; no audio opened'):
+            self.assertIn(token, bridge)
+        self.assertIn('ExpectedDefaultSourceHash', probe)
+        self.assertIn('--expected-default-roles', probe)
+        self.assertIn('windows-default-multimedia', probe)
+        self.assertIn('I_WILL_MANUALLY_SELECT_AND_RESTORE_VM_DEFAULT_PLAYBACK', lab)
+        self.assertLess(lab.index("before manual default route selection"),
+                        lab.index("-ExpectNoSource -ControlPhase before"))
+        self.assertLess(lab.index("after final silence control"),
+                        lab.index("after manual default restoration"))
+        self.assertLess(lab.index("after manual default restoration"),
+                        lab.index("before cleanup endpoint query"))
+        self.assertGreater(lab.index("LAB_DEFAULT_SELECTED_MULTIMEDIA_SOURCE_100_150_GAIN=PASS"),
+                           lab.index("if ($cleanupFailure) { throw $cleanupFailure }"))
+        self.assertGreater(lab.index("default-route-session-proof.json"),
+                           lab.index("if ($cleanupFailure) { throw $cleanupFailure }"))
+        self.assertIn("-Restored $restoredDefaultRoles -AfterCleanup $afterCleanupRoles", lab)
+        self.assertNotIn("I_WILL_MANUALLY_SELECT_AND_RESTORE_VM_DEFAULT_PLAYBACK", WORKFLOW.read_text())
+        for text in (source, bridge, lab, probe):
+            self.assertNotIn("SetDefaultEndpoint(", text)
+            self.assertNotIn("SetDefaultAudioEndpoint(", text)
+
     def test_disposable_vm_and_explicit_manual_audio_proof_mandatory(self):
         text = LAB.read_text()
         self.assertIn('probe_independent_app_route.ps1', text)

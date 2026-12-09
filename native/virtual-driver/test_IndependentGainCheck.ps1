@@ -504,6 +504,49 @@ try {
   } catch { $noPostRejected = $true }
   if (-not $noPostRejected) { throw 'Missing post-source virtual silence control was accepted.' }
 
+  # All four records must be bound to the same approved default role tuple;
+  # the positive source must independently resolve the virtual default.
+  $roles = "DEFAULT_RENDER_ROLES console=$('a'*64) multimedia=$('a'*64) communications=$('e'*64)"
+  $lo = Get-Baseline 100; $hi = Get-Baseline 150
+  foreach ($record in @($lo,$hi)) {
+    $record.source_selection = 'windows-default-multimedia'
+    $record.default_source_sha256 = ('a'*64)
+    $record.default_render_roles = $roles
+  }
+  function Write-DefaultPair($a,$b,[string]$beforeRoles,[string]$afterRoles) {
+    Write-Pair $a $b
+    foreach ($phase in @('before','after')) {
+      $control = Get-Control $phase
+      $control.default_render_roles = $(if ($phase -eq 'before') {$beforeRoles} else {$afterRoles})
+      $control | ConvertTo-Json -Compress | Set-Content -LiteralPath (Join-Path $dir "no-source-control-$phase.json")
+    }
+  }
+  Write-DefaultPair $lo $hi $roles $roles
+  if ([Math]::Abs((Test-LouderMeIndependentGain -EvidenceDir $dir -ExpectedSessionId $SessionId -ExpectedDefaultRoles $roles) - 1.5) -gt 0.000001) {
+    throw 'Approved OS-default gain receipt rejected.'
+  }
+  function Reject-Default([string]$label, [string]$expected) {
+    $failed = $false
+    try { [void](Test-LouderMeIndependentGain -EvidenceDir $dir -ExpectedSessionId $SessionId -ExpectedDefaultRoles $expected) }
+    catch { $failed = $true }
+    if (-not $failed) { throw "Default-route false positive: $label" }
+  }
+  Reject-Default 'downgrade to explicit' ''
+  Write-DefaultPair $lo $hi $roles ($roles.Replace(('e'*64),('f'*64)))
+  Reject-Default 'post-control role drift' $roles
+  $hi.source_selection = 'explicit-virtual-endpoint'
+  Write-DefaultPair $lo $hi $roles $roles
+  Reject-Default 'mixed explicit/default sources' $roles
+  $hi.source_selection = 'windows-default-multimedia'
+  $hi.default_source_sha256 = ('f'*64)
+  Write-DefaultPair $lo $hi $roles $roles
+  Reject-Default 'wrong resolved Multimedia endpoint' $roles
+  $hi.default_source_sha256 = ('a'*64)
+  Write-DefaultPair $lo $hi $roles $roles
+  Reject-Default 'different approved communications role' ($roles.Replace(('e'*64),('f'*64)))
+  Write-Pair (Get-Baseline 100) (Get-Baseline 150)
+  Reject-Default 'historical explicit receipt' $roles
+  Write-Host 'PASS: same-session default-selected A/B and six adversarial source/role fixtures (no hardware).'
   Write-Host 'PASS: Windows source gain validates session-bound 100/150 records, before/after silence controls and 41+ adversarial fixtures; no audio device used.'
 } finally {
   Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue

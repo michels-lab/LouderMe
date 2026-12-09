@@ -5,7 +5,9 @@
   inside a disposable Windows VM, check virtual and physical PCM loopback,
   and remove only the device instance created by this run.
 .DESCRIPTION
-  Never run on a primary PC. Does not set the default audio endpoint or
+  Never run on a primary PC. Optional default-route proof requires a separate
+  consent flag and manual operator selection/restoration in the VM. The script
+  does not set the default audio endpoint or
   alter boot signing policies. Requires a previously snapshot-backed VM,
   administrator access, a locally trusted lab-signed driver package,
   Microsoft WDK devcon.exe, a built .NET bridge + native DSP DLL and a real
@@ -29,7 +31,9 @@ param(
   [Parameter(Mandatory)][ValidatePattern('^[A-Fa-f0-9]{40}$')][string]$SignerThumbprint,
   [Parameter(Mandatory)][ValidateSet('I_ACCEPT_DISPOSABLE_WINDOWS_VM_DRIVER_TEST')]
   [string]$LabConsent,
-  [string]$EvidenceDir = (Join-Path $PWD 'louderme-physical-lab-evidence')
+  [string]$EvidenceDir = (Join-Path $PWD 'louderme-physical-lab-evidence'),
+  [ValidateSet('I_WILL_MANUALLY_SELECT_AND_RESTORE_VM_DEFAULT_PLAYBACK')]
+  [string]$DefaultRouteConsent
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -38,6 +42,12 @@ $instancePattern = 'ROOT\LOUDERME_VIRTUALRENDER_LAB\*'
 $createdInstance = $null
 $installAttempted = $false
 $cleanupFailure = $null
+$operatorRoutePending = $false
+$originalRoles = ''
+$approvedDefaultRoles = ''
+$restoredDefaultRoles = ''
+$afterCleanupRoles = ''
+$defaultRouteArgs = @()
 . (Join-Path $PSScriptRoot 'LabProcessGuard.ps1')
 
 # Run only from a separately trusted source checkout. The full kit digest,
@@ -152,6 +162,7 @@ $inputSnapshot = New-LouderMeLabInputSnapshot -Files ([ordered]@{
 Assert-LouderMeKitRuntime 'before first driver operation'
 Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase 'before first driver operation'
 $defaultBefore = Get-LouderMeDefaultRenderFingerprint -BridgeDll $BridgeDll
+if ($DefaultRouteConsent) { $originalRoles = Get-LouderMeRenderRoles -BridgeDll $BridgeDll }
 Write-Host 'Preflight: existing Windows default multimedia playback identity captured (SHA256 only).'
 
 . (Join-Path $PSScriptRoot 'LabEvidenceDirectory.ps1')
@@ -177,7 +188,7 @@ $metadata = @(
   'SPEAKER_AUDIO_MEASUREMENT=NOT_PERFORMED',
   'PRODUCTION_SIGNING=NOT_VERIFIED',
   "DEFAULT_RENDER_SHA256_BEFORE=$defaultBefore",
-  'WINDOWS_DEFAULT_DEVICE_CHANGE=NOT_REQUESTED'
+  "WINDOWS_DEFAULT_DEVICE_CHANGE=$(if ($DefaultRouteConsent) { 'MANUAL_OPERATOR_ONLY' } else { 'NOT_REQUESTED' })"
 ) + @(Get-LouderMeLabInputMetadata -Snapshot $inputSnapshot)
 Write-LouderMeLabTextOnce -Path (Join-Path $evidence 'lab-metadata.txt') -Content (($metadata -join [Environment]::NewLine) + [Environment]::NewLine)
 
@@ -293,13 +304,30 @@ try {
       throw "Stale independent source evidence for $percent% exists; choose a fresh evidence directory."
     }
   }
+  # A separate opt-in operator phase exercises a real OS-selected default
+  # source, never an automated default mutation. Only Console/Multimedia
+  # may change; the communication role remains exactly the original.
+  if ($DefaultRouteConsent) {
+    Assert-LouderMeKitRuntime 'before manual default route selection'
+    Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase 'before manual default route selection'
+    Assert-LouderMeRenderRoles -Expected $originalRoles -Actual (Get-LouderMeRenderRoles -BridgeDll $BridgeDll)
+    $virtualHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
+      [Text.Encoding]::UTF8.GetBytes($virtualId))).ToLowerInvariant()
+    $approvedDefaultRoles = New-LouderMeApprovedDefaultRoles -Original $originalRoles -VirtualHash $virtualHash
+    $operatorRoutePending = $true
+    Wait-LouderMeOperatorRenderRoles -BridgeDll $BridgeDll -Expected $approvedDefaultRoles `
+      -Instruction 'Inside this disposable VM only: manually select LouderMe Virtual Render as default playback (Console/Multimedia). Leave default communications unchanged; remember original playback roles. 90-second window; no automatic switch.'
+    Assert-LouderMeKitRuntime 'after manual default route selection'
+    Assert-LouderMeRenderRoles -Expected $approvedDefaultRoles -Actual (Get-LouderMeRenderRoles -BridgeDll $BridgeDll)
+    $defaultRouteArgs = @('-ExpectedDefaultRoles', $approvedDefaultRoles)
+  }
   # Real no-stimulus negative proof must pass BEFORE either renderer runs.
   Assert-LouderMeKitRuntime 'before silence control'
   Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase 'before silence control'
   pwsh -NoProfile -File $separateProbe -BridgeDll $BridgeDll -IndependentToneDll $IndependentToneDll `
     -VirtualEndpointId $virtualId -PhysicalEndpointId $PhysicalEndpointId `
     -LabConsent $LabConsent -EvidenceDir $evidence -SessionId $sessionId -BoostPercent 100 `
-    -ExpectNoSource -ControlPhase before
+    -ExpectNoSource -ControlPhase before @defaultRouteArgs
   if ($LASTEXITCODE -ne 0 -or
       -not (Test-Path -LiteralPath (Join-Path $evidence 'no-source-control-before.json'))) {
     throw 'Silence baseline failed; external source gain measurement forbidden.'
@@ -309,7 +337,7 @@ try {
     Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase "before independent app $percent-percent probe"
     pwsh -NoProfile -File $separateProbe -BridgeDll $BridgeDll -IndependentToneDll $IndependentToneDll `
       -VirtualEndpointId $virtualId -PhysicalEndpointId $PhysicalEndpointId `
-      -LabConsent $LabConsent -EvidenceDir $evidence -SessionId $sessionId -BoostPercent $percent
+      -LabConsent $LabConsent -EvidenceDir $evidence -SessionId $sessionId -BoostPercent $percent @defaultRouteArgs
     if ($LASTEXITCODE -ne 0 -or
         -not (Test-Path (Join-Path $evidence "independent-source-result-$percent.json"))) {
       throw "Independent APP PCM at $percent% did not reach the virtual→native DSP→physical monitor."
@@ -323,7 +351,7 @@ try {
   pwsh -NoProfile -File $separateProbe -BridgeDll $BridgeDll -IndependentToneDll $IndependentToneDll `
     -VirtualEndpointId $virtualId -PhysicalEndpointId $PhysicalEndpointId `
     -LabConsent $LabConsent -EvidenceDir $evidence -SessionId $sessionId -BoostPercent 100 `
-    -ExpectNoSource -ControlPhase after
+    -ExpectNoSource -ControlPhase after @defaultRouteArgs
   if ($LASTEXITCODE -ne 0 -or
       -not (Test-Path -LiteralPath (Join-Path $evidence 'no-source-control-after.json'))) {
     throw 'Post-source silence control failed; previous signal may be lingering.'
@@ -335,21 +363,41 @@ try {
   # native CI adversarial fixtures. Only accepted comparisons can leave a PASS.
   Assert-LouderMeKitRuntime 'after final silence control'
   Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase 'after final silence control'
-  $ratio = Test-LouderMeIndependentGain -EvidenceDir $evidence -ExpectedSessionId $sessionId -RequireVirtualProof
+  $ratio = Test-LouderMeIndependentGain -EvidenceDir $evidence -ExpectedSessionId $sessionId -RequireVirtualProof -ExpectedDefaultRoles $approvedDefaultRoles
   Write-LouderMeLabTextOnce -Path (Join-Path $evidence 'independent-app-boost-ratio.txt') -Content ($ratio.ToString('F3', [Globalization.CultureInfo]::InvariantCulture) + [Environment]::NewLine)
+  if ($operatorRoutePending) {
+    Assert-LouderMeRenderRoles -Expected $approvedDefaultRoles -Actual (Get-LouderMeRenderRoles -BridgeDll $BridgeDll)
+    Wait-LouderMeOperatorRenderRoles -BridgeDll $BridgeDll -Expected $originalRoles `
+      -Instruction 'All test audio stopped. Manually restore the original Console/Multimedia/Communications defaults in this disposable VM. 90-second window; no automatic switch.'
+    Assert-LouderMeKitRuntime 'after manual default restoration'
+    $restoredDefaultRoles = Get-LouderMeRenderRoles -BridgeDll $BridgeDll
+    Assert-LouderMeRenderRoles -Expected $originalRoles -Actual $restoredDefaultRoles
+    $operatorRoutePending = $false
+    Write-LouderMeLabTextOnce -Path (Join-Path $evidence 'operator-default-route-restored.txt') -Content ("MANUAL_DEFAULT_ROUTE_RESTORED=PASS" + [Environment]::NewLine)
+  }
   # Even after a successful measurement, a Windows audio policy change by
   # another component invalidates the claim that this LAB never displaced
   # the pre-existing multimedia playback device.
   $defaultAfterProbe = Get-LouderMeDefaultRenderFingerprint -BridgeDll $BridgeDll
   Assert-LouderMeDefaultRenderUnchanged -Expected $defaultBefore -Actual $defaultAfterProbe -Phase 'completed audio probes'
 } finally {
+  # If any test failed after requesting a manual transition, allow only a
+  # bounded operator restoration. Failure must NOT suppress owned PnP cleanup.
+  if ($operatorRoutePending) {
+    try {
+      Assert-LouderMeKitRuntime 'before failed-session manual default restoration'
+      Wait-LouderMeOperatorRenderRoles -BridgeDll $BridgeDll -Expected $originalRoles `
+        -Instruction 'LAB failed and audio stopped. Restore original playback roles now, or revert the VM snapshot after owned-device cleanup.'
+      Assert-LouderMeRenderRoles -Expected $originalRoles -Actual (Get-LouderMeRenderRoles -BridgeDll $BridgeDll)
+    } catch { $cleanupFailure = 'Manual default restoration unconfirmed; restore VM snapshot.' }
+  }
   # A device seen in a failed/partial install is not automatically ours.
   # Only a confirmed exact instance may be removed; otherwise restore the
   # required disposable VM snapshot, never guess from a root-ID wildcard.
   $allLabDevices = @(Get-LabDevices)
   $plan = Get-LouderMeLabCleanupPlan -InstallAttempted $installAttempted `
     -ConfirmedInstance $createdInstance -ObservedIds @($allLabDevices | ForEach-Object { $_.InstanceId })
-  $cleanupFailure = $plan.Failure
+  if ($plan.Failure) { $cleanupFailure = $plan.Failure }
   $toRemove = @($allLabDevices | Where-Object { $_.InstanceId -ceq $createdInstance -and $plan.RemoveConfirmed })
   foreach ($device in $toRemove) {
     $id = $device.InstanceId
@@ -381,6 +429,10 @@ try {
     Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase 'before cleanup endpoint query'
     $defaultAfterCleanup = Get-LouderMeDefaultRenderFingerprint -BridgeDll $BridgeDll
     Assert-LouderMeDefaultRenderUnchanged -Expected $defaultBefore -Actual $defaultAfterCleanup -Phase 'driver cleanup'
+    if ($DefaultRouteConsent) {
+      $afterCleanupRoles = Get-LouderMeRenderRoles -BridgeDll $BridgeDll
+      Assert-LouderMeRenderRoles -Expected $originalRoles -Actual $afterCleanupRoles
+    }
     Write-LouderMeLabTextOnce -Path (Join-Path $evidence 'default-render-identity-after-cleanup.txt') -Content ("DEFAULT_RENDER_UNCHANGED=PASS" + [Environment]::NewLine + "SHA256=$defaultAfterCleanup" + [Environment]::NewLine)
   } catch {
     $cleanupFailure = "Windows default playback was changed or cannot be verified after cleanup: $($_.Exception.Message). Restore VM snapshot."
@@ -403,3 +455,11 @@ try {
 # the exact owned device cleanup and input/default checks have also passed.
 Write-Host (("LAB_ROUTE_INDEPENDENT_APP_100_150_GAIN=PASS ratio={0:F3}; " +
   "NOT consumer sound, physical SPL or general app compatibility.") -f $ratio)
+
+if ($DefaultRouteConsent) {
+  $receipt = New-LouderMeDefaultRouteReceipt -SessionId $sessionId -Original $originalRoles `
+    -Approved $approvedDefaultRoles -Restored $restoredDefaultRoles -AfterCleanup $afterCleanupRoles `
+    -VirtualHash $virtualHash -KitSha256 $KitSha256 -KitSourceSha $KitSourceSha -KitRunId $KitRunId -GainRatio $ratio
+  Write-LouderMeLabJsonOnce -Path (Join-Path $evidence 'default-route-session-proof.json') -Record $receipt
+  Write-Host 'LAB_DEFAULT_SELECTED_MULTIMEDIA_SOURCE_100_150_GAIN=PASS; synthetic external Windows process, manual original roles restored; NOT universal third-party apps, EQ, or acoustic SPL.'
+}

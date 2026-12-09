@@ -50,3 +50,44 @@ foreach ($fixture in @(
   }
 }
 Write-Host 'PASS: eight exact PnP cleanup ownership fixtures; no device calls.'
+
+# Synthetic canonical role tuples: manual selection changes only the two
+# ordinary playback roles, never the communications endpoint.
+$original = "DEFAULT_RENDER_ROLES console=$('1'*64) multimedia=$('2'*64) communications=$('3'*64)"
+$selected = New-LouderMeApprovedDefaultRoles -Original $original -VirtualHash ('4'*64)
+$wanted = "DEFAULT_RENDER_ROLES console=$('4'*64) multimedia=$('4'*64) communications=$('3'*64)"
+if ($selected -cne $wanted) { throw 'Manual default transition tuple lost role identity.' }
+Assert-LouderMeRenderRoles -Expected $wanted -Actual $selected
+Reject 'communications changed' { Assert-LouderMeRenderRoles -Expected $wanted -Actual ($wanted.Replace(('3'*64),('5'*64))) }
+Reject 'only one playback role changed' { Assert-LouderMeRenderRoles -Expected $wanted -Actual ($wanted.Replace("console=$('4'*64)","console=$('1'*64)")) }
+Reject 'already original virtual' { New-LouderMeApprovedDefaultRoles -Original $original -VirtualHash ('1'*64) }
+Reject 'ambiguous tuple' { ConvertFrom-LouderMeRenderRoles -ExitCode 0 -Output "$original`n$original" }
+Reject 'failed query' { ConvertFrom-LouderMeRenderRoles -ExitCode 1 -Output $original }
+Reject 'role alias' { ConvertFrom-LouderMeRenderRoles -ExitCode 0 -Output ($original.Replace('multimedia=', 'console=')) }
+if ($script:rejectCount -ne 20) { throw 'Default-role transition negative fixture count mismatch.' }
+Write-Host 'PASS: manual default role selection and six fail-closed transition controls (no devices).'
+
+$receiptArgs = @{
+  SessionId = '10000000-0000-0000-0000-000000000001'
+  Original = $original; Approved = $wanted; Restored = $original; AfterCleanup = $original
+  VirtualHash = ('4'*64); KitSha256 = ('a'*64); KitSourceSha = ('b'*40); KitRunId = '123456'
+  GainRatio = 1.5
+}
+$receipt = New-LouderMeDefaultRouteReceipt @receiptArgs
+if ($receipt.status -cne 'PASS' -or $receipt.after_owned_device_removal_roles -cne $original -or
+    $receipt.general_third_party_audio_proven -or $receipt.equalizer_proven -or $receipt.acoustic_spl_proven) {
+  throw 'Final receipt scope or identity invalid.'
+}
+foreach ($change in @(
+    @{ Restored = $wanted }, @{ AfterCleanup = $wanted },
+    @{ Approved = $wanted.Replace(('3'*64),('5'*64)) },
+    @{ VirtualHash = ('1'*64) }, @{ KitSha256 = 'invalid' },
+    @{ SessionId = [guid]::Empty.ToString() }, @{ GainRatio = [double]::NaN },
+    @{ GainRatio = 1.75 }
+  )) {
+  $badArgs = $receiptArgs.Clone()
+  foreach ($k in $change.Keys) { $badArgs[$k] = $change[$k] }
+  Reject 'invalid final default route session receipt' { New-LouderMeDefaultRouteReceipt @badArgs }
+}
+if ($script:rejectCount -ne 28) { throw 'Final default route receipt fixture count mismatch.' }
+Write-Host 'PASS: restored default-session receipt and eight false-positive controls (no devices).'

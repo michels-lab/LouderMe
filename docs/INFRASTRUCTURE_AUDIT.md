@@ -1,3 +1,10 @@
+## Granada continuation — 2026-12-09: identity accepted, update integrity candidate
+
+- [#189](https://github.com/michels-lab/LouderMe/pull/189) six exact-head workflows passed and merged, actual installed Windows geometry and seven PNG hashes bound to EXE/Setup/Portable; installed Android emulator navigation passed. [#191](https://github.com/michels-lab/LouderMe/pull/191) exact master managed block sync and CI merged. Current main 9/9 canonical assets and corrected hierarchy/gate checks match. M08 verified; 4/12 (33%). No new release or owner review.
+- [#190](https://github.com/michels-lab/LouderMe/pull/190) cross-platform updater candidate `0b435fa697843364f7ada9533d151f9998e70c5a`: exact tag, asset/version, bounded downloads, Android atomic cache and session byte checks/current signer equality, Windows newer version and launch digest lock. 100 local exact-source Kotlin/JVM assertions passed. Current CI: LouderMe Google Play AAB preflight (no publication): success (48283270265); LouderMe Android CI & Direct Release: in_progress (48283270274); LouderMe Microsoft Store MSIX GUI packaging preflight (native route blocked): success (48283270267); Build LouderMe Desktop for Windows: success (48283270331). Native installation, data-preservation and real update not tested. Stable versions remain Android 0.1.15/Windows 0.1.21; distribution standby.
+
+---
+
 ## Granada continuation — 2026-12-08: Android integrated and identity convergence
 
 - [#188](https://github.com/michels-lab/LouderMe/pull/188) exact-head Android Direct/Play and installed emulator navigation passed; integrated. No target-device gain/restore acceptance.

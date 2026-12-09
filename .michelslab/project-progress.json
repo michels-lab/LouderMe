@@ -1,16 +1,16 @@
 {
   "schema": "michels-lab-project-progress-v1",
-  "as_of": "2026-12-08",
+  "as_of": "2026-12-09",
   "repository": "michels-lab/LouderMe",
   "state": "measured",
   "scope": "Finite LouderMe Windows and Android stable product route, including independent Windows audio and authorized store delivery; no universal compatibility claim.",
-  "progress_percent": 25,
-  "verified_milestones": 3,
+  "progress_percent": 33,
+  "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 25,
-  "current_phase": "#188 Android audio safety integrated after 2/2 exact-head workflows. #189 canonical brand asset and installed visual evidence candidate; master audit #145 integrated, product CI pending.",
-  "source_merge_sha": "594eb069fe990886ad44684c25972c67771b8929",
-  "candidate_source_sha": "58145930e3a81bbe9e89deac16d7139a437cf61a",
+  "current_phase": "#189 installed identity/geometry integrated after all six workflows; #191 current shared contract integrated. M08 verified. #190 stable updater integrity candidate, exact-head CI pending.",
+  "source_merge_sha": "42b5062cb037c33db3afbb76fa64ecbddb7716c1",
+  "candidate_source_sha": "0b435fa697843364f7ada9533d151f9998e70c5a",
   "owner_acceptance": false,
   "milestones": [
     {
@@ -94,7 +94,7 @@
     {
       "id": "M08",
       "goal": "Canonical identity, fixed About, measured splash/render geometry and current governance",
-      "verified": false,
+      "verified": true,
       "evidence": [
         "https://github.com/michels-lab/LouderMe/pull/189",
         "https://github.com/michels-lab/LouderMe/actions/runs/48202967060",
@@ -105,9 +105,13 @@
         "https://github.com/michels-lab/LouderMe/actions/runs/48203977866",
         "https://github.com/michels-lab/LouderMe/actions/runs/48203975462",
         "https://github.com/michels-lab/LouderMe/actions/runs/48203975593",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48203975574"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48203975574",
+        "https://github.com/michels-lab/LouderMe/commit/6f05fa89b973a094a45814ab52548ea7e6b4d9c6",
+        "https://github.com/michels-lab/LouderMe/commit/42b5062cb037c33db3afbb76fa64ecbddb7716c1",
+        "https://github.com/michels-lab/LouderMe/pull/191",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48282633625"
       ],
-      "pending": "Candidate 9/9 master configured identity targets match exact Git blobs; ten-path guard also checks separate canonical desktop copy. New actual splash/initial wide About proof and seven-file provenance required. Master #145 static audit corrected/merged; current product CI LouderMe Google Play AAB preflight (no publication): in_progress (48203975699); LouderMe Microsoft Store MSIX GUI packaging preflight (native route blocked): in_progress (48203975711); Android Signing Artifact Hygiene: success (48203977866); Build LouderMe Desktop for Windows: in_progress (48203975462); LouderMe Android CI & Direct Release: in_progress (48203975593); File Steward - product domain PR validation: success (48203975574). Rendered/device acceptance not inferred."
+      "note": "Source acceptance: #189 six exact-head workflows passed including actual installed WinForms initial 1024x700 About contacts and startup geometry, seven PNG hashes bound to installed EXE/Portable/Setup and real installed emulator Home/About. #191 exact canonical master contract in both files and CI passed, merged; live main tree 9/9 configured canonical identities and corrected About/splash checks pass. New binaries not published; owner post-release review and physical audio remain separate."
     },
     {
       "id": "M09",
@@ -123,9 +127,17 @@
       "goal": "Android and Windows actual stable in-place update with preserved settings and verified provenance",
       "verified": false,
       "evidence": [
-        "https://github.com/michels-lab/LouderMe/issues/33"
+        "https://github.com/michels-lab/LouderMe/issues/33",
+        "https://github.com/michels-lab/LouderMe/pull/190",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48282471865",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48282471873",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48282980365",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48283270265",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48283270274",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48283270267",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48283270331"
       ],
-      "pending": "Stable source/public asset metadata and exact shipping provenance reconciled; actual in-place update and owner acceptance pending."
+      "pending": "#190 source candidate verifies exact stable tag/file names, newer versions, bounded trusted redirects, atomic version/hash APK cache, current signer set, checked session bytes, explicit retry and Windows launch digest lock. Local 100 exact-source JVM assertions passed. Latest CI LouderMe Google Play AAB preflight (no publication): success (48283270265); LouderMe Android CI & Direct Release: in_progress (48283270274); LouderMe Microsoft Store MSIX GUI packaging preflight (native route blocked): success (48283270267); Build LouderMe Desktop for Windows: success (48283270331). Actual in-place update with preserved settings and owner acceptance still pending."
     },
     {
       "id": "M11",
@@ -159,6 +171,6 @@
     }
   ],
   "master_sync_status": "BASELINE_SYNCED",
-  "master_sync_reason": "Continuation central receipt to reconcile; master #145 corrected static QA checks.",
-  "next_action": "Complete #189 exact-head rendered Windows/Android and other applicable checks; reconcile base before integration; physical audio and #40 admin review remain pending."
+  "master_sync_reason": "New verified M08 receipt to be synchronized with master in this campaign.",
+  "next_action": "Complete #190 exact-head Windows, Android Direct/Play and MSIX CI, review current base before merge; physical upgrade, audio, VM and #40 admin remain pending."
 }

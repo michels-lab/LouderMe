@@ -1,0 +1,130 @@
+{
+  "schema": "michels-lab-project-progress-v1",
+  "as_of": "2026-12-08",
+  "repository": "michels-lab/LouderMe",
+  "state": "measured",
+  "scope": "Finite LouderMe Windows and Android stable product route, including independent Windows audio and authorized store delivery; no universal compatibility claim.",
+  "progress_percent": 25,
+  "verified_milestones": 3,
+  "total_milestones": 12,
+  "previous_progress_percent": 25,
+  "current_phase": "Source reactivated in master; PR #185 integrated with six green workflows; native PCM/bridge candidate #186 under exact-head CI.",
+  "source_merge_sha": "29200c499fdf2553c7f4b9e1b829f957799d8e9a",
+  "candidate_source_sha": "7d2ed245d293f31624492919e45d60762d589894",
+  "owner_acceptance": false,
+  "milestones": [
+    {
+      "id": "M01",
+      "goal": "Android Direct 0.1.15 signed production package and final installed render gate",
+      "verified": true,
+      "evidence": [
+        "https://github.com/michels-lab/LouderMe/actions/runs/44048560498",
+        "https://github.com/michels-lab/LouderMe/commit/56d9340b9c856ade36a1c3b423e815953ed4fa88"
+      ]
+    },
+    {
+      "id": "M02",
+      "goal": "Windows 0.1.21 Setup/Portable and installed runtime gate",
+      "verified": true,
+      "evidence": [
+        "https://github.com/michels-lab/LouderMe/actions/runs/44202331212",
+        "https://github.com/michels-lab/LouderMe/pull/183"
+      ]
+    },
+    {
+      "id": "M03",
+      "goal": "Stable unified distribution references and matching version manifests",
+      "verified": true,
+      "evidence": [
+        "https://github.com/michels-lab/LouderMe/blob/main/PROJECT_LOG.md",
+        "https://github.com/michels-lab/LouderME-Releases/releases/tag/louderme-android-v0.1.15-desktop-v0.1.21",
+        "https://github.com/michels-lab/LouderME-Releases/blob/main/louderme/latest.json",
+        "https://github.com/michels-lab/LouderME-Releases/blob/main/louderme-desktop/latest.json"
+      ],
+      "note": "Live feeds and source publisher success checked; no new download/re-hash of binaries in this campaign."
+    },
+    {
+      "id": "M04",
+      "goal": "Retire separately launchable Developer Editions and their build/release gates without data loss",
+      "verified": false,
+      "evidence": [
+        "https://github.com/michels-lab/LouderMe/pull/185",
+        "https://github.com/michels-lab/LouderMe/commit/29200c499fdf2553c7f4b9e1b829f957799d8e9a",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48191573934",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48191573860"
+      ],
+      "pending": "Source and installed CI candidate integrated; actual old binaries remain released, external private runner retirement and physical upgrade/data-preservation acceptance pending."
+    },
+    {
+      "id": "M05",
+      "goal": "Safe saved Boost and endpoint state, 275/300 preservation, invalid restore fail closed",
+      "verified": false,
+      "evidence": [
+        "https://github.com/michels-lab/LouderMe/pull/185",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48191573934",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48191573860"
+      ],
+      "pending": "Integrated source and exact candidate QA passed; target device restoration remains pending."
+    },
+    {
+      "id": "M06",
+      "goal": "Android physical route, external playback, high gain, EQ/peak protection and lifecycle acceptance",
+      "verified": false,
+      "evidence": [],
+      "pending": "Authorized target Galaxy measurement; no physical run in chat."
+    },
+    {
+      "id": "M07",
+      "goal": "Windows physical endpoint/default/hotplug, volume/mute and APO audio/restart acceptance",
+      "verified": false,
+      "evidence": [],
+      "pending": "Real Windows target; no physical run in chat."
+    },
+    {
+      "id": "M08",
+      "goal": "Canonical identity, fixed About, measured splash/render geometry and current governance",
+      "verified": false,
+      "evidence": [],
+      "pending": "Investigate master drift against approved local assets; rendered QA."
+    },
+    {
+      "id": "M09",
+      "goal": "Historical Android signing artifact retirement and administrative secret access review",
+      "verified": false,
+      "evidence": [
+        "https://github.com/michels-lab/LouderMe/issues/40"
+      ],
+      "pending": "Exact historical archive still retained (metadata only); admin backup/retirement/access review pending; current signer not changed."
+    },
+    {
+      "id": "M10",
+      "goal": "Android and Windows actual stable in-place update with preserved settings and verified provenance",
+      "verified": false,
+      "evidence": [
+        "https://github.com/michels-lab/LouderMe/issues/33"
+      ],
+      "pending": "Stable source/public asset metadata and exact shipping provenance reconciled; actual in-place update and owner acceptance pending."
+    },
+    {
+      "id": "M11",
+      "goal": "Independent Windows DSP route with signed driver, external-app PCM proof, safety and rollback",
+      "verified": false,
+      "evidence": [
+        "https://github.com/michels-lab/LouderMe/pull/186",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48195197240",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48195508050"
+      ],
+      "pending": "Native source-only PCM/ABI/bridge candidate. First run native C++ failures fixed; revised Linux DSP PASS, Windows and Android checks pending as of this record. Signed disposable VM, physical independent-source proof, production signing and rollback remain pending."
+    },
+    {
+      "id": "M12",
+      "goal": "Authorized production store delivery and updates for both platforms",
+      "verified": false,
+      "evidence": [],
+      "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
+    }
+  ],
+  "master_sync_status": "BASELINE_SYNCED_CONTINUATION_PENDING",
+  "master_sync_reason": "Master admission and 3/12 baseline integrated in main at 10d145cf5c85f84f1d3b84e8396c8ddefdd1ed1d; current receipt will be reconciled on master main.",
+  "next_action": "Complete exact-head native CI and integrate source if all checks pass; historical signing admin retirement and authorized physical acceptance remain independent."
+}

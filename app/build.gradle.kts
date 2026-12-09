@@ -4,16 +4,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// Dedicated Developer APK releases use independently incremented Android
-// versionCodes. The public Play and Direct versions are never overridden.
-val developerVersionCodeOverride = providers.gradleProperty("developerVersionCode").orNull?.let { raw ->
-    val code = raw.toIntOrNull()
-        ?: throw GradleException("developerVersionCode must be a valid decimal integer.")
-    require(code in 10_000..2_099_999_999) {
-        "Developer release versionCode must be 10000..2099999999."
-    }
-    code
-}
+// Developer Edition retired by owner mandate 2026-11-12; historical sources retained.
 
 android {
     namespace = "com.michelslab.louderme"
@@ -38,19 +29,6 @@ android {
                 "UPDATE_CHANNEL",
                 "\"play\"",
             )
-        }
-
-        create("developer") {
-            dimension = "distribution"
-            applicationIdSuffix = ".developer"
-            // Inherit the current public versionCode unless an explicit
-            // owner-only Developer override was provided. Never pin a stale
-            // public version number here when a new Direct release ships.
-            developerVersionCodeOverride?.let { versionCode = it }
-            versionNameSuffix = developerVersionCodeOverride?.let { "-developer.$it" } ?: "-developer"
-            buildConfigField("boolean", "DEVELOPER_EDITION", "true")
-            // Updater is explicitly disabled in the developer app.
-            buildConfigField("String", "UPDATE_CHANNEL", "\"play\"")
         }
 
         create("sideload") {

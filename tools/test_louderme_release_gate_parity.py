@@ -30,7 +30,7 @@ def check_gates(build: str, release: str, about: str, project: str) -> None:
             if required not in script:
                 raise AssertionError(f"{label} omits approved logo/About check: {required}")
         for forbidden in (LEGACY_SHA, "Assets/MichelsLabLockup.png",
-                          "'MichelsLabLockup'"):
+                          "'MichelsLabLockup'", "--check-developer-contract", "--developer-smoke-test"):
             if forbidden in script:
                 raise AssertionError(f"{label} accepts obsolete or corrupted logo: {forbidden}")
     if "Assets.MichelsLabDarkLockup.png" not in about:
@@ -47,8 +47,8 @@ def check_gates(build: str, release: str, about: str, project: str) -> None:
         "pwsh -File desktop/tools/verify_release_identity.ps1",
         "--check-apo-contract",
         "--check-settings-contract",
-        "--check-developer-contract",
-        "--developer-smoke-test",
+        "desktop/tools/check_developer_installed.ps1",
+        "tools/verify_windows_shipping_provenance.py",
         "tools/visual_release_gate.py",
         "windows-desktop --surfaces home,about,equalizer",
         "gh release view $tag",
@@ -79,8 +79,8 @@ def main() -> None:
                             "tools/fake_visual_gate.py")),
         (1, texts[1].replace("--check-settings-contract",
                              "--skip-settings-contract")),
-        (1, texts[1].replace("--check-developer-contract",
-                            "--skip-developer-contract")),
+        (1, texts[1].replace("desktop/tools/check_developer_installed.ps1",
+                            "desktop/tools/skip_retired_guard.ps1")),
     ]
     for index, candidate in mutants:
         altered = list(texts)

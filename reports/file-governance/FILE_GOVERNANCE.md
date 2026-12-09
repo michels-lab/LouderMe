@@ -5,7 +5,7 @@ No file is auto-deleted or declared unused.
 
 ## Coverage
 
-Tracked: 372; classified: 368; readable documents: 126; above read cap: 1; findings: 3.
+Tracked: 375; classified: 371; readable documents: 127; above read cap: 1; findings: 3.
 
 ## File roles
 
@@ -15,13 +15,13 @@ Tracked: 372; classified: 368; readable documents: 126; above read cap: 1; findi
 | asset | 10 |
 | bitacora | 2 |
 | build_script | 7 |
-| config | 21 |
-| document | 118 |
+| config | 22 |
+| document | 119 |
 | index | 7 |
 | installer_metadata | 1 |
 | license | 1 |
 | source | 126 |
-| test | 49 |
+| test | 50 |
 | text_metadata | 2 |
 | workflow | 15 |
 
@@ -29,7 +29,7 @@ Tracked: 372; classified: 368; readable documents: 126; above read cap: 1; findi
 
 - **CONFIRMED / BROKEN_RELATIVE_LINK** docs/INFRASTRUCTURE_AUDIT.md: Missing: docs/docs/audits/GRANADA_2026-11-12_OWNER_ACCEPTANCE_LOUDERME_300PCT.md. Next: Fix link or restore target (ID add32cf1f0e74b20)
 - **CONFIRMED / BROKEN_RELATIVE_LINK** docs/RELEASE_NOTES_v0.1.14.md: Missing: docs/docs/audits/GRANADA_2026-11-12_OWNER_ACCEPTANCE_LOUDERME_300PCT.md. Next: Fix link or restore target (ID e899946628b4703e)
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 1 implementation/config paths changed since this log's last commit; examples: docs/chatgpt-sources/v2.0/manifest.json. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 0d8061c5cb262d38)
+- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 1 implementation/config paths changed since this log's last commit; examples: app/src/main/java/com/michelslab/louderme/audio/AudioBoostStateStore.kt. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 5cc0807b55fd2b90)
 
 Complete path → purpose/role/certainty list lives in FILE_GOVERNANCE.json. SUMMARY.json has counts only for master polling.
 A dated file, duplicate, or suspicious name is an **investigation candidate**, not unwanted material.

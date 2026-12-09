@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 372,
-  "classified_files_total": 368,
-  "docs_content_inspected": 126,
+  "tracked_files_total": 375,
+  "classified_files_total": 371,
+  "docs_content_inspected": 127,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
   "roles": {
@@ -11,13 +11,13 @@
     "asset": 10,
     "bitacora": 2,
     "build_script": 7,
-    "config": 21,
-    "document": 118,
+    "config": 22,
+    "document": 119,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
     "source": 126,
-    "test": 49,
+    "test": 50,
     "text_metadata": 2,
     "workflow": 15
   },
@@ -26,8 +26,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 3,
-  "inventory_fingerprint": "49f919c2676949fd675e3dbaa1e9f865ee678335063552bdcbdad8aeb96b7cc7",
-  "evidence_fingerprint": "ef3da950063511af7f28fc1d761f6b4c9f3f4198d335ac26eae5b981e8c6dffc",
+  "inventory_fingerprint": "cce99c2b7b187ce46c2e7cec6b4ddd3a172eaaf0479657a7b5cea7906864ef53",
+  "evidence_fingerprint": "b0cec4d7f35302528d48f4b37fc24cbdcba21d05e422e00157fd54a95eaafeb8",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -69,7 +69,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "03fce62cc0d0b08247bd51cbacee02d12568ac0a"
+      "blob": "41dfe32d0b2ba77c0ac77c760e3f69f16d64d735"
     },
     {
       "path": ".github/workflows/android-signing-artifact-hygiene.yml",
@@ -90,7 +90,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "0fce8f197903672f11b935aecc0b2a71c8cb2e68"
+      "blob": "1b5d55986636bcc3d1d8ee0cd520b8a08450fa4f"
     },
     {
       "path": ".github/workflows/file-governance-audit.yml",
@@ -160,7 +160,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "d11a887e9146084f5b5b1d584ce9cdd2ac951ebd"
+      "blob": "6b6cdae657283879bb97c7ce513315b83a864d4e"
     },
     {
       "path": ".github/workflows/restore-canonical-android-asset.yml",
@@ -226,6 +226,13 @@
       "blob": "9e531b43c7a171c8ae733ded2f2106e2e8775766"
     },
     {
+      "path": ".michelslab/project-progress.json",
+      "role": "config",
+      "purpose": "machine-readable configuration",
+      "certainty": "rule",
+      "blob": "3ac7a2d6b1618e2760f3bbec73c78b4fcede23e6"
+    },
+    {
       "path": ".michelslab/project.yml",
       "role": "config",
       "purpose": "machine-readable configuration",
@@ -265,7 +272,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "d524cf95ecf2adf6ad3401f3d4c79b0ca47a0d39"
+      "blob": "befe138baa2c485882a56f10c3db5590b450481d"
     },
     {
       "path": "README.md",
@@ -279,7 +286,7 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "24a3e3ed1ce2c6a023ee850615cb3b060d9a3147"
+      "blob": "c4f71207d8324a90b291aa87ccdcaf7b8de36d76"
     },
     {
       "path": "app/src/developer/AndroidManifest.xml",
@@ -363,7 +370,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "25321f877ebcbab584e9bf545622fa9b2c36f533"
+      "blob": "c1fca54e922bfca29a856b3680c936af855f518a"
     },
     {
       "path": "app/src/main/java/com/michelslab/louderme/audio/AudioEngine.kt",
@@ -674,6 +681,13 @@
       "blob": "aa8c63f97b7e66ee5233701e45c16e4eb01e2fd0"
     },
     {
+      "path": "app/src/test/java/com/michelslab/louderme/audio/AudioBoostStateStoreTest.kt",
+      "role": "test",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "ec04583313b0178d7063b9111713123c24dd7317"
+    },
+    {
       "path": "app/src/test/java/com/michelslab/louderme/audio/AudioRouteLabelTest.kt",
       "role": "test",
       "purpose": "code/test implementation",
@@ -769,7 +783,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f88046d19553d9368c4af0c429de9de7de8cda40"
+      "blob": "d9a7c238df7e0b0085f90c40688d202ecff90ec8"
     },
     {
       "path": "app/src/test/java/com/michelslab/louderme/update/DirectUpdateManifestTest.kt",
@@ -811,7 +825,7 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "3bc5c883f09082b70070f44b4a41fb53e5638d13"
+      "blob": "d68f214c2900536a3c102df002a5ad7776796e70"
     },
     {
       "path": "desktop/installer/TaskbarPinning.txt",
@@ -1028,7 +1042,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "1fc78ce58a0feaab733ad52a4f718ce109548732"
+      "blob": "ba691ccc558b3d59d895a4147075ec2b7e6302fb"
     },
     {
       "path": "desktop/src/LouderMeDesktop/DesktopUpdateService.cs",
@@ -1154,14 +1168,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "2e4633ee56d83ef141f9913897dee2a6be91d989"
+      "blob": "d7f444745b8acddc378280fc4c8950b127f20209"
     },
     {
       "path": "desktop/src/LouderMeDesktop/Program.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ac9b8ecf742981d16fc259d275dcd517285d5d65"
+      "blob": "cbe1b1d037d5db3f03b01170e2c255ed65da8e04"
     },
     {
       "path": "desktop/src/LouderMeDesktop/SplashForm.cs",
@@ -1196,7 +1210,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b6cc5d3582e3024cd44bf52a9ee2a576944fd900"
+      "blob": "6d1f7b38cd9983ea3c74447a29b8ef28e036b2f4"
     },
     {
       "path": "desktop/tools/create_store_manifest.py",
@@ -1295,6 +1309,13 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "7655aaefd157298381e05b130f2c29acf6d440ef"
+    },
+    {
+      "path": "docs/PROJECT_PROGRESS.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "16ad0d4f08a96b473db1830c2eef48662b487ded"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -1931,7 +1952,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "6b3a68b6c5dad48f8da1fa57b68cb854ffd76b49"
+      "blob": "91825be356b306f9a362e00314ebebea3aecd0fe"
     },
     {
       "path": "native/audio-engine/CMakeLists.txt",
@@ -2498,7 +2519,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "285262bb319d0d996e8e60e4bcaeda0d506b0ffe"
+      "blob": "f522f25784bb97f713be847a9f4843b751425f48"
     },
     {
       "path": "tools/test_louderme_desktop_logo.py",
@@ -2519,7 +2540,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "e7a291a9142a46cef3616d63fa115615b1155dbd"
+      "blob": "659410afc9e6682a1ea47d19c1bc2f375f9ba41b"
     },
     {
       "path": "tools/test_repository_file_auditor.py",
@@ -2547,7 +2568,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a5b8c93ce9f26772b21b04c05de6ada290fa5e82"
+      "blob": "cc37119c1e9c3b33f74814e2a1b01166d6d1a665"
     },
     {
       "path": "tools/tests/test_android_visual_navigation.py",
@@ -2626,11 +2647,11 @@
       "state": "REVIEW_REQUIRED"
     },
     {
-      "id": "0d8061c5cb262d38",
+      "id": "5cc0807b55fd2b90",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "1 implementation/config paths changed since this log's last commit; examples: docs/chatgpt-sources/v2.0/manifest.json",
+      "observation": "1 implementation/config paths changed since this log's last commit; examples: app/src/main/java/com/michelslab/louderme/audio/AudioBoostStateStore.kt",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

@@ -85,7 +85,12 @@ class IndependentSourceBoundaryTests(unittest.TestCase):
         self.assertIn("Test-LouderMeNoSourceControl", runner)
         self.assertIn("return", runner)
         self.assertIn("Assert-Rejected", fixture)
-        self.assertIn("17 adversarial", fixture)
+        self.assertEqual(fixture.count("\nAssert-Rejected "), 21)
+        self.assertIn("21 adversarial", fixture)
+        self.assertIn("non-440 physical background RMS", fixture)
+        self.assertIn("non-440 high transient peak", fixture)
+        self.assertIn("impossible RMS versus peak", fixture)
+        self.assertIn("second malformed physical measurement", fixture)
         self.assertIn("coherence above mathematical maximum", fixture)
 
     def test_separate_app_pcm_proven_at_virtual_endpoint_before_physical_audio(self):

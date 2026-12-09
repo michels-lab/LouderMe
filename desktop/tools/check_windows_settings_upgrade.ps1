@@ -138,6 +138,12 @@ if ($Phase -eq 'Candidate') {
         # listening consent and restoration/rollback, not the machine's APO.
         Invoke-Owned $installed @('--check-apo-contract') 120
         Write-Host 'INSTALLED_APO_LISTENING_SAFETY_CONTRACT_PASS'
+        # Exercise the actual installed and separately shipped portable
+        # runtime's shared updater UI/lease and strict feed. Only synthetic
+        # transport and launch callbacks; no real download/installation.
+        Invoke-Owned $installed @('--check-update-contract') 120
+        Invoke-Owned $CandidatePortable @('--check-update-contract') 120
+        Write-Host 'INSTALLED_AND_PORTABLE_UPDATE_SESSION_CONTRACT_PASS'
         # A stale sign-in invocation must exit without opening a window. The
         # normal installed UI independently renders the other-copy state.
         Invoke-Owned $installed @('--startup') 15

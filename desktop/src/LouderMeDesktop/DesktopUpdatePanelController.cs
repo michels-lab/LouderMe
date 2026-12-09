@@ -1,0 +1,280 @@
+namespace LouderMeDesktop;
+
+// The same controller drives the existing Home and About controls. Only
+// the window that owns a lease can cancel it or publish progress/results.
+internal sealed class DesktopUpdatePanelController
+{
+    private readonly DesktopUpdateSession _session;
+    private readonly Button _button;
+    private readonly Label _status;
+    private readonly Func<bool> _alive;
+    private readonly Func<bool> _allowed;
+    private readonly Func<CancellationToken, Task<DesktopUpdateCheck>> _check;
+    private readonly Func<DesktopUpdateManifest, IProgress<int>?, CancellationToken, Task<string>> _download;
+    private readonly Action<string, DesktopUpdateManifest> _launch;
+    private DesktopUpdateSession.Lease? _lease;
+    private DesktopUpdateCheck? _shownCheck;
+    private bool _closed;
+
+    public DesktopUpdatePanelController(DesktopUpdateService service, Button button,
+        Label status, Func<bool> alive, Func<bool> allowed)
+        : this(service.Session, button, status, alive, allowed,
+            service.CheckAsync, service.DownloadInstallerAsync, service.LaunchInstaller) { }
+
+    private DesktopUpdatePanelController(DesktopUpdateSession session, Button button,
+        Label status, Func<bool> alive, Func<bool> allowed,
+        Func<CancellationToken, Task<DesktopUpdateCheck>> check,
+        Func<DesktopUpdateManifest, IProgress<int>?, CancellationToken, Task<string>> download,
+        Action<string, DesktopUpdateManifest> launch)
+    {
+        _session = session;
+        _button = button;
+        _status = status;
+        _alive = alive;
+        _allowed = allowed;
+        _check = check;
+        _download = download;
+        _launch = launch;
+    }
+
+    private bool Alive => !_closed && _alive() && !_button.IsDisposed && !_status.IsDisposed;
+    private bool CanInstall => Alive && !StorePackageContext.IsPackaged &&
+        !DeveloperMode.Enabled && _allowed();
+
+    public void Close()
+    {
+        _closed = true;
+        _lease?.Cancel(); // retains lease until the awaited operation unwinds
+    }
+
+    public Task CheckOnStartupAsync() => RunAsync(forceCheck: true, silent: true);
+    public Task HandleActionAsync() => RunAsync(forceCheck: false, silent: false);
+
+    private void ShowStatus(string message, Color color)
+    {
+        if (!Alive) return;
+        _status.Text = message;
+        _status.ForeColor = color;
+    }
+
+    private void RefreshButton()
+    {
+        if (!Alive) return;
+        if (_session.LaunchIssued)
+        {
+            _button.Enabled = false;
+            _button.Text = "Installer opened";
+            return;
+        }
+        _button.Enabled = true;
+        _button.Text = _shownCheck is { UpdateAvailable: true } shown &&
+            _session.IsCurrent(shown) ? $"Install v{shown.LatestVersion}" : "Check updates";
+    }
+
+    private async Task RunAsync(bool forceCheck, bool silent)
+    {
+        if (!Alive || StorePackageContext.IsPackaged || DeveloperMode.Enabled) return;
+        if (_lease is { } owned)
+        {
+            if (!forceCheck)
+            {
+                owned.Cancel();
+                ShowStatus("Cancelling update…", BrandColors.Muted);
+                _button.Enabled = false;
+                _button.Text = "Cancelling…";
+            }
+            return;
+        }
+        if (_session.LaunchIssued)
+        {
+            ShowStatus("Installer already opened · restart LouderMe to check again", BrandColors.Muted);
+            RefreshButton();
+            return;
+        }
+        using var lease = _session.TryBegin();
+        if (lease is null)
+        {
+            if (!silent)
+                ShowStatus("Another LouderMe update operation is active · retry", BrandColors.Gold);
+            return;
+        }
+        _lease = lease;
+        bool downloading = false;
+        try
+        {
+            _button.Enabled = true;
+            _button.Text = "Cancel";
+            if (!forceCheck && _shownCheck is { UpdateAvailable: true, Manifest: { } manifest } selected &&
+                _session.IsCurrent(selected))
+            {
+                if (!CanInstall)
+                {
+                    ShowStatus("Finish audio recovery before installing", BrandColors.Gold);
+                    return;
+                }
+                lease.RequireInstall(selected, () => CanInstall);
+                downloading = true;
+                ShowStatus("Downloading verified installer…", BrandColors.Gold);
+                var progress = new Progress<int>(percent =>
+                {
+                    // Progress<T> posts to the UI queue; stale callbacks may
+                    // arrive after cancellation, completion or disposal.
+                    if (downloading && ReferenceEquals(_lease, lease) &&
+                        !lease.Token.IsCancellationRequested && Alive)
+                        ShowStatus($"Downloading · {percent}%", BrandColors.Gold);
+                });
+                string path = await _download(manifest, progress, lease.Token);
+                downloading = false;
+                lease.Token.ThrowIfCancellationRequested();
+                if (!CanInstall)
+                {
+                    ShowStatus("Installer verified · finish audio recovery, then retry", BrandColors.Gold);
+                    return;
+                }
+                lease.Launch(selected, () => CanInstall, () => _launch(path, manifest));
+                ShowStatus("Installer opened · restart LouderMe to check again", BrandColors.Cyan);
+            }
+            else
+            {
+                // A different surface may have refreshed or invalidated the
+                // displayed manifest. Never convert a Check button into an
+                // implicit installation; require a subsequent explicit click.
+                lease.StartCheck();
+                _shownCheck = null;
+                if (!silent) ShowStatus("Checking stable channel…", BrandColors.Muted);
+                var result = await _check(lease.Token);
+                lease.Token.ThrowIfCancellationRequested();
+                if (!Alive) return;
+                lease.PublishCheck(result);
+                _shownCheck = result;
+                ShowStatus(result.UpdateAvailable
+                    ? $"v{result.LatestVersion} available"
+                    : $"v{result.CurrentVersion} · current",
+                    result.UpdateAvailable ? BrandColors.Gold : BrandColors.Cyan);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            if (!silent)
+                ShowStatus(lease.Token.IsCancellationRequested
+                    ? "Update cancelled" : "Update timed out · retry", BrandColors.Muted);
+        }
+        catch (Exception ex)
+        {
+            // Keep raw response/redirect URLs and local paths out of the UI.
+            // A failed install can be retried; a failed check invalidated the
+            // shared selection before doing I/O.
+            if (!silent)
+                ShowStatus(ex is InvalidDataException
+                    ? "Update integrity check failed · retry"
+                    : "Update failed · retry", BrandColors.Red);
+        }
+        finally
+        {
+            downloading = false;
+            _lease = null;
+            RefreshButton();
+        }
+    }
+
+    internal static void RunSelfTests(DesktopUpdateManifest manifest)
+    {
+        // Actual WinForms Button/Label and the production controller; only
+        // transport and shell-launch callbacks are injected. No network,
+        // installer, persistent settings or audio endpoint is used.
+        using var homeButton = new Button();
+        using var homeStatus = new Label();
+        using var aboutButton = new Button();
+        using var aboutStatus = new Label();
+        var session = new DesktopUpdateSession();
+        var check = new DesktopUpdateCheck(true, new Version(0, 1, 20),
+            new Version(0, 1, 21), manifest, "fixture");
+        int checks = 0, downloads = 0, launches = 0;
+        bool allowed = true;
+        IProgress<int>? late = null;
+        CancellationToken downloadToken = default;
+        TaskCompletionSource<string>? pending = null;
+        Task<DesktopUpdateCheck> Check(CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            checks++;
+            return Task.FromResult(check with { Message = $"fixture-{checks}" });
+        }
+        Task<string> Download(DesktopUpdateManifest _, IProgress<int>? progress, CancellationToken token)
+        {
+            downloads++;
+            late = progress;
+            downloadToken = token;
+            pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            return pending.Task; // deliberately ignores cancellation until test releases it
+        }
+        void Assert(bool ok, string reason)
+        {
+            if (!ok) throw new InvalidOperationException(reason);
+        }
+        static void Finish(Task task)
+        {
+            var deadline = Environment.TickCount64 + 10000;
+            while (!task.IsCompleted && Environment.TickCount64 < deadline)
+            {
+                Application.DoEvents();
+                Thread.Sleep(1);
+            }
+            if (!task.IsCompleted) throw new TimeoutException("Updater UI regression did not unwind.");
+            task.GetAwaiter().GetResult();
+            Application.DoEvents();
+        }
+        var home = new DesktopUpdatePanelController(session, homeButton, homeStatus,
+            () => true, () => allowed, Check, Download, (_, _) => launches++);
+        var about = new DesktopUpdatePanelController(session, aboutButton, aboutStatus,
+            () => true, () => allowed, Check, Download, (_, _) => launches++);
+        Finish(home.CheckOnStartupAsync());
+        Finish(about.HandleActionAsync());
+        Finish(home.HandleActionAsync()); // About invalidated Home's displayed selection
+        Assert(checks == 3 && downloads == 0, "Stale Home consent was treated as install.");
+        allowed = false;
+        Finish(home.HandleActionAsync());
+        Assert(downloads == 0, "Audio recovery bypassed before download.");
+        allowed = true;
+        var transfer = home.HandleActionAsync();
+        Assert(downloads == 1 && !transfer.IsCompleted && homeButton.Text == "Cancel",
+            "Download did not acquire UI lease.");
+        Finish(about.HandleActionAsync());
+        Assert(checks == 3 && downloads == 1, "About started while Home owned the lease.");
+        Finish(home.HandleActionAsync()); // explicit user cancellation
+        Assert(downloadToken.IsCancellationRequested, "Cancel button failed to cancel transfer.");
+        late!.Report(77);
+        Finish(about.HandleActionAsync());
+        Assert(checks == 3, "Cancelled owner released its lease before I/O completed.");
+        pending!.SetResult("synthetic.exe");
+        Finish(transfer);
+        Assert(launches == 0 && homeStatus.Text == "Update cancelled", "Cancelled download launched.");
+        Finish(about.HandleActionAsync()); // refresh stale About
+        var closedTransfer = about.HandleActionAsync();
+        Assert(downloads == 2, "About did not acquire new transfer.");
+        about.Close();
+        Assert(downloadToken.IsCancellationRequested, "About close did not cancel its transfer.");
+        pending!.SetResult("synthetic.exe");
+        Finish(closedTransfer);
+        Assert(launches == 0, "Closed About launched an installer.");
+        Finish(home.HandleActionAsync()); // refresh after About
+        var blockedTransfer = home.HandleActionAsync();
+        allowed = false; // recovery started during transfer
+        pending!.SetResult("synthetic.exe");
+        Finish(blockedTransfer);
+        Assert(launches == 0, "Late audio recovery was ignored.");
+        allowed = true;
+        var success = home.HandleActionAsync();
+        pending!.SetResult("synthetic.exe");
+        Finish(success);
+        late!.Report(99);
+        Application.DoEvents();
+        Assert(launches == 1 && session.LaunchIssued && !homeButton.Enabled &&
+            homeStatus.Text.StartsWith("Installer opened", StringComparison.Ordinal),
+            "Successful launch/late progress fence failed.");
+        Finish(home.HandleActionAsync());
+        Assert(launches == 1, "Duplicate installer launch issued.");
+        home.Close();
+        Console.WriteLine("WINDOWS_UPDATE_TWO_SURFACE_UI_CONTRACT_PASS");
+    }
+}

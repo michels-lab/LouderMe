@@ -5,7 +5,7 @@ namespace LouderMeDesktop;
 internal sealed class AboutForm : Form
 {
     private readonly DesktopUpdateService _updates;
-    private DesktopUpdateCheck? _lastCheck;
+    private readonly DesktopUpdatePanelController _updateController;
     private readonly Label _updateStatus = new();
     private readonly Button _updateButton = new();
 
@@ -17,9 +17,11 @@ internal sealed class AboutForm : Form
     private static readonly Color Cyan = BrandColors.Cyan;
     private static readonly Color Gold = BrandColors.Gold;
 
-    public AboutForm(DesktopUpdateService updates)
+    public AboutForm(DesktopUpdateService updates, Func<bool> canInstall)
     {
         _updates = updates;
+        _updateController = new DesktopUpdatePanelController(_updates, _updateButton, _updateStatus,
+            () => !IsDisposed && !Disposing, canInstall);
 
         Text = "About LouderMe";
         Icon = BrandAssets.LoadIcon("LouderMeDesktop.Assets.LouderMe.ico");
@@ -622,45 +624,18 @@ internal sealed class AboutForm : Form
         return card;
     }
 
-    private async Task HandleUpdateActionAsync()
+    private Task HandleUpdateActionAsync() => _updateController.HandleActionAsync();
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        if (StorePackageContext.IsPackaged) return;
-        try
-        {
-            _updateButton.Enabled = false;
+        base.OnFormClosing(e);
+        if (!e.Cancel) _updateController.Close();
+    }
 
-            if (_lastCheck?.UpdateAvailable == true && _lastCheck.Manifest is not null)
-            {
-                _updateStatus.Text = "Downloading verified installer…";
-                var progress = new Progress<int>(p =>
-                {
-                    _updateStatus.Text = $"Downloading LouderMe v{_lastCheck.LatestVersion} · {p}%";
-                });
-                var manifest = _lastCheck.Manifest;
-                var installer = await _updates.DownloadInstallerAsync(manifest, progress);
-                _updateStatus.Text = "Installer verified. Opening Windows installer…";
-                _updates.LaunchInstaller(installer, manifest);
-                return;
-            }
-
-            _updateStatus.Text = "Checking stable channel…";
-            _lastCheck = await _updates.CheckAsync();
-            _updateStatus.Text = _lastCheck.Message;
-            _updateStatus.ForeColor = _lastCheck.UpdateAvailable ? Gold : Cyan;
-            _updateButton.Text = _lastCheck.UpdateAvailable
-                ? $"Install v{_lastCheck.LatestVersion}"
-                : "Check again";
-        }
-        catch (Exception ex)
-        {
-            _updateStatus.ForeColor = BrandColors.Red;
-            _updateStatus.Text = "Update check failed: " + ex.Message;
-            _updateButton.Text = "Retry";
-        }
-        finally
-        {
-            _updateButton.Enabled = true;
-        }
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _updateController?.Close();
+        base.Dispose(disposing);
     }
 
     private static Panel SocialRow(SocialNetwork network, string name, string url)

@@ -40,6 +40,7 @@ internal sealed class DesktopUpdateService
         Timeout = TimeSpan.FromSeconds(30),
     };
     private const int MaxManifestBytes = 64 * 1024;
+    internal DesktopUpdateSession Session { get; } = new();
 
     public string CurrentVersionText
     {
@@ -95,11 +96,53 @@ internal sealed class DesktopUpdateService
                 throw new InvalidDataException("Update feed exceeds safe size.");
             bytes.Write(buffer, 0, count);
         }
-        var json = System.Text.Encoding.UTF8.GetString(bytes.ToArray());
-        return JsonSerializer.Deserialize<DesktopUpdateManifest>(
-            json,
-            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
-            ?? throw new InvalidDataException("LouderMe Desktop update feed is empty.");
+        return ParseManifest(bytes.ToArray());
+    }
+
+    // Schema 1 is a closed, canonical wire contract. In particular duplicate
+    // and case-variant properties must never silently override a checksum,
+    // channel, version or asset identity. Parse the raw UTF-8 bytes directly.
+    internal static DesktopUpdateManifest ParseManifest(ReadOnlyMemory<byte> utf8)
+    {
+        if (utf8.Length == 0 || utf8.Length > MaxManifestBytes)
+            throw new InvalidDataException("Update feed exceeds safe bounds or is empty.");
+        try
+        {
+            // Reject malformed UTF-8 even in strings that would otherwise
+            // be ignored or replaced by a permissive decoder.
+            _ = new System.Text.UTF8Encoding(false, true).GetCharCount(utf8.Span);
+            using var doc = JsonDocument.Parse(utf8, new JsonDocumentOptions { MaxDepth = 4 });
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                throw new InvalidDataException("Update feed must be a JSON object.");
+            var expected = new HashSet<string>(StringComparer.Ordinal)
+            {
+                "schema", "product", "platform", "channel", "versionName",
+                "installerUrl", "installerSha256", "portableUrl", "portableSha256", "releaseUrl"
+            };
+            foreach (var property in doc.RootElement.EnumerateObject())
+            {
+                if (!expected.Remove(property.Name))
+                    throw new InvalidDataException("Update feed contains duplicate, unknown or noncanonical fields.");
+                if (property.Name == "schema")
+                {
+                    if (property.Value.ValueKind != JsonValueKind.Number ||
+                        !property.Value.TryGetInt32(out _))
+                        throw new InvalidDataException("Update schema must be an integer.");
+                }
+                else if (property.Value.ValueKind != JsonValueKind.String)
+                    throw new InvalidDataException("Update manifest fields must be strings.");
+            }
+            if (expected.Count != 0)
+                throw new InvalidDataException("Update feed is incomplete.");
+            var manifest = doc.RootElement.Deserialize<DesktopUpdateManifest>()
+                ?? throw new InvalidDataException("Update feed is empty.");
+            ValidateManifest(manifest);
+            return manifest;
+        }
+        catch (Exception ex) when (ex is JsonException or System.Text.DecoderFallbackException)
+        {
+            throw new InvalidDataException("Update feed is not valid canonical UTF-8 JSON.", ex);
+        }
     }
 
 
@@ -157,6 +200,40 @@ internal sealed class DesktopUpdateService
             assetRoot + "LouderMe-Portable-v0.1.21.exe", new string('b', 64),
             "https://github.com/michels-lab/LouderME-Releases/releases/tag/louderme-android-v0.1.15-desktop-v0.1.21");
         ValidateManifest(good);
+        string json = JsonSerializer.Serialize(good);
+        if (ParseManifest(System.Text.Encoding.UTF8.GetBytes(json)) != good)
+            throw new InvalidOperationException("Canonical stable manifest failed round trip.");
+        foreach (var badJson in new[]
+        {
+            json.Insert(1, "\"schema\":1,"),
+            json.Insert(1, "\"installerSha256\":\"" + good.installerSha256 + "\","),
+            json.Replace("\"installerSha256\"", "\"InstallerSha256\""),
+            json.Insert(1, "\"InstallerSha256\":\"bad\","),
+            json.Insert(1, "\"unrecognized\":1,"),
+            json.Replace("\"schema\":1", "\"schema\":\"1\""),
+            json.Replace("\"channel\":\"stable\"", "\"channel\":null"),
+            json.Replace(",\"channel\":\"stable\"", ""),
+            "[]", "{}",
+            json + " {}"
+        })
+        {
+            try
+            {
+                _ = ParseManifest(System.Text.Encoding.UTF8.GetBytes(badJson));
+                throw new InvalidOperationException("Ambiguous/incomplete update feed accepted.");
+            }
+            catch (InvalidDataException) { }
+        }
+        byte[] invalidUtf8 = System.Text.Encoding.UTF8.GetBytes(json);
+        invalidUtf8[Array.IndexOf(invalidUtf8, (byte)'L')] = 0xff;
+        foreach (var invalid in new[] { invalidUtf8, new byte[MaxManifestBytes + 1], Array.Empty<byte>() })
+        {
+            try { _ = ParseManifest(invalid); throw new InvalidOperationException("Invalid feed bytes accepted."); }
+            catch (InvalidDataException) { }
+        }
+        DesktopUpdateSession.RunSelfTests(good);
+        DesktopUpdatePanelController.RunSelfTests(good);
+        Console.WriteLine("WINDOWS_UPDATE_MANIFEST_STRICT_CONTRACT_PASS");
         var badFeeds = new[]
         {
             good with { product = "Michel's Life" },
@@ -173,7 +250,8 @@ internal sealed class DesktopUpdateService
             good with { installerUrl = good.installerUrl.Replace("github.com", "github.com:8443") },
             good with { installerUrl = good.installerUrl.Replace("v0.1.21.exe", "v0.1.20.exe") },
             good with { releaseUrl = good.releaseUrl.Replace("android-v0.1.15", "android-v0.1.14") },
-            good with { versionName = "v0.1.21" }
+            good with { versionName = "v0.1.21" },
+            good with { versionName = "00.1.21" }
         };
         foreach (var bad in badFeeds)
         {
@@ -456,7 +534,7 @@ internal sealed class DesktopUpdateService
     private static Version ParseVersion(string value)
     {
         if (value is not null && System.Text.RegularExpressions.Regex.IsMatch(value, @"\A[0-9]+\.[0-9]+\.[0-9]+\z") &&
-            Version.TryParse(value, out var version))
+            Version.TryParse(value, out var version) && version.ToString(3) == value)
             return version;
 
         throw new InvalidDataException($"Invalid LouderMe version: {value}");

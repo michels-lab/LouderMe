@@ -5,9 +5,37 @@ import android.content.Context
 object AudioBoostStateStore {
     private const val PREFS = "louderme_audio_state"
 
-    fun read(context: Context): AudioEngineUiState {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return decode(runCatching<Map<String, *>> { prefs.all }.getOrDefault(emptyMap<String, Any?>()))
+    private val fields = setOf("status", "percent", "gain_db", "route", "implementation", "message")
+    private fun valid(values: Map<String, *>): Boolean =
+        values.keys.all { it in fields } &&
+        (values["percent"] as? Int)?.let { it in 100..300 } == true &&
+        (values["status"] as? String)?.let {
+            runCatching { AudioEngineStatus.valueOf(it) }.isSuccess
+        } == true
+
+    private fun recovered(percent: Int, reason: String) = AudioEngineUiState(
+        status = AudioEngineStatus.OFF, percent = percent,
+        gainDb = BoostLevelPolicy.targetGainDb(percent),
+        message = reason + " Enable Boost manually.",
+    )
+
+    fun read(context: Context): AudioEngineUiState = synchronized(DurableAudioPreferences.lock) {
+        if (DurableAudioPreferences.importPending(context))
+            return@synchronized recovered(DurableAudioPreferences.pendingSelection(context)?.percent ?: 100,
+                "Interrupted preferences import. Recover previous settings in About.")
+        val values = runCatching<Map<String, *>> {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all
+        }.getOrNull()
+        val history = DurableAudioPreferences.boost(context)
+        if (values != null && valid(values) && !DurableAudioPreferences.unconfirmed(PREFS))
+            return@synchronized decode(values)
+        if (values?.isEmpty() == true && !history.exists() &&
+            !DurableAudioPreferences.rawPrimary(context, PREFS).exists() &&
+            !DurableAudioPreferences.unconfirmed(PREFS))
+            return@synchronized decode(values)
+        val saved = history.recover()
+        recovered(saved ?: 100, if (saved != null) "Recovered saved Boost selection."
+            else "Saved Boost unavailable or damaged.")
     }
 
     /** SharedPreferences can contain legacy or malformed types. Never revive a
@@ -55,16 +83,32 @@ object AudioBoostStateStore {
     fun readForDisplay(context: Context): AudioEngineUiState =
         AudioRuntimeState.displayBoost(read(context), AudioRuntimeState.boost)
 
-    fun write(context: Context, state: AudioEngineUiState) {
-        val safe = normalizeForWrite(state)
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString("status", safe.status.name)
-            .putInt("percent", safe.percent)
-            .putFloat("gain_db", safe.gainDb.toFloat())
-            .putString("route", safe.outputRoute)
-            .putString("implementation", safe.implementation)
-            .putString("message", safe.message)
-            .apply()
-    }
+    fun write(context: Context, state: AudioEngineUiState, restoring: Boolean = false): Boolean =
+        synchronized(DurableAudioPreferences.lock) {
+            if (!restoring && DurableAudioPreferences.importPending(context))
+                return@synchronized false
+            val safe = normalizeForWrite(state)
+            val ok = runCatching {
+                val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val previous = prefs.all
+                // Never downgrade a newer schema, even during explicit restore.
+                check(previous.keys.all { it in fields })
+                val history = DurableAudioPreferences.boost(context)
+                if (valid(previous) && !DurableAudioPreferences.unconfirmed(PREFS))
+                    history.remember(previous["percent"] as Int)
+                else if (DurableAudioPreferences.rawPrimary(context, PREFS).exists())
+                    DurableAudioPreferences.preservePrimary(context, PREFS)
+                check(prefs.edit()
+                    .putString("status", safe.status.name)
+                    .putInt("percent", safe.percent)
+                    .putFloat("gain_db", safe.gainDb.toFloat())
+                    .putString("route", safe.outputRoute)
+                    .putString("implementation", safe.implementation)
+                    .putString("message", safe.message)
+                    .commit())
+                history.remember(safe.percent)
+                true
+            }.getOrDefault(false)
+            DurableAudioPreferences.writeResult(PREFS, ok)
+        }
 }

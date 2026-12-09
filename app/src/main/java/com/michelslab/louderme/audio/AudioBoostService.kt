@@ -180,7 +180,13 @@ class AudioBoostService : Service() {
             message = "Attaching audio engine…",
         )
 
-        publishState(starting)
+        if (!publishState(starting)) {
+            // A foreground-service start must still satisfy Android's foreground
+            // deadline even if persistence refused activation.
+            runCatching { startAsForeground(starting) }
+            failActivation(percent, "Preferences could not be saved safely. Boost is off.")
+            return
+        }
         if (runCatching { startAsForeground(starting) }.isFailure) {
             failActivation(percent, "Android blocked the foreground audio service. Enable Boost manually.")
             return
@@ -213,7 +219,10 @@ class AudioBoostService : Service() {
             message = result.message,
         )
 
-        publishState(state)
+        if (!publishState(state)) {
+            failActivation(percent, "Preferences could not be saved safely. Boost is off.")
+            return
+        }
 
         if (state.isRunning) {
             applyEqualizer()
@@ -317,10 +326,13 @@ class AudioBoostService : Service() {
         stopSelf()
     }
 
-    private fun publishState(candidate: AudioEngineUiState) {
-        val state = AudioBoostStateStore.normalizeForWrite(candidate)
+    private fun publishState(candidate: AudioEngineUiState): Boolean {
+        val requested = AudioBoostStateStore.normalizeForWrite(candidate)
+        val saved = AudioBoostStateStore.write(this, requested)
+        val state = if (saved || requested.isRunning) requested else requested.copy(
+            message = requested.message + " Preferences could not be saved.",
+        )
         lastState = state
-        AudioBoostStateStore.write(this, state)
         AudioRuntimeState.boost = state
 
         sendBroadcast(
@@ -333,6 +345,7 @@ class AudioBoostService : Service() {
                 .putExtra(AudioBoostContract.EXTRA_IMPLEMENTATION, state.implementation)
                 .putExtra(AudioBoostContract.EXTRA_MESSAGE, state.message)
         )
+        return saved
     }
 
     private fun publishEqualizerState(state: EqualizerUiState) {

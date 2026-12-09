@@ -4,6 +4,10 @@ on:
     paths:
       - 'tools/repository_file_auditor.py'
       - 'tools/test_repository_file_auditor.py'
+      - 'tools/file_governance_audit_proof.py'
+      - 'tools/file_steward_publish.py'
+      - 'tools/test_file_governance_audit_proof.py'
+      - 'tools/test_file_steward_publish.py'
       - 'tools/test_android_release_trigger_guard.py'
       - '.github/workflows/android-ci-release.yml'
       - '.michelslab/file-audit-policy.json'
@@ -27,6 +31,8 @@ jobs:
       - name: Test genuine app/release roles and reject foreign scientific cases
         run: |
           python3 tools/test_repository_file_auditor.py
+          python3 tools/test_file_governance_audit_proof.py
+          python3 tools/test_file_steward_publish.py
           python3 tools/test_android_release_trigger_guard.py
       - name: Audit tracked files without changing reports or the repository
         run: python3 tools/repository_file_auditor.py --repo . --no-write

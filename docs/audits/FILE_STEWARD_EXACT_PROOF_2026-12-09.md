@@ -1,0 +1,5 @@
+# LouderMe File Steward — source-bound proof
+
+Scope: generic file-governance evidence only, master issue [#87](https://github.com/michels-lab/Michel-Software-Standards/issues/87). Four reusable Python tools/tests are vendored exactly from Michel-Software-Standards commit 536bcf9cddfa9085bcc75f5abb5210fe2550c2ad; existing LouderMe classifier, product-domain tests, schedules and workflow name are preserved. No audio, driver, Android, Windows product behavior, distribution or release edits.
+
+The main workflow scans its exact event SHA and records the repository, fingerprint, run ID and attempt. Only the five local report paths can be published. A competing publication, moved source identity, foreign repository, invalid run attempt or unowned path blocks publication; do not relabel a later re-scan under the old event. The PR check uses read-only permissions and synthetic fixtures, not a live audit publication. The central master verifier must independently match a successful completed main workflow run, proof and current HEAD (or proven generated-only drift). A PR pass alone is not deployment acceptance. Physical device and release evidence remain separate.

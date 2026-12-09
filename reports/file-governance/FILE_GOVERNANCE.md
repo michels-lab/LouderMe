@@ -5,7 +5,7 @@ No file is auto-deleted or declared unused.
 
 ## Coverage
 
-Tracked: 414; classified: 409; readable documents: 137; above read cap: 1; findings: 1.
+Tracked: 414; classified: 409; readable documents: 137; above read cap: 1; findings: 0.
 
 ## File roles
 
@@ -27,7 +27,6 @@ Tracked: 414; classified: 409; readable documents: 137; above read cap: 1; findi
 
 ## Findings (human review required)
 
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 5 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, desktop/src/LouderMeDesktop/DesktopAudioSettings.cs, desktop/src/LouderMeDesktop/EqualizerApoEngine.cs, desktop/src/LouderMeDesktop/MainForm.cs, desktop/src/LouderMeDesktop/PortableAudioPreferences.cs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 05b65e05acc4ba20)
 
 Complete path → purpose/role/certainty list lives in FILE_GOVERNANCE.json. SUMMARY.json has counts only for master polling.
 A dated file, duplicate, or suspicious name is an **investigation candidate**, not unwanted material.

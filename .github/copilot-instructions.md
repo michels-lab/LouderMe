@@ -42,6 +42,10 @@ Do not list planned tests/builds/device checks as completed validation. If requi
 
 This managed block is cross-project policy. Repository-specific instructions may add stricter local rules outside this block, but they must not weaken or contradict it.
 
+## Every-Granada completion progress (mandatory 2026-11-19)
+
+Before and after each substantial work block tell the owner **overall estimated project completion XX%** for a finite acceptance-milestone route, checked/total milestones, phase, source/CI/release/physical acceptance separately and what is still missing. On each Granada update the child `.michelslab/project-progress.json`, its readable `docs/PROJECT_PROGRESS.md` and audit log, **and** master `reports/project-progress.json` + `reports/PROJECT_PROGRESS.md`. Verify central `main` commit; if impossible declare `MASTER_SYNC_BLOCKED` with reason and source SHA, not a fake synced state. Never invent a numeric percent when the baseline is missing; establish `baseline_pending` and audit it before the next task. Standard: `standards/PROJECT_PROGRESS_STANDARD.md` in the master. CI cannot prove a chat answer or physical account testing.
+
 ## Shared authority
 
 - Michel's Lab shared standards, product identity, governance, release and coordination rules are authoritative in `michels-lab/Michel-Software-Standards`.

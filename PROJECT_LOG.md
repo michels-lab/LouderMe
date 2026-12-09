@@ -1,3 +1,13 @@
+## 2026-12-08 — Granada reactivation: retire independent editions and fail-closed audio recovery
+
+- Owner explicitly reactivated source development and requested extensive Granada. The master admission PR [#130](https://github.com/michels-lab/Michel-Software-Standards/pull/130) is not yet integrated; its governance tests passed but an unrelated FoamLens progress record failed. No dispatch, publication, production signing, device installation or autonomous Granada Engine run.
+- Base `732c890e53c17ade9198850d24f0db35a450b3a7`; candidate implementation `b42f3bc1f5d16438f2c46aef1eb2534bbdcb2d9b`. Android now builds only Play/Direct, retains historical developer code/data and disables the private signing template. Windows rejects retired entry flags before UI or settings/audio access; installer no longer creates the obsolete shortcut and removes only that exact shortcut on update. Normal installed/rendered UI, APO, updater, signature and shipping-provenance gates retained. Actual external private signer repository state not inspected.
+- Android malformed SharedPreferences recovery now uses one typed snapshot, defaults invalid/missing active gain to 100% OFF, derives dB from accepted percent, retains valid 275/300% and prevents corrupt status from automatic boot/service restore. Windows malformed gain recovery likewise fails closed rather than clamping enabled invalid values to 300%; tests preserve legitimate 275/300. Windows output list now excludes duplicate/offline enumeration entries, retains missing selected ID as unavailable, and tests mixed available/unavailable duplicate IDs.
+- Validation: source transformations and review performed; new regression fixtures added, not yet executed on candidate at this log commit. No physical sound, signing, Store admission or final release claimed. No version bump. Prior release provenance remains below.
+- Baseline proposed: **3/12 = 25%** (previous unmeasured), [local progress](docs/PROJECT_PROGRESS.md); no milestone increment for pending candidate work. **MASTER_SYNC_BLOCKED** pending central admission/coordination and unrelated progress gate. Next: exact candidate PR Android/Windows CI, no merge while required gates fail; then reconcile #33, security #40 and authorized #48 laboratory path.
+
+---
+
 ## 2026-11-17 — Release estable Windows Desktop v0.1.21 publicado y unificado
 
 - **Solicitud explícita del propietario:** publicar el selector oscuro de audio probado en código. [PR fuente #183](https://github.com/michels-lab/LouderMe/pull/183) fusionada en commit `636cabe68b4840ff88836decb3fa01fedf5f8075`; versión Windows/Assembly/File `0.1.21`, notas `desktop/releases/v0.1.21.md`. Android Direct permanece **0.1.15, versionCode 16**, sin nueva compilación ni APK alterada.

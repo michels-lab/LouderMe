@@ -1,4 +1,4 @@
-"""Release version regression: stable Direct public APK and Developer override agree.
+"""Release version regression: both supported public channels use the declared version.
 
 The old Android CI hardcoded versionCode 13 while Gradle was ready for 14.
 This would fail a legitimate new signed release before any shipping QA.
@@ -26,13 +26,13 @@ def check_version_contract(gradle: str, workflow: str) -> tuple[str, int]:
     for required in (
         "RELEASE_VERSION_CODE: ${{ steps.version.outputs.version_code }}",
         "versionCode='$RELEASE_VERSION_CODE'",
-        "developerVersionCode=10001",
+        "RELEASE_VERSION_NAME: ${{ steps.version.outputs.version }}",
+        "versionName='$RELEASE_VERSION_NAME'",
         "test_louderme_android_version_contract.py",
     ):
         if required not in workflow:
             raise AssertionError("Android CI release package uses a stale/hardcoded version: " + required)
-    # Developer's separately pinned signed upgrade fixture legitimately uses
-    # code 10001. Reject fixed codes ONLY for the public Direct package.
+    # Reject fixed codes for the public package.
     if re.search(
         r"package: name='com\.michelslab\.louderme' versionCode='\d+'",
         workflow,

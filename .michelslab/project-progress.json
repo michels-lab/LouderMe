@@ -1,0 +1,113 @@
+{
+  "schema": "michels-lab-project-progress-v1",
+  "as_of": "2026-12-08",
+  "repository": "michels-lab/LouderMe",
+  "state": "measured",
+  "scope": "Finite LouderMe Windows and Android stable product route, including independent Windows audio and authorized store delivery; no universal compatibility claim.",
+  "progress_percent": 25,
+  "verified_milestones": 3,
+  "total_milestones": 12,
+  "previous_progress_percent": null,
+  "current_phase": "Reactivation authorized; candidate safe audio-state recovery and retired-edition cleanup, CI pending",
+  "source_merge_sha": "732c890e53c17ade9198850d24f0db35a450b3a7",
+  "candidate_source_sha": "b42f3bc1f5d16438f2c46aef1eb2534bbdcb2d9b",
+  "owner_acceptance": false,
+  "milestones": [
+    {
+      "id": "M01",
+      "goal": "Android Direct 0.1.15 signed production package and final installed render gate",
+      "verified": true,
+      "evidence": [
+        "https://github.com/michels-lab/LouderMe/actions/runs/44048560498",
+        "https://github.com/michels-lab/LouderMe/commit/56d9340b9c856ade36a1c3b423e815953ed4fa88"
+      ]
+    },
+    {
+      "id": "M02",
+      "goal": "Windows 0.1.21 Setup/Portable and installed runtime gate",
+      "verified": true,
+      "evidence": [
+        "https://github.com/michels-lab/LouderMe/actions/runs/44202331212",
+        "https://github.com/michels-lab/LouderMe/pull/183"
+      ]
+    },
+    {
+      "id": "M03",
+      "goal": "Stable unified distribution references and matching version manifests",
+      "verified": true,
+      "evidence": [
+        "https://github.com/michels-lab/LouderMe/blob/main/PROJECT_LOG.md",
+        "https://github.com/michels-lab/LouderME-Releases/releases/tag/louderme-android-v0.1.15-desktop-v0.1.21",
+        "https://github.com/michels-lab/LouderME-Releases/blob/main/louderme/latest.json",
+        "https://github.com/michels-lab/LouderME-Releases/blob/main/louderme-desktop/latest.json"
+      ],
+      "note": "Live feeds and source publisher success checked; no new download/re-hash of binaries in this campaign."
+    },
+    {
+      "id": "M04",
+      "goal": "Retire separately launchable Developer Editions and their build/release gates without data loss",
+      "verified": false,
+      "evidence": [],
+      "pending": "Candidate code; exact-head Android and Windows runtime QA and merge, external private runner retirement check."
+    },
+    {
+      "id": "M05",
+      "goal": "Safe saved Boost and endpoint state, 275/300 preservation, invalid restore fail closed",
+      "verified": false,
+      "evidence": [],
+      "pending": "Candidate source and regressions; exact-head QA, integration and target device restore."
+    },
+    {
+      "id": "M06",
+      "goal": "Android physical route, external playback, high gain, EQ/peak protection and lifecycle acceptance",
+      "verified": false,
+      "evidence": [],
+      "pending": "Authorized target Galaxy measurement; no physical run in chat."
+    },
+    {
+      "id": "M07",
+      "goal": "Windows physical endpoint/default/hotplug, volume/mute and APO audio/restart acceptance",
+      "verified": false,
+      "evidence": [],
+      "pending": "Real Windows target; no physical run in chat."
+    },
+    {
+      "id": "M08",
+      "goal": "Canonical identity, fixed About, measured splash/render geometry and current governance",
+      "verified": false,
+      "evidence": [],
+      "pending": "Investigate master drift against approved local assets; rendered QA."
+    },
+    {
+      "id": "M09",
+      "goal": "Historical Android signing artifact retirement and administrative secret access review",
+      "verified": false,
+      "evidence": [],
+      "pending": "Issue #40; metadata-only exact-ID retirement evidence and admin review."
+    },
+    {
+      "id": "M10",
+      "goal": "Android and Windows actual stable in-place update with preserved settings and verified provenance",
+      "verified": false,
+      "evidence": [],
+      "pending": "Signed exact package and installed updater on target; #33 final reconciliation."
+    },
+    {
+      "id": "M11",
+      "goal": "Independent Windows DSP route with signed driver, external-app PCM proof, safety and rollback",
+      "verified": false,
+      "evidence": [],
+      "pending": "Issue #48; signed authorized disposable VM, real route and production signing."
+    },
+    {
+      "id": "M12",
+      "goal": "Authorized production store delivery and updates for both platforms",
+      "verified": false,
+      "evidence": [],
+      "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
+    }
+  ],
+  "master_sync_status": "MASTER_SYNC_BLOCKED",
+  "master_sync_reason": "Main registry remains standby pending PR #130; existing unrelated FoamLens progress validation failure and active master claim. Do not overwrite other work or claim central integration.",
+  "next_action": "Validate candidate on exact head, integrate only after gates, reconcile master with owner claim and then validate physical audio."
+}

@@ -29,12 +29,14 @@ internal static class DesktopSettingsStore
             float v = i < source.Length ? source[i] : 0;
             eq[i] = float.IsFinite(v) ? Math.Clamp(v, -10, 10) : 0;
         }
+        // Corrupt/out-of-range persisted gain must never enable maximum amplification.
+        bool validBoost = settings.BoostPercent is >= 100 and <= 300;
         return new DesktopAudioSettings
         {
             OutputDeviceId = settings.OutputDeviceId is { Length: > 0 and <= 2048 } id &&
                 !string.IsNullOrWhiteSpace(id) ? id : null,
-            BoostEnabled = settings.BoostEnabled,
-            BoostPercent = Math.Clamp(settings.BoostPercent, 100, 300),
+            BoostEnabled = validBoost && settings.BoostEnabled,
+            BoostPercent = validBoost ? settings.BoostPercent : 100,
             EqualizerEnabled = settings.EqualizerEnabled,
             Preset = string.IsNullOrWhiteSpace(settings.Preset) ? "Flat" : settings.Preset,
             EqualizerGainsDb = eq
@@ -150,10 +152,28 @@ internal static class DesktopSettingsStore
             });
             var safe = LoadFromPath(stable);
             if (safe.OutputDeviceId is not null ||
-                safe.BoostPercent != 300 || safe.Preset != "Flat" ||
+                safe.BoostEnabled || safe.BoostPercent != 100 || safe.Preset != "Flat" ||
                 safe.EqualizerGainsDb[0] != 0 || safe.EqualizerGainsDb[1] != 0 ||
                 safe.EqualizerGainsDb[2] != -10 || safe.EqualizerGainsDb[6] != 10)
                 throw new InvalidOperationException("Nonfinite/invalid EQ values reached persistence.");
+
+            // Exercise actual legacy JSON read, not only normalization on save.
+            foreach (int invalid in new[] { -1, 99, 301, 999, int.MaxValue })
+            {
+                string corruptBoost = "{\"BoostEnabled\":true,\"BoostPercent\":" + invalid + "}";
+                File.WriteAllText(stable, corruptBoost);
+                var recovered = LoadFromPath(stable);
+                if (recovered.BoostEnabled || recovered.BoostPercent != 100 ||
+                    File.ReadAllText(stable) != corruptBoost)
+                    throw new InvalidOperationException("Malformed persisted Boost revived amplification.");
+            }
+            foreach (int valid in new[] { 275, 300 })
+            {
+                SaveToPath(stable, new DesktopAudioSettings { BoostEnabled = true, BoostPercent = valid });
+                var recovered = LoadFromPath(stable);
+                if (!recovered.BoostEnabled || recovered.BoostPercent != valid)
+                    throw new InvalidOperationException("Valid high-gain selection did not survive.");
+            }
 
             File.WriteAllText(stable, "{corrupt-owner-file");
             if (LoadFromPath(stable).BoostPercent != 100 ||

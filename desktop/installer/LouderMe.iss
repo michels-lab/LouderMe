@@ -60,8 +60,11 @@ Source: "{#PublishDir}\LouderMe.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\LouderMe"; Filename: "{app}\LouderMe.exe"; IconFilename: "{app}\LouderMe.exe"
-Name: "{autoprograms}\LouderMe Developer Edition"; Filename: "{app}\LouderMe.exe"; Parameters: "--developer"; IconFilename: "{app}\LouderMe.exe"
 Name: "{autodesktop}\LouderMe"; Filename: "{app}\LouderMe.exe"; IconFilename: "{app}\LouderMe.exe"; Tasks: desktopicon
+
+[InstallDelete]
+; Remove only our obsolete Start Menu shortcut on upgrade; preserve all data.
+Type: files; Name: "{autoprograms}\LouderMe Developer Edition.lnk"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:DesktopShortcut}"; GroupDescription: "{cm:AdditionalOptions}"; Flags: unchecked

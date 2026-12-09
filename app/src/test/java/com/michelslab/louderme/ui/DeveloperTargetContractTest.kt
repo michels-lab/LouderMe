@@ -37,12 +37,8 @@ class DeveloperTargetContractTest {
         assertEquals(202L, notes[1].updatedUtcMs)
     }
 
-    @Test fun developerDistributionNeverInheritsPublicPackage() {
-        if (BuildConfig.DEVELOPER_EDITION)
-            assertEquals("com.michelslab.louderme.developer", BuildConfig.APPLICATION_ID)
-        else {
-            assertFalse(BuildConfig.APPLICATION_ID.endsWith(".developer"))
-            assertEquals("com.michelslab.louderme", BuildConfig.APPLICATION_ID)
-        }
+    @Test fun supportedDistributionNeverActivatesRetiredEdition() {
+        assertFalse(BuildConfig.DEVELOPER_EDITION)
+        assertEquals("com.michelslab.louderme", BuildConfig.APPLICATION_ID)
     }
 }

@@ -1,3 +1,10 @@
+## Granada continuation — 2026-12-08: verified WDK lab kit, Android safety candidate
+
+- [#187](https://github.com/michels-lab/LouderMe/pull/187) integrated after four successful exact-head workflows. Real WDK compile and Desktop INF/CAT validation produced a self-verified unsigned-catalog driver/bridge/DSP/independent-source VM kit in [run 48197518307](https://github.com/michels-lab/LouderMe/actions/runs/48197518307); no installation, production signing or physical audio. Retained CI artifact only (expires 2026-12-16 UTC); not a release.
+- [#188](https://github.com/michels-lab/LouderMe/pull/188) source-only Android candidate. Limiter setup before gain, explicit disable, typed preferences, confirmed runtime state, band-plan validation, automatic restore refusal. 11 exact source blobs passed 2,112 local JVM assertions, no Android hardware. Old contradictory restore fixture corrected after 1/55 prior unit test failure. Final CI status in [project progress](PROJECT_PROGRESS.md). Stable public Android 0.1.15 / Windows 0.1.21 unchanged, distribution standby.
+
+---
+
 ## Current source and distribution boundary — 2026-12-08
 
 - Stable public release remains Android Direct **0.1.15** / Desktop **0.1.21**. See [official latest](https://github.com/michels-lab/LouderME-Releases/releases/latest) and [release provenance](../PROJECT_LOG.md). The November 12 statement below is historical, not the latest release.

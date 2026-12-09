@@ -8,9 +8,9 @@
   "verified_milestones": 3,
   "total_milestones": 12,
   "previous_progress_percent": 25,
-  "current_phase": "#186 native DSP and bridge integrated after exact-head CI. #187 route/relay/lab cleanup candidate; prior source revision native and host relay checks passed, converged exact-head validation pending.",
-  "source_merge_sha": "8a06e5fb912fff0508089a9553b73cb895558ace",
-  "candidate_source_sha": "95a68aa0e60805a7449d119f969906f87bd68c90",
+  "current_phase": "#187 route safety merged with 4/4 exact-head workflows; WDK INF/CAT and offline unsigned VM kit validated. #188 Android high-gain, EQ, runtime state and boot safety candidate; final exact-head CI pending.",
+  "source_merge_sha": "462e231701f51c3439316914d1a3b60dad2deadb",
+  "candidate_source_sha": "001d975fd91f497546a4aa0f4ae091f05fc2190c",
   "owner_acceptance": false,
   "milestones": [
     {
@@ -28,7 +28,7 @@
       "verified": true,
       "evidence": [
         "https://github.com/michels-lab/LouderMe/actions/runs/44202331212",
-        "https://github.com/michels-lab/LouderMe/pull/183"
+        "https://github.com/michels-lab/LouderMe/commit/636cabe68b4840ff88836decb3fa01fedf5f8075"
       ]
     },
     {
@@ -62,16 +62,25 @@
       "evidence": [
         "https://github.com/michels-lab/LouderMe/pull/185",
         "https://github.com/michels-lab/LouderMe/actions/runs/48191573934",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48191573860"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48191573860",
+        "https://github.com/michels-lab/LouderMe/pull/188",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48200378054",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48200941421",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48200941409"
       ],
-      "pending": "Integrated source and exact candidate QA passed; target device restoration remains pending."
+      "pending": "Previously integrated persisted gain fixes; #188 further rejects invalid restore/write, separates saved intent and live state, and checks foreground failures. Exact 11 source blobs compiled in local Kotlin/JVM harness (2,112 assertions); final Android CI and target restore remain pending."
     },
     {
       "id": "M06",
       "goal": "Android physical route, external playback, high gain, EQ/peak protection and lifecycle acceptance",
       "verified": false,
-      "evidence": [],
-      "pending": "Authorized target Galaxy measurement; no physical run in chat."
+      "evidence": [
+        "https://github.com/michels-lab/LouderMe/pull/188",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48200378054",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48200941421",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48200941409"
+      ],
+      "pending": "Candidate limiter-before-gain, explicit lower-level bypass, no repeated alternate backend probe, validated EQ map and typed settings; final exact-head CI and authorized physical Galaxy playback remain pending."
     },
     {
       "id": "M07",
@@ -85,7 +94,7 @@
       "goal": "Canonical identity, fixed About, measured splash/render geometry and current governance",
       "verified": false,
       "evidence": [],
-      "pending": "Investigate master drift against approved local assets; rendered QA."
+      "pending": "Read-only asset comparison verified master parent mark/lockup SHA drift on Android and legacy desktop files; desktop canonical lockup blob already matches master. Preserve approved design; actual rendered geometry and safe identity sync still pending."
     },
     {
       "id": "M09",
@@ -123,9 +132,10 @@
         "https://github.com/michels-lab/LouderMe/actions/runs/48197518307",
         "https://github.com/michels-lab/LouderMe/actions/runs/48197518373",
         "https://github.com/michels-lab/LouderMe/actions/runs/48197518420",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48197518299"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48197518299",
+        "https://github.com/michels-lab/LouderMe/commit/462e231701f51c3439316914d1a3b60dad2deadb"
       ],
-      "pending": "#186 integrated with both exact-head workflows successful. #187 source 95a68aa0e60805a7449d119f969906f87bd68c90; preceding 28efe81ad9a77a1d74caf1d4f9c9143fce4f515e native 3/3 and SysVAD derivation/host relay/frame-clock passed, WDK canceled on supersession. Exact-head: LouderME Virtual Render Driver Lab CI: pending (48197518307); Michel's Lab native audio DSP CI: queued (48197518373); LouderMe Android CI & Direct Release: queued (48197518420); LouderMe VM signed catalog source and trust boundary CI: success (48197518299). Signed disposable VM, independent physical route, rollback acceptance and production signing still pending."
+      "pending": "#187 all 4 exact-head workflows PASS and merged. WDK derived/compiled kernel SYS, Desktop INF/CAT tools and complete unsigned-catalog offline kit validated; Actions artifact metadata verified, not downloaded. Build merge-ref 27fb9cd65fb3b22eaa4f3a91b6e84403ea9b80d0 has exact PR parent; native source matches integrated merge, comparison differs only in documentation/governance. Signed disposable VM, independent real external PCM route, rollback and production signing still pending."
     },
     {
       "id": "M12",
@@ -135,7 +145,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "BASELINE_SYNCED_CONTINUATION_PENDING",
-  "master_sync_reason": "Source admission active, previous 3/12 receipt synchronized; continuation central receipt pending.",
-  "next_action": "Complete all exact-head #187 workflows including WDK lab compile; merge if green and current base safe. #40 administrative review and physical route acceptance remain separate."
+  "master_sync_status": "BASELINE_SYNCED",
+  "master_sync_reason": "Existing master admission and baseline synchronized; new source receipt to be recorded in master main in this campaign.",
+  "next_action": "Verify exact #188 CI, merge only if applicable checks green against current base; execute signed lab only in separately authorized disposable VM; keep #40 admin retirement independent."
 }

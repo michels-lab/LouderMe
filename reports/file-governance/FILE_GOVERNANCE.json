@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 406,
-  "classified_files_total": 401,
-  "docs_content_inspected": 131,
+  "tracked_files_total": 407,
+  "classified_files_total": 402,
+  "docs_content_inspected": 132,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 7,
     "config": 23,
-    "document": 123,
+    "document": 124,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "7efe4916606d41b22c0a436ee393224eed7347c58108d2799b73347c8ea140c1",
-  "evidence_fingerprint": "cc1286c8f650da61d54f35edaa1a9ead22835059c2f98b509619bc794c5471f9",
+  "inventory_fingerprint": "1947569689c4b8c7e444630cdcf807b83162891e485d373df1be4fc8f3fd10b0",
+  "evidence_fingerprint": "ae3dafa176c131fd551ce5fdeb955d9189ef4ff2f5e7a9672aa1014ab887dd09",
   "files": [
     {
       "path": ".gitattributes",
@@ -131,14 +131,14 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "5358f7e9f88f00d43e8b6cc29e11798bb0833507"
+      "blob": "27c01fdc5fbe1ca571426875989a3af62db15a86"
     },
     {
       "path": ".github/workflows/native-virtual-device-ci.yml",
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "c4addafcfae9ea23bc83476c0e38387f4e8643f5"
+      "blob": "78d70d2a938061cb3aca6a3a9c1f74edaf0d82eb"
     },
     {
       "path": ".github/workflows/native-vm-catalog-trust-ci.yml",
@@ -152,7 +152,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "8ce4f26523af9eeb0543f46ee119b8cca0ecdba5"
+      "blob": "65e74438ed2260e7efafeb686147f6fa3bed4b7b"
     },
     {
       "path": ".github/workflows/play-store-aab-preflight.yml",
@@ -1975,6 +1975,13 @@
       "blob": "25209c2c69696a4936251301fd74b1cf4466954a"
     },
     {
+      "path": "docs/audits/GRANADA_2026-12-09_NATIVE_KIT_PROVENANCE.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "ce5a9830d532e020d6ed5dd3ffcc3ab978e933f7"
+    },
+    {
       "path": "docs/audits/GRANADA_2026-12-09_WINDOWS_LISTENING_SAFETY.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -2224,7 +2231,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "517ff22d035de62ccad4ac31d87ee1217b635e6f"
+      "blob": "59feb818fd1fca628c5fb17728faa30b68efd861"
     },
     {
       "path": "native/virtual-driver/SignedLabCatalogGuard.ps1",
@@ -2259,7 +2266,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f8995d6802fc6348ff038840206907d65c07f57d"
+      "blob": "cd4fa499cb2c01a17922d8a97147a4e537cae12c"
     },
     {
       "path": "native/virtual-driver/package_wdk_lab.py",
@@ -2301,7 +2308,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "d65e5abfa90524c3113d7f1a2f740863afd88309"
+      "blob": "35e9a6cd3dc6550b90419124ec109242693c78b1"
     },
     {
       "path": "native/virtual-driver/test_DefaultRenderGuard.ps1",
@@ -2329,7 +2336,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "9f96c0621dd5dd9d45654ce715016ea62ae8cb56"
+      "blob": "d51374c4ad75ca7faeb7655f5c41a340e05f442b"
     },
     {
       "path": "native/virtual-driver/test_LabProcessGuard.ps1",
@@ -2399,7 +2406,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "029ab28479dde178baa51a8ed503b7aa64cdcdb1"
+      "blob": "a54b9c6b51f3fc2a2c8e8a8e0ab6a8adaa3b8e76"
     },
     {
       "path": "native/virtual-driver/tests/test_pcm_frame_clock_host.cpp",
@@ -2427,7 +2434,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "0abb33dd17cb5e47ce552dcc2af66a6155e42e47"
+      "blob": "8e581f32077e385d564bb186c4c46b05dab4675f"
     },
     {
       "path": "native/virtual-driver/validate_lab_package.ps1",
@@ -2838,11 +2845,11 @@
   ],
   "findings": [
     {
-      "id": "882c5f9a5b9b640c",
+      "id": "28586b70fbb11cc4",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "1 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json",
+      "observation": "9 implementation/config paths changed since this log's last commit; examples: .github/workflows/native-physical-lab-manual.yml, .github/workflows/native-virtual-device-ci.yml, .github/workflows/native-vm-testkit-ci.yml, .michelslab/project-progress.json, native/virtual-driver/build_vm_testkit.py, native/virtual-driver/run_disposable_lab.ps1",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

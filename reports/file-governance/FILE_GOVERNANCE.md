@@ -5,7 +5,7 @@ No file is auto-deleted or declared unused.
 
 ## Coverage
 
-Tracked: 406; classified: 401; readable documents: 131; above read cap: 1; findings: 1.
+Tracked: 407; classified: 402; readable documents: 132; above read cap: 1; findings: 1.
 
 ## File roles
 
@@ -16,7 +16,7 @@ Tracked: 406; classified: 401; readable documents: 131; above read cap: 1; findi
 | bitacora | 2 |
 | build_script | 7 |
 | config | 23 |
-| document | 123 |
+| document | 124 |
 | index | 7 |
 | installer_metadata | 1 |
 | license | 1 |
@@ -27,7 +27,7 @@ Tracked: 406; classified: 401; readable documents: 131; above read cap: 1; findi
 
 ## Findings (human review required)
 
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 1 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 882c5f9a5b9b640c)
+- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 9 implementation/config paths changed since this log's last commit; examples: .github/workflows/native-physical-lab-manual.yml, .github/workflows/native-virtual-device-ci.yml, .github/workflows/native-vm-testkit-ci.yml, .michelslab/project-progress.json, native/virtual-driver/build_vm_testkit.py, native/virtual-driver/run_disposable_lab.ps1. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 28586b70fbb11cc4)
 
 Complete path → purpose/role/certainty list lives in FILE_GOVERNANCE.json. SUMMARY.json has counts only for master polling.
 A dated file, duplicate, or suspicious name is an **investigation candidate**, not unwanted material.

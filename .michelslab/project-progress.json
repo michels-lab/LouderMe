@@ -179,7 +179,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "BASELINE_SYNCED",
-  "master_sync_reason": "33% baseline verified centrally; current integrated receipt to reconcile with master dashboard.",
+  "master_sync_status": "synchronized",
+  "master_sync_reason": "Central JSON and Markdown verified live on master main 5d1d43388ae237da05615855eb7a2ad3adfdf958; source merge 0e3afed220d1ef8fc843321d71e5d0a14d9cd14c, receipt fd8a13779cc8c075b17a39e4d53127055d3c7533, 4/12=33%.",
   "next_action": "Continue #192 independent export/restore and Android recovery generations; sync latest master managed contract; authorized physical audio and in-place upgrades, signed VM native route, #40 administrative review. Distribution standby."
 }

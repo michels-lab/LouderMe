@@ -37,6 +37,7 @@ internal sealed class MainForm : Form
     private bool _diagnosticRunning;
     private bool _connectingEngine;
     private bool _closingForProbe;
+    private CancellationTokenSource? _nativeCheckCancellation;
     private ApoListeningProbe? _activeListeningProbe;
     private ApoListeningEvidence? _lastAudioTestEvidence;
     private bool _startupProbeRecoveryBlocked;
@@ -151,6 +152,7 @@ internal sealed class MainForm : Form
                     }
                 }
             }
+            _nativeCheckCancellation?.Cancel();
             _updateController.Close();
             if (AudioEditBlocked) return;
             // Commit ordinary pending edits only with no probe owning APO.
@@ -167,6 +169,7 @@ internal sealed class MainForm : Form
         if (disposing)
         {
             _closingForProbe = true;
+            _nativeCheckCancellation?.Cancel();
             _updateController?.Close();
             if (_activeListeningProbe is { } probe)
             {
@@ -1934,13 +1937,16 @@ internal sealed class MainForm : Form
 
     private async Task CheckNativeRouteAsync()
     {
-        if (!StorePackageContext.IsPackaged) return;
+        if (!StorePackageContext.IsPackaged || _closingForProbe || _nativeCheckCancellation is not null) return;
+        using var cancellation = new CancellationTokenSource();
+        _nativeCheckCancellation = cancellation;
         _nativeRouteCheckAction.Enabled = false;
         _engineStatus.ForeColor = Muted;
         _engineStatus.Text = "Inspecting native endpoint (read-only)…";
         try
         {
-            var status = await NativeRouteReadiness.CheckAsync();
+            var status = await NativeRouteReadiness.CheckAsync(cancellation.Token);
+            if (_closingForProbe || IsDisposed || Disposing || cancellation.IsCancellationRequested) return;
             _engineStatus.ForeColor = Gold;
             _engineStatus.Text = status.Message;
         }
@@ -1948,12 +1954,17 @@ internal sealed class MainForm : Form
         {
             // Never reveal raw endpoint IDs or turn diagnostic exceptions
             // into a success claim. The UI cannot start audio.
-            _engineStatus.ForeColor = Red;
-            _engineStatus.Text = "Native read-only check failed. Boost/EQ stays disabled.";
+            if (!_closingForProbe && !IsDisposed && !Disposing)
+            {
+                _engineStatus.ForeColor = Red;
+                _engineStatus.Text = "Native read-only check failed. Boost/EQ stays disabled.";
+            }
         }
         finally
         {
-            _nativeRouteCheckAction.Enabled = true;
+            _nativeCheckCancellation = null;
+            if (!_closingForProbe && !IsDisposed && !Disposing)
+                _nativeRouteCheckAction.Enabled = true;
         }
     }
 

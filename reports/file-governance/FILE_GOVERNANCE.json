@@ -21,12 +21,10 @@
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1
-  },
-  "finding_total": 1,
-  "inventory_fingerprint": "b14e88a935c0ec96a784e7121d73ce269b6a0596caf5ff7aff016def8e694a33",
-  "evidence_fingerprint": "cc1286c8f650da61d54f35edaa1a9ead22835059c2f98b509619bc794c5471f9",
+  "finding_counts": {},
+  "finding_total": 0,
+  "inventory_fingerprint": "280d9a8616744509302eedc496f9fbef577ff8d5f97212547873403db1e5adfd",
+  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "files": [
     {
       "path": ".gitattributes",
@@ -236,7 +234,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "209482f155d2f440e51c5cca9fd2eee03f6f5e59"
+      "blob": "11738b359a42cde9efb2a33151722cf9690f5914"
     },
     {
       "path": ".michelslab/project.yml",
@@ -278,14 +276,14 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "f3033a6fc48b086744680bbacf4ddebe01c189ad"
+      "blob": "55281a11be20e7e681d6166312f2799f904c8777"
     },
     {
       "path": "README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "dcddc893dde3c7bfd11a8ee7e79a0427104b3b3f"
+      "blob": "05e614cbf739ca147f7a7a256315d79b9a4544a7"
     },
     {
       "path": "app/build.gradle.kts",
@@ -1412,7 +1410,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "d4d831dc347281fb4ebcefd69741308c7ec6e28e"
+      "blob": "b1f352d69c0465e48cc1fba8e233ab02f611ee2f"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",
@@ -1440,7 +1438,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "5fa5d515b063d6ca2bc239a4bef725280d54ef9d"
+      "blob": "93f9d22d985e203c1ec9ccce096a1cab476b7549"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -2892,17 +2890,7 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [
-    {
-      "id": "882c5f9a5b9b640c",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "PROJECT_LOG.md",
-      "observation": "1 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    }
-  ],
+  "findings": [],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

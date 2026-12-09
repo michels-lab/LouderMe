@@ -560,6 +560,7 @@ internal static class Program
                     queueRecovery.OnHealthyWrite();
                     Interlocked.Add(ref processedFrames, sourceFrames);
                     Interlocked.Add(ref outputFrames, convertedLength / outputFormat.BlockAlign);
+                    if (pcmGate.IsOpen) liveControlQueue.ConfirmPacketQueued();
                 }
                 catch (Exception error)
                 {
@@ -651,7 +652,7 @@ internal static class Program
                     }) { IsBackground = true, Name = "LouderMe-Lab-Controls" };
                     controlReader.Start();
                     Console.WriteLine("LAB live controls: boost 100..300 | eq off | eq seven comma-separated dB values | reset");
-                    Console.WriteLine("Tagged GUI controls report applied only after the native PCM callback has used their command.");
+                    Console.WriteLine("Tagged GUI controls report applied only after processed PCM is admitted to the render queue.");
                     Console.WriteLine("Changes are applied on the next capture callback; no UI/console thread touches DSP.");
                 }
                 if (provePhysicalRoute)
@@ -702,11 +703,11 @@ internal static class Program
                     routeGuard.RequireSafe();
                     if (renderStop.IsStopped)
                         throw new AudioRouteRecoverableException("Physical renderer stopped before requested shutdown.");
-                    // Only the audio callback publishes LastAppliedRequestId.
+                    // Only an accepted PCM packet publishes LastQueuedRequestId.
                     // The console thread performs all stdout writes; no I/O
                     // or managed allocations are added to the PCM callback.
-                    long appliedId = liveControlQueue.LastAppliedRequestId;
-                    if (appliedId > lastNotifiedControlId)
+                    long appliedId = liveControlQueue.LastQueuedRequestId;
+                    if (pcmGate.IsOpen && appliedId > lastNotifiedControlId)
                     {
                         Console.WriteLine($"NATIVE_CONTROL_APPLIED id={appliedId}");
                         lastNotifiedControlId = appliedId;

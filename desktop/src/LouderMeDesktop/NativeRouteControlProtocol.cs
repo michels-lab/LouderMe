@@ -3,8 +3,8 @@ using System.Globalization;
 namespace LouderMeDesktop;
 
 // Local, opt-in bridge standard input/output protocol. Receipt acknowledgement
-// means native DSP setters ran on the WASAPI capture callback (not that the
-// output device or a third-party app produced audible sound).
+// means a packet processed with the selected native DSP command was admitted
+// to the render queue (not that an output device produced audible sound).
 internal enum NativeControlReceiptKind { Queued, Applied, Rejected }
 
 internal readonly record struct NativeControlReceipt(long Id, NativeControlReceiptKind Kind);

@@ -29,6 +29,8 @@ internal sealed class DspControlMailbox
     private long _applied;
     private long _superseded;
     private long _lastAppliedRequestId; // 0 = legacy untracked command
+    private long _lastQueuedRequestId; // successful processing AND queue admission
+    public long LastQueuedRequestId => Interlocked.Read(ref _lastQueuedRequestId);
 
     public long LastAppliedRequestId => Interlocked.Read(ref _lastAppliedRequestId);
     public long Published => Interlocked.Read(ref _published);
@@ -64,6 +66,11 @@ internal sealed class DspControlMailbox
         Interlocked.Increment(ref _applied);
         return true;
     }
+
+    // Only the PCM callback calls this AFTER successful native processing,
+    // format conversion and queue admission. Setters alone cannot complete UI.
+    public void ConfirmPacketQueued() =>
+        Interlocked.Exchange(ref _lastQueuedRequestId, LastAppliedRequestId);
 
     public static void RunSelfTests()
     {
@@ -172,9 +179,22 @@ internal sealed class DspControlMailbox
             receiptQueue.LastAppliedRequestId != 42 ||
             receiptQueue.Superseded != 1 || receiptQueue.Applied != 1)
             throw new InvalidOperationException("Tagged DSP receipt was not tied to the applied callback.");
+        if (receiptQueue.LastQueuedRequestId != 0)
+            throw new InvalidOperationException("Setter-only command forged a queued PCM receipt.");
+        // A dropped packet has no ConfirmPacketQueued call. The next
+        // successful packet can acknowledge only the current DSP command.
+        receiptQueue.Publish(175, false, new float[7], 43);
+        receiptQueue.ApplyPending(engine);
+        if (receiptQueue.LastQueuedRequestId != 0)
+            throw new InvalidOperationException("Dropped packet confirmed a command.");
+        engine.Process(samples, samples.Length, 2);
+        receiptQueue.ConfirmPacketQueued();
+        if (receiptQueue.LastQueuedRequestId != 43)
+            throw new InvalidOperationException("Accepted PCM did not acknowledge exact surviving command.");
         receiptQueue.Publish(100, false, new float[7]); // legacy command has no ID
         receiptQueue.ApplyPending(engine);
-        if (receiptQueue.LastAppliedRequestId != 0)
+        receiptQueue.ConfirmPacketQueued();
+        if (receiptQueue.LastAppliedRequestId != 0 || receiptQueue.LastQueuedRequestId != 0)
             throw new InvalidOperationException("Legacy DSP command retained a prior receipt.");
 
         Console.WriteLine(

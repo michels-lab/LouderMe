@@ -280,7 +280,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "MASTER_SYNC_BLOCKED",
-  "master_sync_reason": "Final merged child report committed; central verification pending.",
+  "master_sync_status": "synchronized",
+  "master_sync_reason": "Verified live master ef8c4e6cec62bfe8904964a5da89f9c180b36800; matching final integrated phase, merge, exact candidate and 4/12 progress.",
   "next_action": "Windows-first: re-evaluate ready non-overlapping master tasks at fresh claim; native signed disposable VM and physical PCM/EQ/rollback, target update acceptance remain separate. Android feature/distribution hold."
 }

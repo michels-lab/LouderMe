@@ -399,6 +399,28 @@ internal sealed class MainForm : Form
         if (!_aboutAction.Visible || !windowBounds.Contains(
                 _aboutAction.RectangleToScreen(_aboutAction.ClientRectangle)))
             throw new InvalidOperationException("About disappeared while workspace scrolled.");
+
+        foreach (string name in new[] { "export-audio-preferences", "import-audio-preferences" })
+        {
+            var button = Controls.Find(name, true).OfType<Button>().SingleOrDefault()
+                ?? throw new InvalidOperationException("Preference backup action is missing.");
+            viewport.ScrollControlIntoView(button);
+            Application.DoEvents();
+            var visible = Rectangle.Intersect(button.RectangleToScreen(button.ClientRectangle),
+                viewport.RectangleToScreen(viewport.ClientRectangle));
+            if (!button.Visible || !button.Enabled || visible.Width < button.ClientSize.Width - 4 ||
+                visible.Height < button.ClientSize.Height - 4)
+                throw new InvalidOperationException("Preference backup action is not reachable: " + name);
+        }
+        if (DesktopSettingsStore.InstalledLegacyFixtureRequested)
+        {
+            DesktopSettingsStore.VerifyInstalledLegacyFixture();
+            if (_boost.Value != 275 || _boostEnabled.Checked || _eqEnabled.Checked ||
+                _preset.SelectedItem as string != "Custom" ||
+                !_eqBands.Select(band => (float)band.Value).SequenceEqual(
+                    new float[] { -8, -4, 0, 1, 3, 5, 7 }))
+                throw new InvalidOperationException("Installed UI lost the synthetic previous-version selections.");
+        }
     }
 
     // Wheel scrolling must work even while a nested slider/button has focus.
@@ -1001,7 +1023,8 @@ internal sealed class MainForm : Form
                 Math.Max(210, card.ClientSize.Width - card.Padding.Horizontal - 22), 0);
         var backupActions = new FlowLayoutPanel
         {
-            AutoSize = true, WrapContents = true, Dock = DockStyle.Top,
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = true, Dock = DockStyle.Top,
             Margin = new Padding(0, 12, 0, 0)
         };
         var export = Button("Export audio preferences", Cyan);
@@ -1012,6 +1035,9 @@ internal sealed class MainForm : Form
         import.Click += (_, _) => ImportAudioPreferences();
         backupActions.Controls.Add(export);
         backupActions.Controls.Add(import);
+        card.ClientSizeChanged += (_, _) =>
+            backupActions.MaximumSize = new Size(
+                Math.Max(210, card.ClientSize.Width - card.Padding.Horizontal - 22), 0);
         layout.SetColumnSpan(backupActions, 2);
         layout.Controls.Add(backupActions, 0, 3);
         root.Controls.Add(card);
@@ -1030,6 +1056,7 @@ internal sealed class MainForm : Form
             Title = "Export audio preferences to a new file",
             Filter = "LouderMe preferences (*.lmprefs)|*.lmprefs",
             DefaultExt = "lmprefs", AddExtension = true, OverwritePrompt = false,
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
             FileName = "LouderMe-audio-settings-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".lmprefs"
         };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
@@ -1040,7 +1067,7 @@ internal sealed class MainForm : Form
                 "It does not include device identity, active effects or startup consent.",
                 "LouderMe preferences", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             MessageBox.Show(this, "Export not verified. Choose a new writable filename. Existing files are preserved.",
                 "LouderMe preferences", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -1092,7 +1119,7 @@ internal sealed class MainForm : Form
             MessageBox.Show(this, "Preferences restored with Boost and EQ disabled. Enable effects manually.",
                 "LouderMe preferences", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             MessageBox.Show(this, "Restore not completed. " + ex.Message,
                 "LouderMe preferences", MessageBoxButtons.OK, MessageBoxIcon.Warning);

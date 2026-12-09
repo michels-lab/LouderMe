@@ -261,6 +261,24 @@ internal sealed class EqualizerApoEngine
             var ready = engine.GetStatus(settings);
             if (!ready.Configured || !ready.MatchesSettings)
                 throw new InvalidOperationException("Applied settings are not detected.");
+            if (engine.ManagedRouteIsNeutralForRestore())
+                throw new InvalidOperationException("Active boosted APO allowed preferences import.");
+            var neutral = new DesktopAudioSettings { BoostEnabled = false, EqualizerEnabled = false };
+            engine.Apply(neutral);
+            if (!engine.ManagedRouteIsNeutralForRestore())
+                throw new InvalidOperationException("Neutral managed route blocked preferences import.");
+            var neutralBytes = File.ReadAllText(engine.LouderMeConfigPath);
+            File.AppendAllText(engine.LouderMeConfigPath, "# external change\n");
+            if (engine.ManagedRouteIsNeutralForRestore())
+                throw new InvalidOperationException("Changed APO route was treated as known neutral.");
+            File.WriteAllText(engine.LouderMeConfigPath, neutralBytes);
+            File.Delete(engine.LouderMeConfigPath);
+            bool missingRejected = false;
+            try { engine.ManagedRouteIsNeutralForRestore(); }
+            catch (IOException) { missingRejected = true; }
+            if (!missingRejected)
+                throw new InvalidOperationException("Missing active include target allowed import.");
+            engine.Apply(settings);
             var applied = File.ReadAllText(engine.MainConfigPath);
             if (!applied.Contains("# Existing third-party filters") ||
                 !EqualizerApoConfigBuilder.HasActiveInclude(applied))

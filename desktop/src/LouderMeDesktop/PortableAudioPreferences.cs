@@ -130,7 +130,7 @@ internal static class PortableAudioPreferences
     public static string Describe(DesktopAudioSettings settings) =>
         $"Boost {settings.BoostPercent}% · {settings.Preset}\n" +
         "60 / 150 / 400 / 1k / 2.5k / 6k / 12k Hz: " +
-        string.Join(", ", settings.EqualizerGainsDb.Select(v => v.ToString("0.##", CultureInfo.InvariantCulture))) + " dB";
+        string.Join(", ", settings.EqualizerGainsDb.Select(v => v.ToString("R", CultureInfo.InvariantCulture))) + " dB";
 
     internal static void RunContractSelfTests()
     {

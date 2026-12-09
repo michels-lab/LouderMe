@@ -157,7 +157,16 @@ internal static class DesktopSettingsStore
         {
             string target = Path.GetFullPath(path);
             string first = RecoveryPath(target, 1), second = RecoveryPath(target, 2);
-            if (File.Exists(first) && File.Exists(second)) return;
+            var existingFirst = ReadCandidate(first);
+            var existingSecond = ReadCandidate(second);
+            if (existingFirst.State == ReadState.Valid && existingSecond.State == ReadState.Valid)
+                return;
+            if (existingFirst.State != ReadState.Missing && existingSecond.State != ReadState.Missing)
+            {
+                loaded.Settings!.RecoveryNotice =
+                    "Preferences loaded, but recovery copies are damaged or incompatible. Export a separate backup.";
+                return;
+            }
             using var writer = new FileStream(target + ".lock", FileMode.OpenOrCreate,
                 FileAccess.ReadWrite, FileShare.None);
             var current = ReadCandidate(target);
@@ -174,6 +183,10 @@ internal static class DesktopSettingsStore
             if (older.State == ReadState.Missing && latest.State == ReadState.Valid)
                 PublishBytes(second, latest.Bytes!);
             // A read never overwrites an invalid/incompatible existing backup.
+            if (ReadCandidate(first).State != ReadState.Valid ||
+                ReadCandidate(second).State != ReadState.Valid)
+                loaded.Settings!.RecoveryNotice =
+                    "Preferences loaded, but recovery copies are not both valid. Export a separate backup.";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -319,6 +332,35 @@ internal static class DesktopSettingsStore
             }
             finally { CleanupStage(primaryStage); }
         }
+    }
+
+    internal static bool InstalledLegacyFixtureRequested =>
+        !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("LOUDERME_QA_LEGACY_SHA256"));
+
+    // Only the explicitly seeded GitHub-hosted runner profile is eligible.
+    // Ordinary --check-settings-contract remains isolated in temporary fixtures.
+    internal static void VerifyInstalledLegacyFixture()
+    {
+        if (!InstalledLegacyFixtureRequested) return;
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" ||
+            Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted")
+            throw new InvalidOperationException("Installed legacy profile test is restricted to hosted CI.");
+        string expected = Environment.GetEnvironmentVariable("LOUDERME_QA_LEGACY_SHA256")!;
+        string marker = Path.Combine(DirectoryPath, ".ci-legacy-preference-fixture");
+        if (expected.Length != 64 || expected.Any(c => !"0123456789abcdef".Contains(c)) ||
+            !File.Exists(marker) || File.ReadAllText(marker) != expected)
+            throw new InvalidOperationException("Synthetic upgrade fixture marker mismatch.");
+        byte[] original = File.ReadAllBytes(SettingsPath);
+        string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(original)).ToLowerInvariant();
+        if (hash != expected) throw new InvalidOperationException("Legacy primary changed during setup.");
+        var value = Load();
+        if (value.BoostEnabled || value.EqualizerEnabled || value.BoostPercent != 275 ||
+            value.OutputDeviceId is not null || value.Preset != "Custom" ||
+            !value.EqualizerGainsDb.SequenceEqual(new float[] {-8, -4, 0, 1, 3, 5, 7}) ||
+            !File.ReadAllBytes(SettingsPath).AsSpan().SequenceEqual(original) ||
+            !File.ReadAllBytes(RecoveryPath(SettingsPath, 1)).AsSpan().SequenceEqual(original) ||
+            !File.ReadAllBytes(RecoveryPath(SettingsPath, 2)).AsSpan().SequenceEqual(original))
+            throw new InvalidOperationException("Installed legacy settings did not survive migration.");
     }
 
     // Device-free tests on unique test paths, never the actual user profile.
@@ -483,9 +525,13 @@ internal static class DesktopSettingsStore
             File.WriteAllText(duplicate, "{\"BoostEnabled\":true,\"BoostEnabled\":false}");
             if (LoadFromPath(duplicate).BoostEnabled || LoadFromPath(duplicate).EqualizerEnabled)
                 throw new InvalidOperationException("Duplicate JSON keys accepted.");
+            if (File.ReadAllText(RecoveryPath(durable, 1) + ".unreadable") != "{broken-newest")
+                throw new InvalidOperationException("Corrupt recovery original was not preserved.");
+            File.WriteAllText(RecoveryPath(durable, 1), "{broken-again");
             File.WriteAllText(RecoveryPath(durable, 2), "{broken-older");
             File.Delete(durable);
             if (LoadFromPath(durable).BoostEnabled || LoadFromPath(durable).EqualizerEnabled ||
+                LoadFromPath(durable).BoostPercent != 100 ||
                 LoadFromPath(durable).RecoveryNotice is null)
                 throw new InvalidOperationException("Both bad backups did not fail closed.");
             // The exact v0.1.19 serializer has only five fields. #193

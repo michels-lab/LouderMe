@@ -8,7 +8,7 @@
   "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 33,
-  "current_phase": "#208 native seven-band selective direct EQ and stricter independent PCM evidence candidate; first candidate native Windows/Linux and 21 actual managed/native numeric cases PASS, follow-up WDK stale fixture count corrected; final exact CI 48382885173 in_progress; 48382884936 in_progress; 48382884991 in_progress; 48382884993 in_progress. Signed VM/external-app EQ/physical audio and stable updates pending.",
+  "current_phase": "#208 native seven-band selective direct EQ and stronger independent PCM evidence candidate; final exact native Windows/Linux and 21/21 managed/native cases PASS, WDK derivation guard repaired and PASS; exact CI 48382885173 in_progress; 48382884991 in_progress; 48382884936 success; 48382884993 in_progress. Signed VM/external-app EQ/physical audio and stable updates pending.",
   "source_merge_sha": "a10be517519b625d6aad5093c5ff33ee1a5afbde",
   "candidate_source_sha": "063c8e817e0493168b071fb49e7eef475fc0076b",
   "owner_acceptance": false,
@@ -279,9 +279,10 @@
         "https://github.com/michels-lab/LouderMe/actions/runs/48382885173",
         "https://github.com/michels-lab/LouderMe/actions/runs/48382884936",
         "https://github.com/michels-lab/LouderMe/actions/runs/48382884991",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48382884993"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48382884993",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48382884936/job/148585405622"
       ],
-      "pending": "#208 native seven-band selective direct EQ and stricter independent PCM evidence candidate; first candidate native Windows/Linux and 21 actual managed/native numeric cases PASS, follow-up WDK stale fixture count corrected; final exact CI 48382885173 in_progress; 48382884936 in_progress; 48382884991 in_progress; 48382884993 in_progress. Signed VM/external-app EQ/physical audio and stable updates pending."
+      "pending": "#208 native seven-band selective direct EQ and stronger independent PCM evidence candidate; final exact native Windows/Linux and 21/21 managed/native cases PASS, WDK derivation guard repaired and PASS; exact CI 48382885173 in_progress; 48382884991 in_progress; 48382884936 success; 48382884993 in_progress. Signed VM/external-app EQ/physical audio and stable updates pending."
     },
     {
       "id": "M12",
@@ -291,7 +292,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "synchronized",
-  "master_sync_reason": "Verified live master 58faa2350af2984fe71c0d9ddeab27c2dec1d014; matching phase, merge, exact candidate and 4/12 progress.",
+  "master_sync_status": "MASTER_SYNC_BLOCKED",
+  "master_sync_reason": "Final candidate CI receipt committed; central verification pending.",
   "next_action": "Converge immutable #208 exact CI; inspect failure if any and merge only applicable green checks. Signed disposable VM and independent external-app EQ/physical gain/rollback and real stable updates remain separate. Android feature/distribution held."
 }

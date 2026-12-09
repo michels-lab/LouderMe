@@ -1,6 +1,12 @@
 # LouderMe — project progress (2026-12-09 Monterrey)
 
-**33% → 33% (4/12 acceptance milestones).** #208 native seven-band selective direct EQ and stricter independent PCM evidence candidate; first candidate native Windows/Linux and 21 actual managed/native numeric cases PASS, follow-up WDK stale fixture count corrected; final exact CI 48382885173 in_progress; 48382884936 in_progress; 48382884991 in_progress; 48382884993 in_progress. Signed VM/external-app EQ/physical audio and stable updates pending.
+**33% → 33% (4/12 acceptance milestones).** #208 native seven-band selective direct EQ and stronger independent PCM evidence candidate; final exact native Windows/Linux and 21/21 managed/native cases PASS, WDK derivation guard repaired and PASS; exact CI 48382885173 in_progress; 48382884991 in_progress; 48382884936 success; 48382884993 in_progress. Signed VM/external-app EQ/physical audio and stable updates pending.
+
+## 2026-12-09 — #208 exact final native CI evidence
+
+Exact `063c8e817e0493168b071fb49e7eef475fc0076b` native workflow [48382884936](https://github.com/michels-lab/LouderMe/actions/runs/48382884936) completed SUCCESS on Linux and Windows C++ and Windows managed/native bridge. Actual [job 148585405622](https://github.com/michels-lab/LouderMe/actions/runs/48382884936/job/148585405622) re-executed all 21 EQ measurements: target 0.6309–0.6310, control 0.9986–1.0000, dry repeat 1.0000. Logs also confirmed 21 silence adversarial cases, 44 positive-source adversarial cases plus final scope/identity regressions, and 41+ gain adversarial fixtures. WDK [48382884991](https://github.com/michels-lab/LouderMe/actions/runs/48382884991) derivation job SUCCESS after correction of stale 17-case integration assertion; kernel package job still separate. Exact workflow snapshot: 48382885173 in_progress; 48382884991 in_progress; 48382884936 success; 48382884993 in_progress. No merge until all applicable checks complete; no physical tests or distribution. Global acceptance 4/12 (33%).
+
+---
 
 ## 2026-12-09 — Granada #208 seven-band direct native EQ and physical proof integrity
 

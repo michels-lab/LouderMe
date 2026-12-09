@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 414,
-  "classified_files_total": 409,
-  "docs_content_inspected": 137,
+  "tracked_files_total": 416,
+  "classified_files_total": 411,
+  "docs_content_inspected": 138,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
   "roles": {
@@ -12,11 +12,11 @@
     "bitacora": 2,
     "build_script": 7,
     "config": 23,
-    "document": 129,
+    "document": 130,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
-    "source": 146,
+    "source": 147,
     "test": 57,
     "text_metadata": 2,
     "workflow": 15
@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "d4fa1fe716b2dd768097744d20610046feeb1305307bf02d36188f903ea62d6a",
-  "evidence_fingerprint": "cc1286c8f650da61d54f35edaa1a9ead22835059c2f98b509619bc794c5471f9",
+  "inventory_fingerprint": "85ead21ff210f87ba5f1ac6acb92e6da4d4341636c234e51ac3f3f40b0e75185",
+  "evidence_fingerprint": "208503d141abd41e27fddb49af2c3a4e0abe1e61d94dac31bdda40d5498b17e7",
   "files": [
     {
       "path": ".gitattributes",
@@ -124,7 +124,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "1f3f2ec5399d1ac6ff1ab3c5352407388154d968"
+      "blob": "56eafa585482108a857da7180f538c777a202f81"
     },
     {
       "path": ".github/workflows/native-physical-lab-manual.yml",
@@ -2010,6 +2010,13 @@
       "blob": "ce5a9830d532e020d6ed5dd3ffcc3ab978e933f7"
     },
     {
+      "path": "docs/audits/GRANADA_2026-12-09_NATIVE_SEVEN_BAND_EQ_EVIDENCE.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "75b8de105ea64fb17e251a98f2b482ebb45eb3a3"
+    },
+    {
       "path": "docs/audits/GRANADA_2026-12-09_WINDOWS_LISTENING_SAFETY.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -2224,7 +2231,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "8d83da438b3cf5fb37bc3048fc9662dbd0391a27"
+      "blob": "be008fa649ad6d8b1544a9752b8c65a356c306a1"
     },
     {
       "path": "native/virtual-driver/LabEvidenceDirectory.ps1",
@@ -2266,21 +2273,21 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b3a29f32d6e0d9847b4c9ba5fe2f381f29f24aee"
+      "blob": "6f3e6f3091031d71bdc707340c7e4d97add73df3"
     },
     {
       "path": "native/virtual-driver/PositiveSourceCheck.ps1",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "18461928d13205f4c7b313743ce66d96a337aa7b"
+      "blob": "5fffa17e1425a6e68583510d0ee61651741cba1a"
     },
     {
       "path": "native/virtual-driver/README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "6a5a5d2a6aca60563fb465cbc6a6047ffd32fc1e"
+      "blob": "a881ed40c524309fb0f1b830499a26af32d27eef"
     },
     {
       "path": "native/virtual-driver/SignedLabCatalogGuard.ps1",
@@ -2371,7 +2378,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "eedcd8527126b624c2f26cf3f040a8ffa5f808c9"
+      "blob": "e48c63af677cb4d62b0bdc179749c5aaee15599d"
     },
     {
       "path": "native/virtual-driver/test_LabEvidenceDirectory.ps1",
@@ -2399,14 +2406,14 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "42ce01a906000554404db78cd4b7653cf17c54ed"
+      "blob": "7ff728d6a410a578200be1055aff7d630fb84912"
     },
     {
       "path": "native/virtual-driver/test_PositiveSourceCheck.ps1",
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "3b6b119b6bf6b869d1bf8088ea88f382efb6b00a"
+      "blob": "ce9415e75ab32c6452d8d48688ebe1f7b5bb9b30"
     },
     {
       "path": "native/virtual-driver/test_SignedLabCatalogGuard.ps1",
@@ -2448,7 +2455,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "06f2e12e9788a6e07caa77c7254eeabe109ac2de"
+      "blob": "00e6ea3be0870dcf5cc423bd389a996c476883ad"
     },
     {
       "path": "native/virtual-driver/tests/test_package_wdk_lab.py",
@@ -2532,14 +2539,21 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "07159b045679100370230acee869515523bd965f"
+      "blob": "9ba09a910d7c6662524ab29ae0b4227362684e27"
+    },
+    {
+      "path": "native/windows-bridge/DirectPhysicalEqComparison.cs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "0c81dc94a010cc590d0d27fa28bbe2dd16191ad0"
     },
     {
       "path": "native/windows-bridge/DirectPhysicalGainComparison.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "c3fa84b38084a3ec1ebda6f4ec222ed4d4be6bc4"
+      "blob": "76e545a4b45f80739b41c9b4875d379028367ce5"
     },
     {
       "path": "native/windows-bridge/DspLiveControls.cs",
@@ -2553,7 +2567,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "bfff8bd692673751d1fcc40296a6d7c1e0a62728"
+      "blob": "a18ec21d76a7a154d633bd7cd3fd925ac9e7cc6b"
     },
     {
       "path": "native/windows-bridge/LouderMeAudioBridge.csproj",
@@ -2602,7 +2616,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b15eb78579e30495023e8216e3e96bdcecc0e514"
+      "blob": "c75efc4643d38ea38ce7101736e42b8e97164885"
     },
     {
       "path": "native/windows-bridge/README.md",
@@ -2894,11 +2908,11 @@
   ],
   "findings": [
     {
-      "id": "882c5f9a5b9b640c",
+      "id": "1af689da012ae0c9",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "1 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json",
+      "observation": "14 implementation/config paths changed since this log's last commit; examples: .github/workflows/native-audio-engine-ci.yml, .michelslab/project-progress.json, native/virtual-driver/IndependentGainCheck.ps1, native/virtual-driver/NoSourceControlCheck.ps1, native/virtual-driver/PositiveSourceCheck.ps1, native/virtual-driver/test_IndependentGainCheck.ps1",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

@@ -6,6 +6,10 @@
 
 The Android update fixes persistence of 275/300% Boost. Windows v0.1.21 includes the dark output picker and endpoint-state improvements. The owner's reported acceptance of the preceding versions is historical evidence, not proof that every new feature was exercised on physical devices. Windows still relies on installed/configured Equalizer APO for global Boost/EQ; native driver work and device-specific physical checks remain separate. No new release was published by this documentation update.
 
+## Source status — December 8, 2026
+
+[PR #185](https://github.com/michels-lab/LouderMe/pull/185) removed active separate Developer builds and hardened persisted audio state; [PR #186](https://github.com/michels-lab/LouderMe/pull/186) integrated checked native PCM and bridge safety after exact-head CI. [PR #187](https://github.com/michels-lab/LouderMe/pull/187) is a source candidate for native route teardown and lab driver lifetime/cleanup, not a published feature. See [infrastructure audit](docs/INFRASTRUCTURE_AUDIT.md), [progress](docs/PROJECT_PROGRESS.md) and [project log](PROJECT_LOG.md). Stable Windows still requires Equalizer APO; signed native driver and physical acceptance are unverified. The separate Developer signer instructions are retired; do not execute them.
+
 ## Historical stable — Android 0.1.14 + Windows 0.1.19 (2026-11-12)
 
 **[Download the official unified LouderMe stable release](https://github.com/michels-lab/LouderME-Releases/releases/tag/louderme-android-v0.1.14-desktop-v0.1.19)**: Android Direct v0.1.14 (`versionCode 15`, permanent Direct signer) and Windows Desktop v0.1.19 (Setup x64 + Portable). The release contains **six immutable files**: signed APK, Windows Setup and Portable, and their individual SHA-256 sidecars.

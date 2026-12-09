@@ -8,9 +8,9 @@
   "verified_milestones": 3,
   "total_milestones": 12,
   "previous_progress_percent": 25,
-  "current_phase": "Source reactivated; #185 integrated; #186 native DSP/bridge software checks green on preceding code-identical native revision, converged public-only head awaiting exact-head CI.",
-  "source_merge_sha": "29200c499fdf2553c7f4b9e1b829f957799d8e9a",
-  "candidate_source_sha": "9e34ac18829bd06f70d6487f7de7ffa874148a74",
+  "current_phase": "#186 native DSP and bridge integrated after exact-head CI. #187 route/relay/lab cleanup candidate; prior source revision native and host relay checks passed, converged exact-head validation pending.",
+  "source_merge_sha": "8a06e5fb912fff0508089a9553b73cb895558ace",
+  "candidate_source_sha": "95a68aa0e60805a7449d119f969906f87bd68c90",
   "owner_acceptance": false,
   "milestones": [
     {
@@ -113,9 +113,19 @@
         "https://github.com/michels-lab/LouderMe/pull/186",
         "https://github.com/michels-lab/LouderMe/actions/runs/48195197240",
         "https://github.com/michels-lab/LouderMe/actions/runs/48195508050",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48195896544"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48195896544",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48195896717",
+        "https://github.com/michels-lab/LouderMe/commit/8a06e5fb912fff0508089a9553b73cb895558ace",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48196886342",
+        "https://github.com/michels-lab/LouderMe/pull/187",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48197233915",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48197233948",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48197518307",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48197518373",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48197518420",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48197518299"
       ],
-      "pending": "Native preceding revision 3/3 jobs PASS (Linux and Windows DSP + managed bridge); current converged head 9e34ac18829bd06f70d6487f7de7ffa874148a74, Michel's Lab native audio DSP CI: in_progress (48195896544); LouderMe Android CI & Direct Release: in_progress (48195896717). Signed VM, external-app physical route, production signing and rollback remain pending."
+      "pending": "#186 integrated with both exact-head workflows successful. #187 source 95a68aa0e60805a7449d119f969906f87bd68c90; preceding 28efe81ad9a77a1d74caf1d4f9c9143fce4f515e native 3/3 and SysVAD derivation/host relay/frame-clock passed, WDK canceled on supersession. Exact-head: LouderME Virtual Render Driver Lab CI: pending (48197518307); Michel's Lab native audio DSP CI: queued (48197518373); LouderMe Android CI & Direct Release: queued (48197518420); LouderMe VM signed catalog source and trust boundary CI: success (48197518299). Signed disposable VM, independent physical route, rollback acceptance and production signing still pending."
     },
     {
       "id": "M12",
@@ -125,7 +135,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "BASELINE_SYNCED",
-  "master_sync_reason": "Master source admission and 3/12 baseline merged via #130. Continuation synchronized via linked master progress board; see current master receipt.",
-  "next_action": "Recheck exact PR #186 head and current base; merge only on green relevant CI. #40 retirement and authorized physical acceptance remain separate."
+  "master_sync_status": "BASELINE_SYNCED_CONTINUATION_PENDING",
+  "master_sync_reason": "Source admission active, previous 3/12 receipt synchronized; continuation central receipt pending.",
+  "next_action": "Complete all exact-head #187 workflows including WDK lab compile; merge if green and current base safe. #40 administrative review and physical route acceptance remain separate."
 }

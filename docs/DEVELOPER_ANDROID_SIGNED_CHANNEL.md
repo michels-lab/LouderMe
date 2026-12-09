@@ -1,4 +1,8 @@
-# LouderMe Android Developer — independent signed installation (Granada)
+# Historical LouderMe Android Developer signing design — RETIRED
+
+**Owner decision 2026-11-12; active source removed in [PR #185](https://github.com/michels-lab/LouderMe/pull/185). The instructions below are archival, NOT an active task, build gate or deployment procedure. Do not create a private signer, provision keys, build/sign/install a separate APK, or run the historical workflow. Preserve existing owner notes/data without uninstalling or overwriting them. External private runner status remains unverified. Use ordinary product QA instead.**
+
+---
 
 **Status: public-source candidate containing a signing-workflow TEMPLATE intended for a separate PRIVATE GitHub repository. The LouderMe source repo is PUBLIC. No Developer signing Secrets/pin were configured here; no APK was signed, no private signing workflow was executed, and no physical phone was tested.**
 

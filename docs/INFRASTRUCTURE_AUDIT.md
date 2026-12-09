@@ -1,3 +1,11 @@
+## Current source and distribution boundary — 2026-12-08
+
+- Stable public release remains Android Direct **0.1.15** / Desktop **0.1.21**. See [official latest](https://github.com/michels-lab/LouderME-Releases/releases/latest) and [release provenance](../PROJECT_LOG.md). The November 12 statement below is historical, not the latest release.
+- Source reactivated; distribution remains standby. [#185](https://github.com/michels-lab/LouderMe/pull/185) and [#186](https://github.com/michels-lab/LouderMe/pull/186) integrated after exact-head CI; active Developer build/flavor removed. Retired private-signer template disabled. No historical data deleted and no evidence of external runner retirement.
+- [#187](https://github.com/michels-lab/LouderMe/pull/187) is experimental source safety candidate, latest exact head `95a68aa0e60805a7449d119f969906f87bd68c90`, CI as recorded in [progress](PROJECT_PROGRESS.md). Previous host relay/clock and native managed tests passed; new exact-head WDK and runtime validation still required. No driver install, code signing, physical sound or store approval inferred. Stable APO backend unchanged. #40 administrative historical signing artifact retirement remains open.
+
+---
+
 ## Addendum — 2026-11-12: verified current LouderMe release, owner acceptance
 
 - The original infrastructure audit below remains a 2026-10-06 historical snapshot. The **current production release** is Android Direct **0.1.14** and Windows Desktop **0.1.19**, with Global Boost **100–300%**.

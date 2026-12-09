@@ -8,7 +8,7 @@
   "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 33,
-  "current_phase": "#208 integrated 609bc1f2 after 4/4 exact workflows SUCCESS, 21/21 EQ PCM cases. #209 candidate 0a3131cc fixes hidden channel contamination, direct gain/EQ route and cancellation fence, 100/150/100 dry repeat; exact PR CI 48412566215 in_progress; 48412566095 in_progress; 48412566119 success; 48412566083 in_progress. Signed VM/external-app EQ/physical audio and stable updates pending.",
+  "current_phase": "#208 integrated 609bc1f2 after 4/4 exact workflows SUCCESS. #209 candidate 0a3131cc native and MSIX exact PR CI SUCCESS, push native SUCCESS; new contamination/route/cancel/dry-repeat regressions executed PASS and 21/21 EQ PCM revalidated. WDK 48412566095 and Android installed regression 48412566083 in progress at checkpoint; signed VM/external-app EQ/physical audio and stable updates pending.",
   "source_merge_sha": "609bc1f271cd66587ac70c53a76a5d218b95b2a3",
   "candidate_source_sha": "0a3131cceafa38f9ae5eda278138681a660b7f88",
   "owner_acceptance": false,
@@ -288,9 +288,10 @@
         "https://github.com/michels-lab/LouderMe/actions/runs/48412566095",
         "https://github.com/michels-lab/LouderMe/actions/runs/48412566119",
         "https://github.com/michels-lab/LouderMe/actions/runs/48412566083",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48412508915"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48412508915",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48412566119/job/148691842162"
       ],
-      "pending": "#208 integrated 609bc1f2 after 4/4 exact workflows SUCCESS, 21/21 EQ PCM cases. #209 candidate 0a3131cc fixes hidden channel contamination, direct gain/EQ route and cancellation fence, 100/150/100 dry repeat; exact PR CI 48412566215 in_progress; 48412566095 in_progress; 48412566119 success; 48412566083 in_progress. Signed VM/external-app EQ/physical audio and stable updates pending."
+      "pending": "#208 integrated 609bc1f2 after 4/4 exact workflows SUCCESS. #209 candidate 0a3131cc native and MSIX exact PR CI SUCCESS, push native SUCCESS; new contamination/route/cancel/dry-repeat regressions executed PASS and 21/21 EQ PCM revalidated. WDK 48412566095 and Android installed regression 48412566083 in progress at checkpoint; signed VM/external-app EQ/physical audio and stable updates pending."
     },
     {
       "id": "M12",
@@ -301,6 +302,6 @@
     }
   ],
   "master_sync_status": "MASTER_SYNC_BLOCKED",
-  "master_sync_reason": "Local checkpoint first; central row not yet verified for #209. Reconcile only LouderMe row against current master main.",
-  "next_action": "Converge #209 exact candidate CI, repair any failures and merge only all applicable checks green; physical/signed VM and release gates remain separate."
+  "master_sync_reason": "Prior checkpoint verified on master 97cb3c60; reconcile latest #209 exact regression checkpoint.",
+  "next_action": "Reenter #209 exact WDK and installed Android CI; integrate only all applicable checks successful. Signed VM, real external-app gain/EQ, physical rollback and stable target updates still open."
 }

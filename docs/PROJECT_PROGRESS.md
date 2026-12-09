@@ -1,6 +1,12 @@
 # LouderMe — project progress (2026-12-09 Monterrey)
 
-**33% → 33% (4/12 acceptance milestones).** #208 integrated 609bc1f2 after 4/4 exact workflows SUCCESS, 21/21 EQ PCM cases. #209 candidate 0a3131cc fixes hidden channel contamination, direct gain/EQ route and cancellation fence, 100/150/100 dry repeat; exact PR CI 48412566215 in_progress; 48412566095 in_progress; 48412566119 success; 48412566083 in_progress. Signed VM/external-app EQ/physical audio and stable updates pending.
+**33% → 33% (4/12 acceptance milestones).** #208 integrated 609bc1f2 after 4/4 exact workflows SUCCESS. #209 candidate 0a3131cc native and MSIX exact PR CI SUCCESS, push native SUCCESS; new contamination/route/cancel/dry-repeat regressions executed PASS and 21/21 EQ PCM revalidated. WDK 48412566095 and Android installed regression 48412566083 in progress at checkpoint; signed VM/external-app EQ/physical audio and stable updates pending.
+
+## 2026-12-09 — #209 exact native regression and handoff checkpoint
+
+Native [PR CI 48412566119](https://github.com/michels-lab/LouderMe/actions/runs/48412566119), [push CI 48412508915](https://github.com/michels-lab/LouderMe/actions/runs/48412508915) and [MSIX preflight 48412566215](https://github.com/michels-lab/LouderMe/actions/runs/48412566215) completed SUCCESS on `0a3131cceafa38f9ae5eda278138681a660b7f88`. Actual [managed/native job 148691842162](https://github.com/michels-lab/LouderMe/actions/runs/48412566119/job/148691842162) logged PASS for opposite-phase and single-lane contamination, shared endpoint identity/volume/mute/cancellation fence, 100/150/100 gain/dry-repeat adversarial checks, and all 21 EQ format/band combinations (target 0.6309–0.6310, control 0.9986–1.0000, repeat 1.0000). [WDK derivation](https://github.com/michels-lab/LouderMe/actions/runs/48412566095/job/148691842546) SUCCESS, full kit still in progress. [Android build](https://github.com/michels-lab/LouderMe/actions/runs/48412566083/job/148691842213) SUCCESS, installed screenshot job still in progress. Do not merge before both remaining workflows complete. No physical/driver signing or stable release evidence. Master checkpoint 97cb3c60e6af2c7685f5b229232a088100176b24 previously synchronized and [governance CI 48413111177](https://github.com/michels-lab/Michel-Software-Standards/actions/runs/48413111177) SUCCESS. Current checkpoint needs bounded central reconciliation. No active master LouderMe claim; hand off existing #48/#209 branch and preserve pending gates. Windows first; Android feature and distribution standby. Progress unchanged 4/12.
+
+---
 
 ## 2026-12-09 — Granada #208 integration and #209 native gain route evidence fence
 

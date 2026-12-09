@@ -1,0 +1,111 @@
+param(
+    [Parameter(Mandatory=$true)]
+    [ValidateSet('Prepare','Candidate','AfterUninstall')]
+    [string]$Phase,
+    [Parameter(Mandatory=$true)][string]$Target,
+    [Parameter(Mandatory=$true)][string]$EvidencePath,
+    [string]$CandidateSetup,
+    [string]$CandidatePortable
+)
+$ErrorActionPreference = 'Stop'
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or
+    $env:GITHUB_SHA -notmatch '^[a-fA-F0-9]{40}$' -or -not $env:RUNNER_TEMP) {
+    throw 'Historical installer fixture is permitted only on a disposable GitHub-hosted runner.'
+}
+$target = [IO.Path]::GetFullPath($Target)
+$expectedTarget = [IO.Path]::GetFullPath((Join-Path $env:RUNNER_TEMP 'LouderMeInstallerSmoke'))
+if ($target -ne $expectedTarget) { throw 'Unexpected installer fixture directory.' }
+$local = [Environment]::GetFolderPath('LocalApplicationData')
+if ([string]::IsNullOrWhiteSpace($local)) { throw 'Local profile unavailable.' }
+$profile = Join-Path $local "Michel's Lab\LouderMe"
+$primary = Join-Path $profile 'desktop-settings.json'
+$marker = Join-Path $profile '.ci-legacy-preference-fixture'
+$one = "$primary.recovery-1.json"
+$two = "$primary.recovery-2.json"
+$installed = Join-Path $target 'LouderMe.exe'
+$oldUrl = 'https://github.com/michels-lab/LouderME-Releases/releases/download/louderme-android-v0.1.14-desktop-v0.1.19/LouderMe-Setup-v0.1.19.exe'
+$oldSetupHash = 'fe58241970223b82feb71e4ebc65a320cf9d67bf9b87b982027282647a6da00f'
+$oldExeHash = 'f8e750bc9ed9b661b89cf7b9ed29371ad436679f4fb2d2c679c139defbcc837e'
+function Hash([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw 'Fixture input missing.' }
+    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+function Invoke-Owned([string]$Exe, [string[]]$Arguments, [int]$Timeout) {
+    $process = Start-Process -FilePath $Exe -ArgumentList $Arguments -PassThru
+    try {
+        if (-not $process.WaitForExit($Timeout * 1000)) {
+            # Kill only the owned QA process, never arbitrary app processes.
+            $process.Kill($true)
+            $process.WaitForExit()
+            throw 'Owned installer or contract process timed out.'
+        }
+        if ($process.ExitCode -ne 0) { throw "Owned process failed: $($process.ExitCode)." }
+    } finally { $process.Dispose() }
+}
+function Verify-Fixture([string]$Expected) {
+    foreach ($path in @($primary,$one,$two)) {
+        if ((Hash $path) -ne $Expected) { throw 'Synthetic profile or recovery generation changed.' }
+    }
+}
+if ($Phase -eq 'Prepare') {
+    if (Test-Path -LiteralPath $target) { throw 'Historical installer target is not empty.' }
+    foreach ($path in @($primary,$one,$two,$marker,"$primary.lock","$primary.unreadable")) {
+        if (Test-Path -LiteralPath $path) { throw 'Existing profile data found; refusing to seed.' }
+    }
+    $oldSetup = Join-Path $env:RUNNER_TEMP ('LouderMe-legacy-' + [guid]::NewGuid().ToString('N') + '.exe')
+    try {
+        Invoke-WebRequest -Uri $oldUrl -OutFile $oldSetup -TimeoutSec 120
+        if ((Hash $oldSetup) -ne $oldSetupHash) { throw 'Historical Setup SHA-256 mismatch.' }
+        Invoke-Owned $oldSetup @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',
+            '/TASKS=""','/MERGETASKS="!startup,!desktopicon"',"/DIR=""$target""") 120
+        if ((Hash $installed) -ne $oldExeHash) { throw 'Historical installed EXE identity mismatch.' }
+        # Exact five-field schema from the released v0.1.19 source. Synthetic
+        # profile only, no live audio or historical Developer Edition execution.
+        [IO.Directory]::CreateDirectory($profile) | Out-Null
+        $json = '{"BoostEnabled":false,"BoostPercent":275,"EqualizerEnabled":false,"Preset":"Custom","EqualizerGainsDb":[-8,-4,0,1,3,5,7]}'
+        $bytes = [Text.Encoding]::UTF8.GetBytes($json)
+        $stream = [IO.File]::Open($primary,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+        try { $stream.Write($bytes,0,$bytes.Length); $stream.Flush($true) } finally { $stream.Dispose() }
+        $sha = Hash $primary
+        [IO.File]::WriteAllText($marker,$sha,[Text.UTF8Encoding]::new($false))
+        $record = [ordered]@{
+            source_sha = $env:GITHUB_SHA
+            previous_version = '0.1.19'
+            previous_source_sha = '09f50a02c6feff6e8173fe9b4741bef607501333'
+            previous_setup_sha256 = $oldSetupHash
+            previous_installed_exe_sha256 = $oldExeHash
+            synthetic_primary_sha256 = $sha
+            candidate_verified = $false
+            uninstall_preserved = $false
+            physical_audio = 'NOT TESTED'
+        }
+        $record | ConvertTo-Json | Set-Content -LiteralPath $EvidencePath -Encoding utf8
+        Write-Host 'HISTORICAL_SETUP_AND_SYNTHETIC_PROFILE_READY'
+    } finally { Remove-Item -LiteralPath $oldSetup -Force -ErrorAction SilentlyContinue }
+    exit 0
+}
+$record = Get-Content -LiteralPath $EvidencePath -Raw | ConvertFrom-Json
+$expected = [IO.File]::ReadAllText($marker)
+if ($record.source_sha -ne $env:GITHUB_SHA -or $record.synthetic_primary_sha256 -ne $expected -or
+    $expected -notmatch '^[a-f0-9]{64}$') { throw 'Upgrade receipt or profile marker mismatch.' }
+if ($Phase -eq 'Candidate') {
+    if ((Hash $primary) -ne $expected) { throw 'Candidate installer changed the legacy primary.' }
+    if ((Hash $installed) -ne (Hash $CandidatePortable)) { throw 'Installed candidate is not the portable binary.' }
+    $env:LOUDERME_QA_LEGACY_SHA256 = $expected
+    try {
+        Invoke-Owned $installed @('--check-settings-contract') 120
+        Invoke-Owned $installed @('--layout-smoke-test') 60
+    } finally { Remove-Item Env:LOUDERME_QA_LEGACY_SHA256 -ErrorAction SilentlyContinue }
+    Verify-Fixture $expected
+    $record | Add-Member -NotePropertyName candidate_setup_sha256 -NotePropertyValue (Hash $CandidateSetup)
+    $record | Add-Member -NotePropertyName candidate_installed_exe_sha256 -NotePropertyValue (Hash $installed)
+    $record.candidate_verified = $true
+    $record | ConvertTo-Json | Set-Content -LiteralPath $EvidencePath -Encoding utf8
+    Write-Host 'INSTALLED_LEGACY_PREFERENCES_AND_UI_PASS'
+    exit 0
+}
+if (-not $record.candidate_verified) { throw 'Candidate preference verification did not pass.' }
+Verify-Fixture $expected
+$record.uninstall_preserved = $true
+$record | ConvertTo-Json | Set-Content -LiteralPath $EvidencePath -Encoding utf8
+Write-Host 'UNINSTALL_PRESERVED_SYNTHETIC_PREFERENCES_AND_RECOVERY_PASS'

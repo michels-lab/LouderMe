@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 382,
-  "classified_files_total": 378,
+  "tracked_files_total": 385,
+  "classified_files_total": 381,
   "docs_content_inspected": 127,
   "large_docs_skipped": 1,
   "excluded_reports": 4,
@@ -11,13 +11,13 @@
     "asset": 10,
     "bitacora": 2,
     "build_script": 7,
-    "config": 22,
+    "config": 23,
     "document": 119,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
-    "source": 130,
-    "test": 53,
+    "source": 131,
+    "test": 54,
     "text_metadata": 2,
     "workflow": 15
   },
@@ -26,9 +26,16 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 3,
-  "inventory_fingerprint": "0bdfd3ba57420f445dac81cae2d4319f52b5c13c509703abcbaeae0c1be3263c",
-  "evidence_fingerprint": "855916ec218c0dca35c25c1d371b6e5aef97ef62fb57b5db2f393f28a23df8e1",
+  "inventory_fingerprint": "abb52f25788836c71d728af70fa8087222b1155518bc49ef3a5f0e1d295e7102",
+  "evidence_fingerprint": "548487d762a7c36a7083c0b137480b1e78e2e5789ce5facd67d3d169dee3b50e",
   "files": [
+    {
+      "path": ".gitattributes",
+      "role": "config",
+      "purpose": "machine-readable configuration",
+      "certainty": "rule",
+      "blob": "148fa8f6046a032eb233fae07fa81dabd6769731"
+    },
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
       "role": "config",
@@ -69,7 +76,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "41dfe32d0b2ba77c0ac77c760e3f69f16d64d735"
+      "blob": "3c32476b6d8eb2b2d44e768eac47a4790a0d51dd"
     },
     {
       "path": ".github/workflows/android-signing-artifact-hygiene.yml",
@@ -90,7 +97,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "1b5d55986636bcc3d1d8ee0cd520b8a08450fa4f"
+      "blob": "b71eb007f509c0935b5552a3b521ba344effd00e"
     },
     {
       "path": ".github/workflows/file-governance-audit.yml",
@@ -153,14 +160,14 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "c537649fb687395955a582622288c4310f6b5298"
+      "blob": "16574c27f166f604ed65bef1ed4a0942f36a9641"
     },
     {
       "path": ".github/workflows/release-louderme-desktop.yml",
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "6b6cdae657283879bb97c7ce513315b83a864d4e"
+      "blob": "75449dcdb7a76f04fcabefc722e3fcc89548988f"
     },
     {
       "path": ".github/workflows/restore-canonical-android-asset.yml",
@@ -230,7 +237,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "01586f7e47e37cef72b98e30f005409de021ada1"
+      "blob": "2f2b491d93472a31828ec818ec8e338041718b78"
     },
     {
       "path": ".michelslab/project.yml",
@@ -272,14 +279,14 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "113b8872cbd318ed3326052cda9941ce349a64fc"
+      "blob": "bd31b8c69045bdfdf32b531d6041835fe7f8add3"
     },
     {
       "path": "README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "2419103370f47dd7dba3148a1eb97e2bcd47ba69"
+      "blob": "9c9ddfbb17a466ca50f3e5c1710b80c96a2bdea9"
     },
     {
       "path": "app/build.gradle.kts",
@@ -335,14 +342,14 @@
       "role": "asset",
       "purpose": "visual/audio/font asset",
       "certainty": "rule",
-      "blob": "7819ef5c7d1a5c338c67c9bbd517e5448724a5cf"
+      "blob": "7fd48093968b31ddacd3098f5b15d962de580652"
     },
     {
       "path": "app/src/main/assets/branding/michels-lab/official-mark.png",
       "role": "asset",
       "purpose": "visual/audio/font asset",
       "certainty": "rule",
-      "blob": "f205c15c3b6bd7fe676ced83fd1ea2ae24c25586"
+      "blob": "d92418d1525a47fe6c1a8374a622b9497697cf63"
     },
     {
       "path": "app/src/main/java/com/michelslab/louderme/MainActivity.kt",
@@ -552,7 +559,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b1cceb03aa5f31fe7f3840d09a8ac90cb2fcbeb0"
+      "blob": "520ee331dc78f7cd5026c19790eaeb6e3d3e0d7f"
     },
     {
       "path": "app/src/main/java/com/michelslab/louderme/ui/LouderMeTheme.kt",
@@ -881,7 +888,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "09c55e5897b9331abda4959392cb9d5b9021c068"
+      "blob": "8ca7ef3d5cd2e52a649f6119249f526b13dd30ec"
     },
     {
       "path": "desktop/releases/v0.1.0.md",
@@ -1007,7 +1014,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "7df0b7156b0fe6a996fd22e3e91e8b7c38a60ee0"
+      "blob": "2f83105aa01960437bab7a2df104a68a6d8bfb78"
     },
     {
       "path": "desktop/src/LouderMeDesktop/Assets/MichelDuarte.jpg",
@@ -1028,14 +1035,14 @@
       "role": "asset",
       "purpose": "visual/audio/font asset",
       "certainty": "rule",
-      "blob": "7819ef5c7d1a5c338c67c9bbd517e5448724a5cf"
+      "blob": "7fd48093968b31ddacd3098f5b15d962de580652"
     },
     {
       "path": "desktop/src/LouderMeDesktop/Assets/MichelsLabMark.png",
       "role": "asset",
       "purpose": "visual/audio/font asset",
       "certainty": "rule",
-      "blob": "f205c15c3b6bd7fe676ced83fd1ea2ae24c25586"
+      "blob": "d92418d1525a47fe6c1a8374a622b9497697cf63"
     },
     {
       "path": "desktop/src/LouderMeDesktop/AudioDeviceController.cs",
@@ -1168,7 +1175,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "d89351d30f255c21f7b1771d239a55e07a76e264"
+      "blob": "e496faabb97a2b67a20cdd42dd601224edc0b1e5"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteControlProtocol.cs",
@@ -1217,14 +1224,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "cbe1b1d037d5db3f03b01170e2c255ed65da8e04"
+      "blob": "0b142cc6a535c79c14f96f63906224363a35d67d"
     },
     {
       "path": "desktop/src/LouderMeDesktop/SplashForm.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "875ac8ef28c36ea2ad6c0abcffd3314659cb2caf"
+      "blob": "82943e2979dacf9481e58775497c794a6afacf47"
     },
     {
       "path": "desktop/src/LouderMeDesktop/StartupManager.cs",
@@ -1245,7 +1252,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "071bc8a322c8f328e9ef83c08cfcce367c271cc0"
+      "blob": "97bb8111adbde86f521c07a6a3fae27bbc16a284"
     },
     {
       "path": "desktop/tools/check_developer_installed.ps1",
@@ -1329,7 +1336,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "1a5b357c5f73dac9e8474e5df2dd627db3f361c4"
+      "blob": "ee9c6df591e5bebe27d36fcce9f32bc22d318f74"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",
@@ -1357,7 +1364,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "9c8da70c1c00d79085851ad1e507ecc8621dc478"
+      "blob": "48d2803dfe036cea7f5aa9d254a09af94801610b"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -2512,7 +2519,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "348d273aa5881b0ec54678609312992f117898ea"
+      "blob": "ce9d63332cda7489dbce66162050a20181550be7"
     },
     {
       "path": "tools/capture_android_developer.py",
@@ -2564,6 +2571,13 @@
       "blob": "a870248906644f0c9e06ac6d01275857f71cc90f"
     },
     {
+      "path": "tools/test_canonical_identity.py",
+      "role": "test",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "1169a7b992b4e7ca060bcc4852de3110fe20acb5"
+    },
+    {
       "path": "tools/test_louderme_android_version_contract.py",
       "role": "test",
       "purpose": "code/test implementation",
@@ -2575,7 +2589,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "69797ecd24c749ed4c31a645cc6220efee808fad"
+      "blob": "f1f0c5af0883c28e5909e53843934b188233dc0d"
     },
     {
       "path": "tools/test_louderme_eq_band_contract.py",
@@ -2589,7 +2603,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "659410afc9e6682a1ea47d19c1bc2f375f9ba41b"
+      "blob": "27428b1520910546d71f49dc2cd6e592930ec10b"
     },
     {
       "path": "tools/test_repository_file_auditor.py",
@@ -2603,7 +2617,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "8d93a0e4572c55c8fa67e4105fa52b2cc6cebb0e"
+      "blob": "39fa779a044cacd7baf6c66023f8899bf391abde"
     },
     {
       "path": "tools/tests/test_android_developer_harness.py",
@@ -2648,6 +2662,13 @@
       "blob": "b978c76d113f64e67bd52b029b4be3b62ccbe85a"
     },
     {
+      "path": "tools/verify_canonical_identity.py",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "ee53168d5401500813102aed196e2c82b0442227"
+    },
+    {
       "path": "tools/verify_play_bundle.py",
       "role": "source",
       "purpose": "code/test implementation",
@@ -2666,7 +2687,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "9e5eab0236d907cb8652f0992905a69fadeb7343"
+      "blob": "2754383eded5a2ce0a6db5de50bdb5a62504f299"
     },
     {
       "path": "tools/visual_release_gate.py",
@@ -2696,11 +2717,11 @@
       "state": "REVIEW_REQUIRED"
     },
     {
-      "id": "3045eabd91f82b9b",
+      "id": "41690987a9962359",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "20 implementation/config paths changed since this log's last commit; examples: app/src/main/java/com/michelslab/louderme/MainActivity.kt, app/src/main/java/com/michelslab/louderme/audio/AudioBoostService.kt, app/src/main/java/com/michelslab/louderme/audio/AudioBoostStateStore.kt, app/src/main/java/com/michelslab/louderme/audio/AudioRuntimeState.kt, app/src/main/java/com/michelslab/louderme/audio/DynamicsGainTransition.kt, app/src/main/java/com/michelslab/louderme/audio/EqualizerBandPlan.kt",
+      "observation": "19 implementation/config paths changed since this log's last commit; examples: .gitattributes, .github/workflows/android-ci-release.yml, .github/workflows/build-louderme-desktop.yml, .github/workflows/play-store-aab-preflight.yml, .github/workflows/release-louderme-desktop.yml, app/src/main/java/com/michelslab/louderme/ui/LouderMeApp.kt",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

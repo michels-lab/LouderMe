@@ -26,8 +26,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 3,
-  "inventory_fingerprint": "cce99c2b7b187ce46c2e7cec6b4ddd3a172eaaf0479657a7b5cea7906864ef53",
-  "evidence_fingerprint": "b0cec4d7f35302528d48f4b37fc24cbdcba21d05e422e00157fd54a95eaafeb8",
+  "inventory_fingerprint": "fb01133afecc0a75b508d2c04e313f2fcc145e210d87eea7e221d1cd1fb7fa17",
+  "evidence_fingerprint": "d4d42b9bde90bc1f3b04ffde79a5e1738da27b78c8ba45f8fcbeb88fefbcbe14",
   "files": [
     {
       "path": ".github/ISSUE_TEMPLATE/chatgpt-task.yml",
@@ -230,7 +230,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "3ac7a2d6b1618e2760f3bbec73c78b4fcede23e6"
+      "blob": "65db92883f14e4a44abfa7488bbd0dd3904eddc3"
     },
     {
       "path": ".michelslab/project.yml",
@@ -272,7 +272,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "befe138baa2c485882a56f10c3db5590b450481d"
+      "blob": "6777989ff616a3a9c1f1a93af453ed6462ee0a0b"
     },
     {
       "path": "README.md",
@@ -1294,7 +1294,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "af75e103c1fab67d4f30652601e945fd91af940f"
+      "blob": "55e0984f91d7647c87ad8c8b40c891ac128c857d"
     },
     {
       "path": "docs/PLAY_STORE_READINESS.md",
@@ -1315,7 +1315,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "16ad0d4f08a96b473db1830c2eef48662b487ded"
+      "blob": "c4122c72109482c9bb225a6a04360f397193414a"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -1966,42 +1966,42 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b7036bbec35ff6cce00f629549e12ae677c50ff2"
+      "blob": "972187044c59009abcf56b88712b6e4dbe8505c7"
     },
     {
       "path": "native/audio-engine/include/louderme/AudioEngineC.h",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "17bc30eef473d9dbaaa4fec705cef3270a995de9"
+      "blob": "62b9b85ab0193fe73126a0eb70ef80c0b64ac241"
     },
     {
       "path": "native/audio-engine/src/AudioEngine.cpp",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "6bffc1668966342d9adcd1b666ce5f23864cb0ef"
+      "blob": "769271db326cbc5f466a4939afa3713f273eba3f"
     },
     {
       "path": "native/audio-engine/src/AudioEngineC.cpp",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "8682751cd583c6364912aa648837c92cd0cbc28f"
+      "blob": "9bd6118969ae0615b5a11dbce4e66387d8515375"
     },
     {
       "path": "native/audio-engine/tests/AudioEngineCAbiTests.cpp",
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "0c4a4e422c79e1fb9bb509985562c56502eb2c43"
+      "blob": "db404d32da3234a87e4300b3df681b0515ce97cd"
     },
     {
       "path": "native/audio-engine/tests/AudioEngineTests.cpp",
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b717339523d67c1b26a51fe7c2c65aaf54ee9dcf"
+      "blob": "a5c161eefefb13ab7ff05cde24d6cc2d2ada9869"
     },
     {
       "path": "native/independent-tone/LouderMeIndependentTone.csproj",
@@ -2316,7 +2316,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "07355a8c834152fc395643078ebefe0c78fd9932"
+      "blob": "b04cf56bc02225a5331625d0d29661e718b4ce5f"
     },
     {
       "path": "native/windows-bridge/DefaultRenderRouteFence.cs",
@@ -2365,7 +2365,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "c6165ec86ab00e209af46db5aad220e6414dc1b7"
+      "blob": "089a2332a8a99647bfe45986adab2d96cc8db328"
     },
     {
       "path": "native/windows-bridge/PcmFormatAdapter.cs",
@@ -2393,14 +2393,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ffb23f115bdf2aa11310e4627bed823f86faf975"
+      "blob": "2f7ba42df4b997efab7e0a37cea9c24b00d05a70"
     },
     {
       "path": "native/windows-bridge/README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "517d22725984f2d18970bc648e2b8bf0b15a6edc"
+      "blob": "f49dd33bd5563f1ca2ee47de3d785da88d93d3ce"
     },
     {
       "path": "native/windows-bridge/RenderProgressWatchdog.cs",
@@ -2647,11 +2647,11 @@
       "state": "REVIEW_REQUIRED"
     },
     {
-      "id": "5cc0807b55fd2b90",
+      "id": "4f138dee1ef1697e",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "1 implementation/config paths changed since this log's last commit; examples: app/src/main/java/com/michelslab/louderme/audio/AudioBoostStateStore.kt",
+      "observation": "9 implementation/config paths changed since this log's last commit; examples: native/audio-engine/include/louderme/AudioEngine.hpp, native/audio-engine/include/louderme/AudioEngineC.h, native/audio-engine/src/AudioEngine.cpp, native/audio-engine/src/AudioEngineC.cpp, native/audio-engine/tests/AudioEngineCAbiTests.cpp, native/audio-engine/tests/AudioEngineTests.cpp",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

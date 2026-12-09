@@ -1096,7 +1096,7 @@ internal static class Program
             $"Virtual PCM proof: frames={evidence.Frames} RMS={evidence.Rms:F5} peak={evidence.Peak:F5} matched440={evidence.Matched440Amplitude:F5} coherence={evidence.Coherence:F3}"));
         if (externalSource)
             Console.WriteLine(FormattableString.Invariant(
-                $"VIRTUAL_EXTERNAL_PROOF frames={evidence.Frames} matched440={evidence.Matched440Amplitude:F6} coherence={evidence.Coherence:F4}"));
+                $"VIRTUAL_EXTERNAL_PROOF frames={evidence.Frames} matched440={evidence.Matched440Amplitude:F6} coherence={evidence.Coherence:F4} rms={evidence.Rms:F6} peak={evidence.Peak:F6}"));
         if (!evidence.Passed)
         {
             Console.Error.WriteLine(

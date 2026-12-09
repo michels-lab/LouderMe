@@ -184,6 +184,8 @@ try {
     source_binary_sha256 = $proofIdentity.source_binary_sha256
     physical_matched440_amplitude = $checked.physical_matched440_amplitude
     physical_coherence = $checked.physical_coherence
+    physical_rms = $checked.physical_rms
+    physical_peak = $checked.physical_peak
     physical_monitor_frames = $checked.physical_monitor_frames
     virtual_processed_frames = $checked.virtual_processed_frames
     physical_queued_frames = $checked.physical_queued_frames

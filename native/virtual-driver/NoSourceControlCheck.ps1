@@ -56,6 +56,10 @@ function Test-LouderMeNoSourceControl {
     stimulus_launched = $false
     bridge_failed_for_missing_tone = $true
     matched440_amplitude = $tone
+    physical_coherence = $coherence
+    physical_rms = $rms
+    physical_peak = $peak
+    dropped_frames = $drops
     physical_monitor_frames = $frames
     virtual_processed_frames = $virtual
     physical_queued_frames = $queued

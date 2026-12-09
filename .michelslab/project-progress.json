@@ -247,7 +247,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "pending",
-  "master_sync_reason": "Test harness repair candidate awaiting master sync.",
+  "master_sync_status": "synchronized",
+  "master_sync_reason": "Verified master main 64267e49f474709a608a6332aa119dca6b28ccf2, matching candidate, source merge, phase and progress.",
   "next_action": "Converge #204 exact CI, then signed disposable VM default-route PCM/EQ and rollback; physical Windows acceptance and authorized upgrade. Android feature/distribution hold."
 }

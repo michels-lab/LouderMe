@@ -193,7 +193,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "pending",
-  "master_sync_reason": "Final checkpoint awaits master synchronization.",
+  "master_sync_status": "synchronized",
+  "master_sync_reason": "Final checkpoint verified central JSON and Markdown on master main 22b05469c236c20a601ad8063baacf817e88491f; child record 568d97860cb75a818d05bcf01ce6cfe19675fca6, candidate 76fb44966595ed6a37e7a0da68b8f3af9ebd3c74, 4/12=33%.",
   "next_action": "Finish exact-head #195 integration checks and merge only after required green gates; signed VM and physical Windows route acceptance next. Android features held; distribution standby."
 }

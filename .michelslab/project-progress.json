@@ -278,7 +278,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "MASTER_SYNC_BLOCKED",
-  "master_sync_reason": "Child report committed; matching central report not yet verified.",
+  "master_sync_status": "synchronized",
+  "master_sync_reason": "Verified live master 2331686b174fad2bc5908030fe0e8a3bab206f1f; matching phase, merge, candidate and progress. Claim will be released with structured handoff.",
   "next_action": "Converge #207 exact CI and installed settings/APO regressions, no duplicate PR; independent ready tasks only under master claims. Signed disposable VM/physical PCM/EQ/rollback, real update/device acceptance remain separate. Android feature and distribution hold."
 }

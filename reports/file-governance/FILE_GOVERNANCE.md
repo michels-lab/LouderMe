@@ -5,7 +5,7 @@ No file is auto-deleted or declared unused.
 
 ## Coverage
 
-Tracked: 418; classified: 413; readable documents: 139; above read cap: 1; findings: 1.
+Tracked: 418; classified: 413; readable documents: 139; above read cap: 1; findings: 0.
 
 ## File roles
 
@@ -27,7 +27,6 @@ Tracked: 418; classified: 413; readable documents: 139; above read cap: 1; findi
 
 ## Findings (human review required)
 
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 6 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, native/windows-bridge/DirectPhysicalDspProbe.cs, native/windows-bridge/DirectPhysicalEqComparison.cs, native/windows-bridge/DirectPhysicalGainComparison.cs, native/windows-bridge/DirectPhysicalRouteFence.cs, native/windows-bridge/LoopbackToneVerifier.cs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID b7bf950161c32150)
 
 Complete path → purpose/role/certainty list lives in FILE_GOVERNANCE.json. SUMMARY.json has counts only for master polling.
 A dated file, duplicate, or suspicious name is an **investigation candidate**, not unwanted material.

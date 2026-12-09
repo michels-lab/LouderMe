@@ -8,9 +8,9 @@
   "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 33,
-  "current_phase": "#208 native seven-band selective direct EQ and stronger independent PCM evidence candidate; final exact native Windows/Linux and 21/21 managed/native cases PASS, WDK derivation guard repaired and PASS; exact CI 48382885173 in_progress; 48382884991 in_progress; 48382884936 success; 48382884993 in_progress. Signed VM/external-app EQ/physical audio and stable updates pending.",
-  "source_merge_sha": "a10be517519b625d6aad5093c5ff33ee1a5afbde",
-  "candidate_source_sha": "063c8e817e0493168b071fb49e7eef475fc0076b",
+  "current_phase": "#208 integrated 609bc1f2 after 4/4 exact workflows SUCCESS, 21/21 EQ PCM cases. #209 candidate 0a3131cc fixes hidden channel contamination, direct gain/EQ route and cancellation fence, 100/150/100 dry repeat; exact PR CI 48412566215 in_progress; 48412566095 in_progress; 48412566119 success; 48412566083 in_progress. Signed VM/external-app EQ/physical audio and stable updates pending.",
+  "source_merge_sha": "609bc1f271cd66587ac70c53a76a5d218b95b2a3",
+  "candidate_source_sha": "0a3131cceafa38f9ae5eda278138681a660b7f88",
   "owner_acceptance": false,
   "milestones": [
     {
@@ -280,9 +280,17 @@
         "https://github.com/michels-lab/LouderMe/actions/runs/48382884936",
         "https://github.com/michels-lab/LouderMe/actions/runs/48382884991",
         "https://github.com/michels-lab/LouderMe/actions/runs/48382884993",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48382884936/job/148585405622"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48382884936/job/148585405622",
+        "https://github.com/michels-lab/LouderMe/commit/609bc1f271cd66587ac70c53a76a5d218b95b2a3",
+        "https://github.com/michels-lab/LouderMe/pull/209",
+        "https://github.com/michels-lab/LouderMe/commit/0a3131cceafa38f9ae5eda278138681a660b7f88",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48412566215",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48412566095",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48412566119",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48412566083",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48412508915"
       ],
-      "pending": "#208 native seven-band selective direct EQ and stronger independent PCM evidence candidate; final exact native Windows/Linux and 21/21 managed/native cases PASS, WDK derivation guard repaired and PASS; exact CI 48382885173 in_progress; 48382884991 in_progress; 48382884936 success; 48382884993 in_progress. Signed VM/external-app EQ/physical audio and stable updates pending."
+      "pending": "#208 integrated 609bc1f2 after 4/4 exact workflows SUCCESS, 21/21 EQ PCM cases. #209 candidate 0a3131cc fixes hidden channel contamination, direct gain/EQ route and cancellation fence, 100/150/100 dry repeat; exact PR CI 48412566215 in_progress; 48412566095 in_progress; 48412566119 success; 48412566083 in_progress. Signed VM/external-app EQ/physical audio and stable updates pending."
     },
     {
       "id": "M12",
@@ -292,7 +300,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "synchronized",
-  "master_sync_reason": "Verified live master 6ffaa006f9a7e308d8b307c8f2e37f8e2b24a616; matching phase, merge, exact candidate and 4/12 progress.",
-  "next_action": "Converge immutable #208 exact CI; inspect failure if any and merge only applicable green checks. Signed disposable VM and independent external-app EQ/physical gain/rollback and real stable updates remain separate. Android feature/distribution held."
+  "master_sync_status": "MASTER_SYNC_BLOCKED",
+  "master_sync_reason": "Local checkpoint first; central row not yet verified for #209. Reconcile only LouderMe row against current master main.",
+  "next_action": "Converge #209 exact candidate CI, repair any failures and merge only all applicable checks green; physical/signed VM and release gates remain separate."
 }

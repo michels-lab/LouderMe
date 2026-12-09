@@ -56,7 +56,23 @@ class DirectUpdateController(
         }
         pendingManifest = manifest
         postStatus(UpdateStatus.UpdateAvailable(manifest.versionName, "Michel's Lab Direct"))
-        if (allowAutomaticPrompt) downloadCandidate(manifest, autoInstall = true)
+        if (allowAutomaticPrompt) {
+            val cache = loadCachedManifest()
+            val matching = cache != null && cache.versionCode == manifest.versionCode &&
+                cache.sha256.equals(manifest.sha256, true) && cachedApk(manifest).exists() &&
+                runCatching { verifyCandidate(manifest, cachedApk(manifest)) }.isSuccess
+            val pending = activity.packageManager.packageInstaller.mySessions.any {
+                it.appPackageName == activity.packageName
+            }
+            when (VerifiedApkTransfer.autoAction(matching, pending)) {
+                AutoUpdateAction.INSTALL_IN_PROGRESS -> postStatus(UpdateStatus.Installing(manifest.versionName))
+                AutoUpdateAction.CACHE_READY -> postStatus(
+                    if (activity.packageManager.canRequestPackageInstalls())
+                        UpdateStatus.ReadyToInstall(manifest.versionName)
+                    else UpdateStatus.InstallPermissionRequired(manifest.versionName))
+                AutoUpdateAction.DOWNLOAD_NEW -> downloadCandidate(manifest, autoInstall = true)
+            }
+        }
     }
 
     fun installAvailableUpdate() = submit {
@@ -270,6 +286,7 @@ class DirectUpdateController(
         file: File,
     ) {
         manifest.requireTrustedPublisher()
+        require(file.isFile && file.length() in 1..VerifiedApkTransfer.MAX_BYTES) { "Invalid cached APK size." }
         val actualSha = sha256(file)
 
         if (
@@ -534,6 +551,7 @@ class DirectUpdateController(
                 )
 
             while (true) {
+                requireActive()
                 val read =
                     input.read(buffer)
 

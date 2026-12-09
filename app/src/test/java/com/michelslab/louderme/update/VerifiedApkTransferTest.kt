@@ -59,4 +59,10 @@ class VerifiedApkTransferTest {
         reject { VerifiedApkTransfer.cacheName(-1, hash) }
         reject { VerifiedApkTransfer.cacheName(16, "../../invalid") }
     }
+    @Test fun automaticCheckDoesNotReopenCachedOrPendingInstall() {
+        assertEquals(AutoUpdateAction.DOWNLOAD_NEW, VerifiedApkTransfer.autoAction(false, false))
+        assertEquals(AutoUpdateAction.CACHE_READY, VerifiedApkTransfer.autoAction(true, false))
+        assertEquals(AutoUpdateAction.INSTALL_IN_PROGRESS, VerifiedApkTransfer.autoAction(true, true))
+        assertEquals(AutoUpdateAction.INSTALL_IN_PROGRESS, VerifiedApkTransfer.autoAction(false, true))
+    }
 }

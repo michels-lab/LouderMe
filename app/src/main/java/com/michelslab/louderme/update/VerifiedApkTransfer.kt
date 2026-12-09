@@ -7,6 +7,8 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
+internal enum class AutoUpdateAction { INSTALL_IN_PROGRESS, CACHE_READY, DOWNLOAD_NEW }
+
 /** Bounded, exact-byte staging used for both cached APKs and installer sessions. */
 internal object VerifiedApkTransfer {
     const val MAX_BYTES = 256L * 1024 * 1024
@@ -19,6 +21,14 @@ internal object VerifiedApkTransfer {
 
     fun isOwnedCacheName(name: String): Boolean =
         name == "louderme-update.apk" || owned.matches(name)
+
+    // Activity recreation is not authorization to reopen the same installer.
+    fun autoAction(cacheVerified: Boolean, sessionPending: Boolean): AutoUpdateAction =
+        when {
+            sessionPending -> AutoUpdateAction.INSTALL_IN_PROGRESS
+            cacheVerified -> AutoUpdateAction.CACHE_READY
+            else -> AutoUpdateAction.DOWNLOAD_NEW
+        }
 
     fun sameCurrentSigners(installed: Set<String>, candidate: Set<String>): Boolean =
         installed.isNotEmpty() && installed == candidate

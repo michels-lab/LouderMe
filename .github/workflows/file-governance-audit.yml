@@ -25,39 +25,33 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Prove audit safety on synthetic git fixture
-        run: python3 tools/test_repository_file_auditor.py
+      - name: Prove audit safety and source-bound publication
+        run: |
+          python3 tools/test_repository_file_auditor.py
+          python3 tools/test_file_governance_audit_proof.py
+          python3 tools/test_file_steward_publish.py
       - name: Enumerate all tracked paths, inspect documents and write local delta log
-        run: python3 tools/repository_file_auditor.py --repo .
-      - name: Publish only regenerated audit reports against latest main
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 tools/repository_file_auditor.py --repo .
+      - name: Emit repository-owned scan proof (not a success certificate)
+        run: python3 tools/file_governance_audit_proof.py --repo . --require-actions --expected-repository michels-lab/LouderMe
+      - name: Retain the exact scan proof and summary
+        uses: actions/upload-artifact@v4
+        with:
+          name: file-steward-source-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            reports/file-governance/AUDIT_PROOF.json
+            reports/file-governance/SUMMARY.json
+          if-no-files-found: error
+      - name: Publish only the exact source-bound local snapshot
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         shell: bash
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # Do not rebase stale, generated JSON/log snapshots. If main
-          # advances, regenerate against its current tracked tree and prior
-          # audit log; never resolve these machine-generated files by hand.
-          for attempt in 1 2 3 4 5; do
-            echo "File Steward optimistic publish attempt $attempt/5"
-            git fetch --no-tags origin main
-            # The runner owns only temporary generated report edits.
-            # Reset this isolated checkout; never force-push a shared branch.
-            git reset --hard FETCH_HEAD
-            git clean -fd -- reports/file-governance docs/audits/FILE_GOVERNANCE_LOG.md
-            python3 tools/test_repository_file_auditor.py
-            python3 tools/repository_file_auditor.py --repo .
-            git add -- reports/file-governance/FILE_GOVERNANCE.json reports/file-governance/FILE_GOVERNANCE.md reports/file-governance/SUMMARY.json docs/audits/FILE_GOVERNANCE_LOG.md
-            if git diff --cached --quiet; then
-              echo "Audit reports already match the latest main; no commit needed."
-              exit 0
-            fi
-            git commit -m "chore(file-steward): refresh local audit findings [skip ci]"
-            if git push origin HEAD:main; then
-              echo "Audit reports committed against latest main without force push."
-              exit 0
-            fi
-            echo "::warning::main advanced before audit push; regenerating from its latest reports"
-          done
-          echo "::error::File Steward could not publish safely after five fresh-tree attempts"
-          exit 1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git add -- reports/file-governance/FILE_GOVERNANCE.json reports/file-governance/FILE_GOVERNANCE.md reports/file-governance/SUMMARY.json reports/file-governance/AUDIT_PROOF.json docs/audits/FILE_GOVERNANCE_LOG.md
+          git commit -m "chore(file-steward): stage source-bound local scan"
+          python3 tools/file_steward_publish.py "$GITHUB_SHA" "$(git rev-parse HEAD)" --expected-repository michels-lab/LouderMe

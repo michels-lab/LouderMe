@@ -48,6 +48,7 @@ $approvedDefaultRoles = ''
 $restoredDefaultRoles = ''
 $afterCleanupRoles = ''
 $defaultRouteArgs = @()
+$measurementDigests = $null
 . (Join-Path $PSScriptRoot 'LabProcessGuard.ps1')
 
 # Run only from a separately trusted source checkout. The full kit digest,
@@ -363,7 +364,13 @@ try {
   # native CI adversarial fixtures. Only accepted comparisons can leave a PASS.
   Assert-LouderMeKitRuntime 'after final silence control'
   Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase 'after final silence control'
+  if ($DefaultRouteConsent) {
+    $measurementDigests = Get-LouderMeLabEvidenceDigests -EvidenceDir $evidence -Names @(Get-LouderMeDefaultRouteEvidenceNames)
+  }
   $ratio = Test-LouderMeIndependentGain -EvidenceDir $evidence -ExpectedSessionId $sessionId -RequireVirtualProof -ExpectedDefaultRoles $approvedDefaultRoles
+  if ($DefaultRouteConsent) {
+    Assert-LouderMeLabEvidenceDigests -Expected $measurementDigests -Actual (Get-LouderMeLabEvidenceDigests -EvidenceDir $evidence -Names @(Get-LouderMeDefaultRouteEvidenceNames))
+  }
   Write-LouderMeLabTextOnce -Path (Join-Path $evidence 'independent-app-boost-ratio.txt') -Content ($ratio.ToString('F3', [Globalization.CultureInfo]::InvariantCulture) + [Environment]::NewLine)
   if ($operatorRoutePending) {
     Assert-LouderMeRenderRoles -Expected $approvedDefaultRoles -Actual (Get-LouderMeRenderRoles -BridgeDll $BridgeDll)
@@ -453,13 +460,23 @@ try {
 }
 # A successful measurement is not a successful complete lab session until
 # the exact owned device cleanup and input/default checks have also passed.
-Write-Host (("LAB_ROUTE_INDEPENDENT_APP_100_150_GAIN=PASS ratio={0:F3}; " +
-  "NOT consumer sound, physical SPL or general app compatibility.") -f $ratio)
-
 if ($DefaultRouteConsent) {
+  # Do not bless measurements replaced during manual restore or PnP cleanup.
+  Assert-LouderMeLabEvidenceDigests -Expected $measurementDigests -Actual (Get-LouderMeLabEvidenceDigests -EvidenceDir $evidence -Names @(Get-LouderMeDefaultRouteEvidenceNames))
   $receipt = New-LouderMeDefaultRouteReceipt -SessionId $sessionId -Original $originalRoles `
     -Approved $approvedDefaultRoles -Restored $restoredDefaultRoles -AfterCleanup $afterCleanupRoles `
     -VirtualHash $virtualHash -KitSha256 $KitSha256 -KitSourceSha $KitSourceSha -KitRunId $KitRunId -GainRatio $ratio
+  $receipt.schema_version = 2
+  $receipt.evidence_sha256 = Get-LouderMeLabEvidenceDigests -EvidenceDir $evidence -Names @(Get-LouderMeDefaultRouteEvidenceNames -IncludeCleanup)
+  # Check the complete receipt, replay the numeric gate, and confirm the
+  # original measurement snapshot again before the single-use PASS record.
+  [void](Test-LouderMeDefaultRouteBundle -EvidenceDir $evidence -Receipt $receipt -ExpectedSessionId $sessionId `
+    -ExpectedKitSha256 $KitSha256 -ExpectedKitSourceSha $KitSourceSha -ExpectedKitRunId $KitRunId)
+  Assert-LouderMeLabEvidenceDigests -Expected $measurementDigests -Actual (Get-LouderMeLabEvidenceDigests -EvidenceDir $evidence -Names @(Get-LouderMeDefaultRouteEvidenceNames))
   Write-LouderMeLabJsonOnce -Path (Join-Path $evidence 'default-route-session-proof.json') -Record $receipt
   Write-Host 'LAB_DEFAULT_SELECTED_MULTIMEDIA_SOURCE_100_150_GAIN=PASS; synthetic external Windows process, manual original roles restored; NOT universal third-party apps, EQ, or acoustic SPL.'
 }
+
+Write-Host (("LAB_ROUTE_INDEPENDENT_APP_100_150_GAIN=PASS ratio={0:F3}; " +
+  "NOT consumer sound, physical SPL or general app compatibility.") -f $ratio)
+

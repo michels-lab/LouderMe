@@ -63,3 +63,65 @@ function Protect-LouderMeLabLogLine {
   }
   return $safe
 }
+
+# These are the exact redacted inputs to the independent native route gate.
+# Keep the before/after silence controls, not just the two positive samples.
+function Get-LouderMeDefaultRouteEvidenceNames {
+  param([switch]$IncludeCleanup)
+  @('lab-session.lock', 'lab-metadata.txt',
+    'no-source-control-before.json', 'independent-source-result-100.json',
+    'independent-source-result-150.json', 'no-source-control-after.json',
+    'independent-virtual-source-proof.json', 'virtual-no-source-before.json',
+    'virtual-no-source-after.json')
+  if ($IncludeCleanup) {
+    @('independent-app-boost-ratio.txt', 'operator-default-route-restored.txt',
+      'default-render-identity-after-cleanup.txt', 'lab-input-integrity-after-cleanup.txt',
+      'kit-provenance-after-cleanup.txt')
+  }
+}
+
+function Get-LouderMeLabEvidenceDigests {
+  param([Parameter(Mandatory)][string]$EvidenceDir,
+        [Parameter(Mandatory)][string[]]$Names)
+  $root = Get-Item -LiteralPath $EvidenceDir -Force -ErrorAction Stop
+  if (-not $root.PSIsContainer -or ($root.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    throw 'Evidence root must be an ordinary directory.'
+  }
+  $allowed = @(Get-LouderMeDefaultRouteEvidenceNames -IncludeCleanup)
+  $digests = [ordered]@{}
+  foreach ($name in $Names) {
+    if ($name -cnotin $allowed -or $digests.Contains($name)) {
+      throw 'Unknown or duplicate evidence filename.'
+    }
+    $item = Get-Item -LiteralPath (Join-Path $root.FullName $name) -Force -ErrorAction Stop
+    if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+      throw "Evidence is not an ordinary file: $name"
+    }
+    # Bound each redacted record and deny concurrent writers during hashing.
+    $stream = [IO.File]::Open($item.FullName, [IO.FileMode]::Open,
+      [IO.FileAccess]::Read, [IO.FileShare]::Read)
+    try {
+      if ($stream.Length -lt 1 -or $stream.Length -gt 1048576) {
+        throw "Evidence size outside bounded record contract: $name"
+      }
+      $digests[$name] = [Convert]::ToHexString(
+        [Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant()
+    } finally { $stream.Dispose() }
+  }
+  return $digests
+}
+
+function Assert-LouderMeLabEvidenceDigests {
+  param([Parameter(Mandatory)][System.Collections.IDictionary]$Expected,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Actual)
+  if ($Expected.Count -ne $Actual.Count) { throw 'Evidence digest set changed.' }
+  foreach ($name in $Expected.Keys) {
+    if (@($Actual.Keys | Where-Object { $_ -ceq $name }).Count -ne 1 -or
+        $Expected[$name] -isnot [string] -or
+        $Expected[$name] -cnotmatch '\A[a-f0-9]{64}\z' -or
+        $Actual[$name] -isnot [string] -or
+        $Actual[$name] -cne $Expected[$name]) {
+      throw "Evidence digest mismatch: $name"
+    }
+  }
+}

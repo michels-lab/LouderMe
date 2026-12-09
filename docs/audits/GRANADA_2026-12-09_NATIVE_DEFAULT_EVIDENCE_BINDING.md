@@ -1,0 +1,7 @@
+# Granada — native default-route evidence binding (#48)
+
+Base 095979788defa166a329207ae849238baa8128b6; #204 integrated after six exact successful CI executions on badb65f6ae9b8d0035793761836917d7b0e33a51. Root cause: the previous final receipt bound the role tuple and ratio but not the exact seven measurement files, session intake or cleanup records. A file could change during manual restoration/cleanup without invalidating the final marker. Preserve the existing device-free validators, manual consent and stable APO path.
+
+Source candidate: bounded ordinary-file SHA-256 snapshots of exact redacted records before measurement acceptance and after cleanup; schema-2 final receipt includes the full digest set. Replay existing physical/virtual numeric/silence validation, require independently supplied kit/session metadata, reject duplicate intake keys, verify original default fingerprint and exact cleanup markers, compare numeric ratio and claim scope, and rehash after review. No PASS output until the final receipt passes. Existing explicit mode unchanged. Hardware-free positive and 14 adversarial fixture cases plus static integration-order check; exact CI pending. Digest integrity is not a digital signature and cannot prove a malicious producer did not fabricate a whole internally consistent bundle. File snapshots do not provide atomic cross-file locking.
+
+No VM operation, driver installation, signature change, real PCM, acoustic, EQ, release, owner acceptance or separate reviewer claimed. M11 remains pending. Distribution standby.

@@ -257,6 +257,29 @@ class IndependentSourceBoundaryTests(unittest.TestCase):
             self.assertNotIn("SetDefaultEndpoint(", text)
             self.assertNotIn("SetDefaultAudioEndpoint(", text)
 
+    def test_final_default_route_bundle_is_bound_and_revalidated_after_cleanup(self):
+        root = ROOT / "native/virtual-driver"
+        lab = LAB.read_text()
+        gate = (root / "IndependentGainCheck.ps1").read_text()
+        evidence = (root / "LabEvidenceDirectory.ps1").read_text()
+        tests = (root / "test_IndependentGainCheck.ps1").read_text()
+        self.assertLess(lab.index("$measurementDigests = Get-LouderMeLabEvidenceDigests"),
+                        lab.index("$ratio = Test-LouderMeIndependentGain"))
+        after_cleanup = lab.index("if ($cleanupFailure) { throw $cleanupFailure }")
+        verify_bundle = lab.index("[void](Test-LouderMeDefaultRouteBundle")
+        self.assertLess(after_cleanup, verify_bundle)
+        self.assertLess(verify_bundle, lab.index("default-route-session-proof.json"))
+        self.assertLess(verify_bundle, lab.index("LAB_ROUTE_INDEPENDENT_APP_100_150_GAIN=PASS"))
+        for token in ("-RequireVirtualProof", "Receipt.evidence_sha256",
+                      "ExpectedKitSourceSha", "Stored gain ratio differs",
+                      "Default cleanup fingerprint mismatch"):
+            self.assertIn(token, gate)
+        for token in ("[IO.FileShare]::Read", "[IO.FileAttributes]::ReparsePoint",
+                      "virtual-no-source-before.json", "virtual-no-source-after.json"):
+            self.assertIn(token, evidence)
+        self.assertIn("rehashing ineffective gain cannot bypass numeric gate", tests)
+        self.assertIn("duplicate case-alias intake field despite new digests", tests)
+
     def test_disposable_vm_and_explicit_manual_audio_proof_mandatory(self):
         text = LAB.read_text()
         self.assertIn('probe_independent_app_route.ps1', text)

@@ -26,7 +26,7 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 3,
-  "inventory_fingerprint": "abb52f25788836c71d728af70fa8087222b1155518bc49ef3a5f0e1d295e7102",
+  "inventory_fingerprint": "39b0dd90b93f12052e526534a5201b3c8535cd8a782f32299e4b7631ab179dfb",
   "evidence_fingerprint": "548487d762a7c36a7083c0b137480b1e78e2e5789ce5facd67d3d169dee3b50e",
   "files": [
     {
@@ -69,7 +69,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "b3c75a0dc4e27f20abc3017965cf44b39194e902"
+      "blob": "c8afa14dac393a1c5358313566a54b84c71cdf02"
     },
     {
       "path": ".github/workflows/android-ci-release.yml",
@@ -251,7 +251,7 @@
       "role": "agent",
       "purpose": "assistant role/instructions",
       "certainty": "rule",
-      "blob": "24ff02314325af524dbd3c27eedcf27ddbc70cdf"
+      "blob": "87ca40a50d680c550eb206b39d572951a38e99fd"
     },
     {
       "path": "CHANGELOG.md",

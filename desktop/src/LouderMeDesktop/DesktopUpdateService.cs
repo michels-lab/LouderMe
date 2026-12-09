@@ -92,7 +92,9 @@ internal sealed class DesktopUpdateService
         return Uri.TryCreate(candidate, UriKind.Absolute, out var uri) &&
             uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) &&
             uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) &&
-            uri.AbsolutePath.StartsWith(requiredPath, StringComparison.OrdinalIgnoreCase);
+            uri.IsDefaultPort && uri.UserInfo.Length == 0 &&
+            uri.Query.Length == 0 && uri.Fragment.Length == 0 &&
+            uri.AbsolutePath.StartsWith(requiredPath, StringComparison.Ordinal);
     }
 
     // Fail closed if the feed points at Michel's Life, a lookalike repository
@@ -117,16 +119,27 @@ internal sealed class DesktopUpdateService
             manifest.portableSha256 is null || manifest.portableSha256.Length != 64 ||
             !manifest.portableSha256.All(Uri.IsHexDigit))
             throw new InvalidDataException("LouderMe update feed contains an untrusted release URL or checksum.");
+        var release = new Uri(manifest.releaseUrl);
+        string tag = release.AbsolutePath[OfficialReleasePath.Length..];
+        string version = System.Text.RegularExpressions.Regex.Escape(manifest.versionName);
+        if (!System.Text.RegularExpressions.Regex.IsMatch(tag,
+            @"\A(?:louderme-desktop-v" + version +
+            @"|louderme-android-v[0-9]+\.[0-9]+\.[0-9]+-desktop-v" + version + @")\z") ||
+            new Uri(manifest.installerUrl).AbsolutePath !=
+                OfficialDownloadPath + tag + "/LouderMe-Setup-v" + manifest.versionName + ".exe" ||
+            new Uri(manifest.portableUrl).AbsolutePath !=
+                OfficialDownloadPath + tag + "/LouderMe-Portable-v" + manifest.versionName + ".exe")
+            throw new InvalidDataException("Update assets and release tag must bind the same LouderMe version.");
     }
 
     internal static void RunContractSelfTests()
     {
-        const string assetRoot = "https://github.com/michels-lab/LouderME-Releases/releases/download/v-test/";
+        const string assetRoot = "https://github.com/michels-lab/LouderME-Releases/releases/download/louderme-android-v0.1.15-desktop-v0.1.21/";
         var good = new DesktopUpdateManifest(
-            1, "LouderMe Desktop", "windows-x64", "stable", "0.1.11",
-            assetRoot + "LouderMe-Setup.exe", new string('a', 64),
-            assetRoot + "LouderMe-Portable.exe", new string('b', 64),
-            "https://github.com/michels-lab/LouderME-Releases/releases/tag/v-test");
+            1, "LouderMe Desktop", "windows-x64", "stable", "0.1.21",
+            assetRoot + "LouderMe-Setup-v0.1.21.exe", new string('a', 64),
+            assetRoot + "LouderMe-Portable-v0.1.21.exe", new string('b', 64),
+            "https://github.com/michels-lab/LouderME-Releases/releases/tag/louderme-android-v0.1.15-desktop-v0.1.21");
         ValidateManifest(good);
         var badFeeds = new[]
         {
@@ -138,7 +151,13 @@ internal sealed class DesktopUpdateService
             good with { installerUrl = "https://evil.example/michels-lab/LouderME-Releases/releases/download/v-test/LouderMe.exe" },
             good with { releaseUrl = "https://github.com/michels-lab/michel-s-life-releases/releases/tag/v-test" },
             good with { installerSha256 = "wrong" },
-            good with { versionName = "../other-app" }
+            good with { versionName = "../other-app" },
+            good with { installerUrl = good.portableUrl },
+            good with { installerUrl = good.installerUrl + "?download=1" },
+            good with { installerUrl = good.installerUrl.Replace("github.com", "github.com:8443") },
+            good with { installerUrl = good.installerUrl.Replace("v0.1.21.exe", "v0.1.20.exe") },
+            good with { releaseUrl = good.releaseUrl.Replace("android-v0.1.15", "android-v0.1.14") },
+            good with { versionName = "v0.1.21" }
         };
         foreach (var bad in badFeeds)
         {
@@ -148,6 +167,28 @@ internal sealed class DesktopUpdateService
             if (!rejected) throw new InvalidOperationException("Cross-app or malformed update feed was accepted.");
         }
         RunAtomicInstallerDownloadTestsAsync().GetAwaiter().GetResult();
+        string launchFixture = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "LouderMe-Setup-v0.1.21.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(launchFixture)!);
+        try
+        {
+            byte[] data = [1, 2, 3, 4];
+            File.WriteAllBytes(launchFixture, data);
+            var manifest = good with { installerSha256 = Convert.ToHexStringLower(SHA256.HashData(data)) };
+            using (var verified = OpenVerifiedInstallerForLaunch(launchFixture, manifest, new Version(0, 1, 20)))
+            {
+                try { File.WriteAllBytes(launchFixture, [9]); throw new InvalidOperationException("Verified installer was writable."); }
+                catch (IOException) { }
+            }
+            foreach (var current in new[] { new Version(0, 1, 21), new Version(0, 1, 22) })
+            {
+                try { using var rejected = OpenVerifiedInstallerForLaunch(launchFixture, manifest, current); throw new InvalidOperationException("Non-newer installer accepted."); }
+                catch (InvalidDataException) { }
+            }
+            File.WriteAllBytes(launchFixture, [9]);
+            try { using var rejected = OpenVerifiedInstallerForLaunch(launchFixture, manifest, new Version(0, 1, 20)); throw new InvalidOperationException("Tampered launch accepted."); }
+            catch (InvalidDataException) { }
+        }
+        finally { Directory.Delete(Path.GetDirectoryName(launchFixture)!, true); }
         Console.WriteLine("PASS: official LouderMe feed, publisher URLs, SHA-256 and atomic installer download.");
     }
 
@@ -233,7 +274,10 @@ internal sealed class DesktopUpdateService
         IProgress<int>? progress = null,
         CancellationToken cancellationToken = default)
     {
+        StorePackageContext.RejectExternalInstaller();
         ValidateManifest(manifest);
+        if (ParseVersion(manifest.versionName) <= ParseVersion(CurrentVersionText))
+            throw new InvalidDataException("Installer is not newer than this installation.");
         var updateDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Michel's Lab",
@@ -318,9 +362,28 @@ internal sealed class DesktopUpdateService
         }
     }
 
-    public static void LaunchInstaller(string path)
+    private static FileStream OpenVerifiedInstallerForLaunch(string path, DesktopUpdateManifest manifest, Version current)
+    {
+        ValidateManifest(manifest);
+        if (ParseVersion(manifest.versionName) <= current ||
+            Path.GetFileName(path) != $"LouderMe-Setup-v{manifest.versionName}.exe")
+            throw new InvalidDataException("Refused stale or incorrectly named installer.");
+        // Hold a read-only, non-delete/non-write share across the launch call.
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            if (stream.Length <= 0 || stream.Length > MaxInstallerBytes ||
+                !Convert.ToHexStringLower(SHA256.HashData(stream)).Equals(manifest.installerSha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Installer changed after download; launch refused.");
+            return stream;
+        }
+        catch { stream.Dispose(); throw; }
+    }
+
+    public void LaunchInstaller(string path, DesktopUpdateManifest manifest)
     {
         StorePackageContext.RejectExternalInstaller();
+        using var verified = OpenVerifiedInstallerForLaunch(path, manifest, ParseVersion(CurrentVersionText));
         _ = Process.Start(new ProcessStartInfo
         {
             FileName = path,
@@ -340,8 +403,8 @@ internal sealed class DesktopUpdateService
 
     private static Version ParseVersion(string value)
     {
-        var clean = value.Trim().TrimStart('v', 'V');
-        if (Version.TryParse(clean, out var version))
+        if (value is not null && System.Text.RegularExpressions.Regex.IsMatch(value, @"\A[0-9]+\.[0-9]+\.[0-9]+\z") &&
+            Version.TryParse(value, out var version))
             return version;
 
         throw new InvalidDataException($"Invalid LouderMe version: {value}");

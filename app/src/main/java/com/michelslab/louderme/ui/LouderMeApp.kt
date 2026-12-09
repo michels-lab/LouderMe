@@ -58,6 +58,11 @@ fun LouderMeApp(
     onEqEnabledChanged: (Boolean) -> Unit,
     onEqPresetSelected: (EqualizerPreset) -> Unit,
     onEqBandChanged: (Int, Float) -> Unit,
+    preferenceBackupBusy: Boolean,
+    preferenceRecoveryPending: Boolean,
+    onExportPreferences: () -> Unit,
+    onImportPreferences: () -> Unit,
+    onRecoverPreferences: () -> Unit,
 ) {
     var showAbout by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -88,6 +93,11 @@ fun LouderMeApp(
                         onInstallUpdate = onInstallUpdate,
                         startOnBoot = startOnBoot,
                         onStartOnBootChanged = onStartOnBootChanged,
+                        preferenceBackupBusy = preferenceBackupBusy,
+                        preferenceRecoveryPending = preferenceRecoveryPending,
+                        onExportPreferences = onExportPreferences,
+                        onImportPreferences = onImportPreferences,
+                        onRecoverPreferences = onRecoverPreferences,
                         onBack = { showAbout = false },
                     )
                 } else {
@@ -1309,6 +1319,11 @@ private fun AboutScreen(
     onInstallUpdate: () -> Unit,
     startOnBoot: Boolean,
     onStartOnBootChanged: (Boolean) -> Unit,
+    preferenceBackupBusy: Boolean,
+    preferenceRecoveryPending: Boolean,
+    onExportPreferences: () -> Unit,
+    onImportPreferences: () -> Unit,
+    onRecoverPreferences: () -> Unit,
     onBack: () -> Unit,
 ) {
     val uriHandler = LocalUriHandler.current
@@ -1560,6 +1575,34 @@ private fun AboutScreen(
                             uncheckedTrackColor = LouderMeColors.Surface3,
                         ),
                     )
+                }
+            }
+
+            Panel {
+                PanelHeading(
+                    eyebrow = "PREFERENCES",
+                    title = "Backup and recovery",
+                    subtitle = "Export selected Boost and seven EQ bands to a location you choose.",
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Private recovery copies survive cache cleanup, not all-data removal or uninstall. Keep an independent export. Restoring never enables audio or changes device volume or startup consent.",
+                    color = LouderMeColors.Muted,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (preferenceRecoveryPending) {
+                    Text("Interrupted restore · Boost and EQ remain disabled.",
+                        color = LouderMeColors.Gold)
+                    OutlinedButton(onClick = onRecoverPreferences, enabled = !preferenceBackupBusy) {
+                        Text("Recover previous settings")
+                    }
+                }
+                OutlinedButton(onClick = onExportPreferences, enabled = !preferenceBackupBusy) {
+                    Text("Export audio preferences")
+                }
+                OutlinedButton(onClick = onImportPreferences,
+                    enabled = !preferenceBackupBusy && !preferenceRecoveryPending) {
+                    Text("Import audio preferences")
                 }
             }
 

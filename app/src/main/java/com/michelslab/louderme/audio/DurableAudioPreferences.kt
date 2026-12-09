@@ -53,12 +53,15 @@ internal object DurableAudioPreferences {
      * A crash between the two legacy preference commits blocks automatic audio
      * restoration; reads expose the previous selection, always disabled.
      */
-    fun restore(context: Context, value: PortableAudioSettings): Boolean = synchronized(lock) {
+    fun restore(context: Context, value: PortableAudioSettings, expected: PortableAudioSettings,
+                afterBoostCommitForTest: (() -> Unit)? = null): Boolean = synchronized(lock) {
         if (importPending(context) || !canRestore(context)) return@synchronized false
         runCatching {
+            AudioPreferenceArchive.encodePortable(value)
             val previous = selected(context)
+            check(previous == expected) { "Preferences changed after preview" }
             AtomicPreferenceFile.publish(pending(context), AudioPreferenceArchive.encodePortable(previous))
-            finishRestore(context, value)
+            finishRestore(context, value, afterBoostCommitForTest)
         }.getOrDefault(false)
     }
 
@@ -68,7 +71,8 @@ internal object DurableAudioPreferences {
         runCatching { finishRestore(context, previous) }.getOrDefault(false)
     }
 
-    private fun finishRestore(context: Context, value: PortableAudioSettings): Boolean {
+    private fun finishRestore(context: Context, value: PortableAudioSettings,
+                              afterBoostCommitForTest: (() -> Unit)? = null): Boolean {
         // Validate before any write. Neither store may enable audio on import.
         AudioPreferenceArchive.encodePortable(value)
         val boostOk = AudioBoostStateStore.write(context, AudioEngineUiState(
@@ -76,6 +80,7 @@ internal object DurableAudioPreferences {
             message = "Preferences restored. Enable Boost manually.",
         ), restoring = true)
         if (!boostOk) return false
+        afterBoostCommitForTest?.invoke()
         val eqOk = EqualizerStateStore.write(context, EqualizerUiState(
             enabled = false, preset = value.eq.preset, gainsDb = value.eq.gains,
             status = EqualizerStatus.DISABLED, message = "Preferences restored. Enable EQ manually.",

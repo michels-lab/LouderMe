@@ -25,8 +25,11 @@ object EqualizerStateStore {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all
         }.getOrNull()
         val history = DurableAudioPreferences.eq(context)
-        if (values != null && selection(values) != null && !DurableAudioPreferences.unconfirmed(PREFS))
+        val primary = values?.let(::selection)
+        if (values != null && primary != null && !DurableAudioPreferences.unconfirmed(PREFS)) {
+            if (!history.exists()) runCatching { history.remember(primary) }
             return@synchronized decode(values)
+        }
         if (values?.isEmpty() == true && !history.exists() &&
             !DurableAudioPreferences.rawPrimary(context, PREFS).exists() &&
             !DurableAudioPreferences.unconfirmed(PREFS))
@@ -80,8 +83,9 @@ object EqualizerStateStore {
                 check(previous.keys.all { it in fields })
                 val history = DurableAudioPreferences.eq(context)
                 val prior = selection(previous)
-                if (prior != null && !DurableAudioPreferences.unconfirmed(PREFS)) history.remember(prior)
-                else if (DurableAudioPreferences.rawPrimary(context, PREFS).exists())
+                if (prior != null) {
+                    if (!DurableAudioPreferences.unconfirmed(PREFS)) history.remember(prior)
+                } else if (DurableAudioPreferences.rawPrimary(context, PREFS).exists())
                     DurableAudioPreferences.preservePrimary(context, PREFS)
                 val safe = SavedEqualizer(state.preset, EqualizerPresets.sanitize(state.gainsDb))
                 check(prefs.edit().putBoolean("enabled", state.enabled)

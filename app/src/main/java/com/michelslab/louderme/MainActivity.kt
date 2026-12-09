@@ -2,6 +2,11 @@ package com.michelslab.louderme
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
+import android.net.Uri
+import com.michelslab.louderme.audio.AudioPreferenceArchive
+import com.michelslab.louderme.audio.DurableAudioPreferences
+import com.michelslab.louderme.audio.PortableAudioSettings
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -85,6 +90,101 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    private val backupBusy = mutableStateOf(false)
+    private val recoveryPending = mutableStateOf(false)
+    private val exportLauncher =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+            if (uri != null) exportPreferences(uri)
+        }
+    private val importLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) inspectPreferences(uri)
+        }
+
+    private fun preferenceMessage(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+
+    private fun exportPreferences(uri: Uri) {
+        if (backupBusy.value) return
+        val bytes = AudioPreferenceArchive.encodePortable(DurableAudioPreferences.selected(this))
+        backupBusy.value = true
+        // Document providers may be remote or slow; never block the audio/UI thread.
+        Thread {
+            val ok = runCatching {
+                contentResolver.openOutputStream(uri, "wt")!!.use { it.write(bytes); it.flush() }
+                val actual = contentResolver.openInputStream(uri)!!.use {
+                    AudioPreferenceArchive.readBounded(it)
+                }
+                actual.contentEquals(bytes)
+            }.getOrDefault(false)
+            runOnUiThread {
+                if (!isDestroyed) {
+                    backupBusy.value = false
+                    preferenceMessage(if (ok) "Audio settings exported and verified."
+                        else "Could not verify export. Check the chosen file.")
+                }
+            }
+        }.start()
+    }
+
+    private fun inspectPreferences(uri: Uri) {
+        if (backupBusy.value) return
+        backupBusy.value = true
+        Thread {
+            val imported = runCatching {
+                val bytes = contentResolver.openInputStream(uri)!!.use {
+                    AudioPreferenceArchive.readBounded(it)
+                }
+                AudioPreferenceArchive.decodePortable(bytes)
+            }.getOrNull()
+            runOnUiThread {
+                if (!isDestroyed && !isFinishing) {
+                    backupBusy.value = false
+                    if (imported == null) preferenceMessage("Invalid, incompatible or oversized LouderMe preferences.")
+                    else previewPreferences(imported)
+                }
+            }
+        }.start()
+    }
+
+    private fun previewPreferences(incoming: PortableAudioSettings) {
+        val previous = DurableAudioPreferences.selected(this)
+        fun describe(value: PortableAudioSettings): String =
+            "Boost " + value.percent + "% · " + value.eq.preset.displayName +
+                "\n60 / 150 / 400 / 1k / 2.5k / 6k / 12k Hz: " +
+                value.eq.gains.joinToString(", ") { it.toString() } + " dB"
+        AlertDialog.Builder(this)
+            .setTitle("Restore audio preferences?")
+            .setMessage("Current:\n" + describe(previous) + "\n\nFile:\n" + describe(incoming) +
+                "\n\nBoost and EQ will remain OFF. Device volume, output and auto-start are not imported.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Restore disabled") { _, _ ->
+                if (pendingBoostPercent != null || AudioRuntimeState.boost?.isRunning == true ||
+                    AudioBoostStateStore.read(this).isRunning) {
+                    preferenceMessage("Stop Boost before restoring preferences.")
+                } else {
+                    val ok = DurableAudioPreferences.restore(this, incoming, previous)
+                    refreshAudioState()
+                    preferenceMessage(if (ok) "Preferences restored. Enable effects manually."
+                        else "Restore not completed. Current settings changed or recovery is pending.")
+                }
+            }.show()
+    }
+
+    private fun recoverInterruptedPreferences() {
+        AlertDialog.Builder(this)
+            .setTitle("Recover previous settings?")
+            .setMessage("Roll back the interrupted import. Boost and EQ will remain off.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Recover disabled") { _, _ ->
+                val ok = pendingBoostPercent == null && DurableAudioPreferences.rollback(this)
+                refreshAudioState()
+                preferenceMessage(if (ok) "Previous settings recovered."
+                    else "Recovery could not complete. Original evidence remains preserved.")
+            }.show()
+    }
+
     private val audioStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
@@ -120,6 +220,11 @@ class MainActivity : ComponentActivity() {
                 equalizerState = equalizerState.value,
                 startOnBoot = startOnBoot.value,
                 deviceVolumePercent = deviceVolumePercent.value,
+                preferenceBackupBusy = backupBusy.value,
+                preferenceRecoveryPending = recoveryPending.value,
+                onExportPreferences = { exportLauncher.launch("LouderMe-audio-settings.lmprefs") },
+                onImportPreferences = { importLauncher.launch(arrayOf("application/octet-stream", "text/plain", "*/*")) },
+                onRecoverPreferences = ::recoverInterruptedPreferences,
                 onDeviceVolumeChanged = ::setDeviceVolume,
                 onCheckForUpdates = {
                     if (BuildConfig.DEVELOPER_EDITION) {
@@ -259,6 +364,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshAudioState() {
+        recoveryPending.value = DurableAudioPreferences.importPending(this)
         val observed = AudioBoostStateStore.readForDisplay(this)
         audioState.value = observed
         equalizerState.value = AudioRuntimeState.displayEqualizer(
@@ -308,7 +414,11 @@ class MainActivity : ComponentActivity() {
             gainsDb = EqualizerPresets.sanitize(state.gainsDb)
         )
 
-        EqualizerStateStore.write(this, sanitized)
+        if (!EqualizerStateStore.write(this, sanitized)) {
+            refreshAudioState()
+            preferenceMessage("EQ preferences could not be saved safely. Change not applied.")
+            return
+        }
         equalizerState.value = sanitized
 
         if (audioState.value.isRunning) {

@@ -493,7 +493,10 @@ class AudioBoostService : Service() {
         }
 
         val refreshed = lastState.copy(outputRoute = next.label)
-        if (changed) publishState(refreshed)
+        if (changed && !publishState(refreshed)) {
+            failActivation(refreshed.percent, "Preferences could not be saved safely. Boost is off.")
+            return
+        }
 
         if (equalizerState.enabled && equalizer?.hasActiveEffect() != true) {
             // The Boost may still be owned when only the EQ was lost.

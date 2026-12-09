@@ -27,8 +27,11 @@ object AudioBoostStateStore {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all
         }.getOrNull()
         val history = DurableAudioPreferences.boost(context)
-        if (values != null && valid(values) && !DurableAudioPreferences.unconfirmed(PREFS))
+        if (values != null && valid(values) && !DurableAudioPreferences.unconfirmed(PREFS)) {
+            // Seed a migrated stable profile without changing its primary or activation state.
+            if (!history.exists()) runCatching { history.remember(values["percent"] as Int) }
             return@synchronized decode(values)
+        }
         if (values?.isEmpty() == true && !history.exists() &&
             !DurableAudioPreferences.rawPrimary(context, PREFS).exists() &&
             !DurableAudioPreferences.unconfirmed(PREFS))
@@ -94,9 +97,9 @@ object AudioBoostStateStore {
                 // Never downgrade a newer schema, even during explicit restore.
                 check(previous.keys.all { it in fields })
                 val history = DurableAudioPreferences.boost(context)
-                if (valid(previous) && !DurableAudioPreferences.unconfirmed(PREFS))
-                    history.remember(previous["percent"] as Int)
-                else if (DurableAudioPreferences.rawPrimary(context, PREFS).exists())
+                if (valid(previous)) {
+                    if (!DurableAudioPreferences.unconfirmed(PREFS)) history.remember(previous["percent"] as Int)
+                } else if (DurableAudioPreferences.rawPrimary(context, PREFS).exists())
                     DurableAudioPreferences.preservePrimary(context, PREFS)
                 check(prefs.edit()
                     .putString("status", safe.status.name)

@@ -6,11 +6,42 @@ internal sealed class AudioDeviceController : IDisposable
 {
     private readonly MMDeviceEnumerator _enumerator = new();
     private MMDevice? _device;
+    private long _deviceRevision = -1;
+    public long DeviceRevision => _deviceRevision;
+    private readonly PlaybackRouteEpoch _route = new();
+    private MMDeviceNotificationClient? _notifications;
+
+    public AudioDeviceController()
+    {
+        try
+        {
+            var client = _enumerator.CreateNotificationClient(useSynchronizationContext: false);
+            _notifications = client;
+            client.DefaultDeviceChanged += (_, e) => _route.DefaultChanged(e.Flow);
+            client.DeviceStateChanged += (_, e) => _route.EndpointChanged(e.DeviceId);
+            client.DeviceAdded += (_, e) => _route.EndpointChanged(e.DeviceId);
+            client.DeviceRemoved += (_, e) => _route.EndpointChanged(e.DeviceId);
+            client.PropertyValueChanged += (_, e) =>
+                _route.PropertyChanged(e.DeviceId, e.PropertyKey.formatId, e.PropertyKey.propertyId);
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or
+            InvalidOperationException or NotSupportedException)
+        {
+            _route.MarkUnavailable();
+        }
+    }
+
+    public long RouteRevision => _route.Revision;
+    public bool RouteMonitoringAvailable => _route.MonitoringAvailable;
 
     // null: follow the Windows default render output. Non-null: control this
     // EXACT physical output, without changing the system's default device.
     // An unplugged explicit output must never silently fall back to speakers.
-    public string? SelectedOutputId { get; set; }
+    public string? SelectedOutputId
+    {
+        get => _route.Selection;
+        set => _route.Select(value);
+    }
 
     internal IReadOnlyList<PlaybackOutputChoice> DiscoverOutputs()
     {
@@ -42,65 +73,72 @@ internal sealed class AudioDeviceController : IDisposable
 
     public void Refresh()
     {
-        // Never keep a disconnected endpoint available to a later slider
-        // write after the system reports no default media output.
-        MMDevice next;
+        MMDevice? next = null;
+        long startingRevision = _route.Revision;
+        string? selected = SelectedOutputId;
         try
         {
-            if (SelectedOutputId is null)
-            {
+            if (selected is null)
                 next = _enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
-            }
             else
             {
-                // GetDevice() can resolve disconnected or non-render endpoints.
-                // Require an active PLAYBACK identity before touching volume.
-                bool found = DiscoverOutputs().Any(x =>
-                    string.Equals(x.Id, SelectedOutputId, StringComparison.Ordinal));
-                if (!found)
+                if (!DiscoverOutputs().Any(x => string.Equals(x.Id, selected, StringComparison.Ordinal)))
                     throw new InvalidOperationException(
-                        "Selected Windows playback output is unavailable. " +
-                        "Select another output or follow the Windows default.");
-                next = _enumerator.GetDevice(SelectedOutputId);
-                if (next.State != DeviceState.Active)
-                {
-                    next.Dispose();
-                    throw new InvalidOperationException("Selected playback endpoint disconnected.");
-                }
+                        "Selected Windows playback output is unavailable. Select another output or follow Windows default.");
+                next = _enumerator.GetDevice(selected);
             }
+            if (next is null || next.State != DeviceState.Active ||
+                string.IsNullOrWhiteSpace(next.ID) ||
+                (selected is not null && !string.Equals(next.ID, selected, StringComparison.Ordinal)))
+                throw new InvalidOperationException("Selected playback endpoint disconnected or ambiguous.");
+            if (!_route.TryCompleteRefresh(startingRevision, next.ID, out long revision))
+                throw new InvalidOperationException("Windows changed the route during endpoint refresh.");
+
+            var old = _device;
+            _device = next;
+            _deviceRevision = revision;
+            next = null; // ownership transferred
+            if (old is not null && !ReferenceEquals(old, _device)) old.Dispose();
         }
         catch
         {
-            _device?.Dispose();
-            _device = null;
+            try { next?.Dispose(); }
+            finally
+            {
+                _device?.Dispose();
+                _device = null;
+                _deviceRevision = -1;
+                _route.Observe(null);
+            }
             throw;
         }
-        var old = _device;
-        _device = next;
-        if (old is not null && !ReferenceEquals(old, next))
-            old.Dispose();
     }
 
     // A trackbar click may arrive between device-refresh ticks. Bind each
     // actual write to the exact endpoint identity displayed when the user
     // interacted; a new default device must not inherit a stale slider event.
-    public bool TrySetVolumeForOutput(string? expectedId, int percent)
+    public bool VerifyRoute(string? expectedId, long expectedRevision)
     {
         Refresh();
-        if (!OutputRouteEvidencePolicy.SafeToWrite(expectedId, _device!.ID))
-            return false;
-        _device.AudioEndpointVolume.MasterVolumeLevelScalar =
-            Math.Clamp(percent, 0, 100) / 100f;
-        return true;
+        return _deviceRevision == expectedRevision &&
+            _route.Matches(expectedId, expectedRevision, _device!.ID);
     }
 
-    public bool TrySetMuteForOutput(string? expectedId, bool mute)
+    public bool TrySetVolumeForOutput(string? expectedId, long expectedRevision, int percent)
     {
-        Refresh();
-        if (!OutputRouteEvidencePolicy.SafeToWrite(expectedId, _device!.ID))
-            return false;
-        _device.AudioEndpointVolume.Mute = mute;
-        return true;
+        if (!VerifyRoute(expectedId, expectedRevision)) return false;
+        // COM write stays bound to this exact device object. The OS event and
+        // COM call cannot be atomic; a post-write epoch check reports uncertainty.
+        _device!.AudioEndpointVolume.MasterVolumeLevelScalar =
+            Math.Clamp(percent, 0, 100) / 100f;
+        return _route.Matches(expectedId, expectedRevision, _device.ID);
+    }
+
+    public bool TrySetMuteForOutput(string? expectedId, long expectedRevision, bool mute)
+    {
+        if (!VerifyRoute(expectedId, expectedRevision)) return false;
+        _device!.AudioEndpointVolume.Mute = mute;
+        return _route.Matches(expectedId, expectedRevision, _device.ID);
     }
 
     private MMDevice Device => _device ?? throw new InvalidOperationException(
@@ -108,8 +146,12 @@ internal sealed class AudioDeviceController : IDisposable
 
     public void Dispose()
     {
-        _device?.Dispose();
-        _enumerator.Dispose();
+        try { _notifications?.Dispose(); }
+        finally
+        {
+            _device?.Dispose();
+            _enumerator.Dispose();
+        }
     }
 }
 

@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Security.Principal;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace LouderMeDesktop;
 
@@ -94,27 +96,116 @@ internal sealed class EqualizerApoEngine
         value.Replace("\r\n", "\n", StringComparison.Ordinal)
             .TrimEnd('\r', '\n');
 
-    // Recover ONLY an exact LouderMe-owned 4-second attenuation file after
-    // an application crash. Never overwrite user changes to an APO file.
-    // Also recover v0.1.13's unmarked suffix when the whole file matches.
-    public bool RecoverInterruptedDiagnostic(DesktopAudioSettings settings)
+    private const int MaxProbeMainBytes = 1024 * 1024;
+    private const int MaxProbeManagedBytes = 64 * 1024;
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+
+    private static byte[] ReadBounded(FileStream stream, int limit)
     {
-        if (!File.Exists(LouderMeConfigPath)) return false;
-        var current = File.ReadAllText(LouderMeConfigPath);
-        var knownTagged = NormalizeNewlines(DiagnosticContent(settings));
-        var knownLegacy = NormalizeNewlines(LegacyDiagnosticContent(settings));
-        var normalized = NormalizeNewlines(current);
-        if (normalized == knownTagged || normalized == knownLegacy)
+        if (stream.Length <= 0 || stream.Length > limit)
+            throw new InvalidDataException("APO listening configuration is empty or exceeds its inspection limit.");
+        stream.Position = 0;
+        var data = new byte[checked((int)stream.Length)];
+        stream.ReadExactly(data);
+        if (stream.Length != data.Length)
+            throw new IOException("APO configuration changed during inspection.");
+        return data;
+    }
+
+    private static string Text(byte[] bytes)
+    {
+        try
         {
-            File.WriteAllText(LouderMeConfigPath, EqualizerApoConfigBuilder.Build(settings));
-            return true;
+            string text = StrictUtf8.GetString(bytes);
+            return text.StartsWith('\uFEFF') ? text[1..] : text;
         }
-        if (current.Contains(DiagnosticMarker, StringComparison.Ordinal))
+        catch (DecoderFallbackException ex)
+        {
+            throw new InvalidDataException("APO listening configuration is not valid UTF-8.", ex);
+        }
+    }
+
+    private static string Fingerprint(byte[] main, byte[] managed) =>
+        Convert.ToHexString(SHA256.HashData(main)) + ":" +
+        Convert.ToHexString(SHA256.HashData(managed));
+
+    private static void RequireProbeBaseline(byte[] main, byte[] managed,
+        DesktopAudioSettings settings)
+    {
+        // Multiple direct includes could attenuate more than once. No repair
+        // or third-party filter modification is permitted by a listening test.
+        int includes = Text(main).Split('\n').Count(line => line.Trim().Equals(
+            EqualizerApoConfigBuilder.IncludeLine, StringComparison.OrdinalIgnoreCase));
+        if (includes != 1 || managed[^1] != (byte)'\n' ||
+            NormalizeNewlines(Text(managed)) != NormalizeNewlines(EqualizerApoConfigBuilder.Build(settings)))
             throw new InvalidOperationException(
-                "The temporary LouderMe audio test file changed outside the app. " +
-                "Automatic recovery stopped to preserve the modified APO configuration. " +
-                "Inspect LouderMe.txt manually; no sound path can be certified.");
-        return false;
+                "Listening test requires one active direct include and exact generated Boost/EQ configuration ending in a newline. No configuration was changed.");
+    }
+
+    // Local-only hash of the exact files, never raw configuration or device ID
+    // in telemetry. Snapshot comparisons cannot certify nested foreign includes
+    // or transient third-party changes between reads.
+    internal string CaptureListeningFingerprint(DesktopAudioSettings settings)
+    {
+        using var main = new FileStream(MainConfigPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var managed = new FileStream(LouderMeConfigPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var mainBytes = ReadBounded(main, MaxProbeMainBytes);
+        var managedBytes = ReadBounded(managed, MaxProbeManagedBytes);
+        RequireProbeBaseline(mainBytes, managedBytes, settings);
+        return Fingerprint(mainBytes, managedBytes);
+    }
+
+    // Recover ONLY the exact recognized generated prefix plus tagged/legacy
+    // temporary suffix. Truncate just that suffix under a writer-exclusive
+    // handle; preserve the original bytes, newline style and inherited ACL.
+    // Never regenerate a gain file from changed preferences during recovery.
+    public bool RecoverInterruptedDiagnostic(DesktopAudioSettings settings, string? expectedManagedHash = null)
+    {
+        byte[] before;
+        try
+        {
+            using var read = new FileStream(LouderMeConfigPath, FileMode.Open,
+                FileAccess.Read, FileShare.Read);
+            if (read.Length == 0) return false;
+            before = ReadBounded(read, MaxProbeManagedBytes);
+        }
+        catch (FileNotFoundException) { return false; }
+        catch (DirectoryNotFoundException) { return false; }
+
+        string current = Text(before);
+        string normalized = NormalizeNewlines(current);
+        bool tagged = normalized == NormalizeNewlines(DiagnosticContent(settings));
+        bool legacy = normalized == NormalizeNewlines(LegacyDiagnosticContent(settings));
+        if (!tagged && !legacy)
+        {
+            if (current.Contains(DiagnosticMarker, StringComparison.Ordinal))
+                throw new InvalidOperationException(
+                    "The temporary LouderMe audio test file changed outside the app. " +
+                    "Automatic recovery stopped to preserve the modified APO configuration. " +
+                    "Inspect LouderMe.txt manually; no sound path can be certified.");
+            return false;
+        }
+
+        byte[] suffixStart = StrictUtf8.GetBytes(tagged ? DiagnosticMarker : DiagnosticAttenuation);
+        int prefixLength = before.AsSpan().LastIndexOf(suffixStart);
+        if (prefixLength <= 0 || before[prefixLength - 1] != (byte)'\n' ||
+            NormalizeNewlines(Text(before[..prefixLength])) !=
+                NormalizeNewlines(EqualizerApoConfigBuilder.Build(settings)))
+            throw new InvalidDataException("Temporary audio-path suffix could not be isolated without changing original bytes.");
+
+        if (expectedManagedHash is not null && !string.Equals(expectedManagedHash,
+                Convert.ToHexString(SHA256.HashData(before.AsSpan(0, prefixLength))), StringComparison.Ordinal))
+            throw new InvalidOperationException("Managed audio configuration bytes changed during the listening test; external content preserved.");
+
+        using var write = new FileStream(LouderMeConfigPath, FileMode.Open,
+            FileAccess.ReadWrite, FileShare.Read);
+        if (!ReadBounded(write, MaxProbeManagedBytes).AsSpan().SequenceEqual(before))
+            throw new IOException("APO configuration changed before restoration; external content preserved.");
+        write.SetLength(prefixLength);
+        write.Flush(flushToDisk: true);
+        if (!ReadBounded(write, MaxProbeManagedBytes).AsSpan().SequenceEqual(before.AsSpan(0, prefixLength)))
+            throw new IOException("Audio-path restoration could not be verified.");
+        return true;
     }
 
     // Normal edits intentionally do not elevate. The user consents separately
@@ -156,22 +247,56 @@ internal sealed class EqualizerApoEngine
         }
     }
 
-    // Temporary, exclusively attenuating probe: no microphone, recording,
-    // endpoint switching or elevation. Caller must recover via the exact
-    // fingerprinted content check in finally; a process crash is recovered
-    // again on next launch before showing Boost/EQ as applied.
-    public void ApplyDiagnosticAttenuation(DesktopAudioSettings settings)
+    // Probe never calls Apply: a stale baseline could otherwise re-enable
+    // a high gain or link an unconfigured APO before attenuating it.
+    // Writer-exclusive open denies concurrent writers; keep the original
+    // inode/ACL and roll back a failed append while the same handle is held.
+    public void ApplyDiagnosticAttenuation(DesktopAudioSettings settings,
+        string? expectedFingerprint = null, Action? afterAppendForTest = null)
     {
-        if (File.Exists(LouderMeConfigPath) &&
-            File.ReadAllText(LouderMeConfigPath)
-                .Contains(DiagnosticMarker, StringComparison.Ordinal))
-            throw new InvalidOperationException(
-                "Finish recovery of the previous audio-path diagnostic first.");
+        using var main = new FileStream(MainConfigPath, FileMode.Open,
+            FileAccess.Read, FileShare.Read);
+        using var managed = new FileStream(LouderMeConfigPath, FileMode.Open,
+            FileAccess.ReadWrite, FileShare.Read);
+        var mainBytes = ReadBounded(main, MaxProbeMainBytes);
+        var original = ReadBounded(managed, MaxProbeManagedBytes);
+        RequireProbeBaseline(mainBytes, original, settings);
+        if (expectedFingerprint is not null &&
+            !string.Equals(expectedFingerprint, Fingerprint(mainBytes, original), StringComparison.Ordinal))
+            throw new InvalidOperationException("APO configuration changed after listening-test consent. No audio setting was changed.");
 
-        Apply(settings);
-        File.AppendAllText(LouderMeConfigPath,
-            DiagnosticMarker + Environment.NewLine +
+        var suffix = StrictUtf8.GetBytes(DiagnosticMarker + Environment.NewLine +
             DiagnosticAttenuation + Environment.NewLine);
+        if (original.Length + suffix.Length > MaxProbeManagedBytes)
+            throw new InvalidDataException("Temporary attenuation exceeds its bounded configuration size.");
+        try
+        {
+            managed.Position = original.Length;
+            managed.Write(suffix);
+            afterAppendForTest?.Invoke();
+            managed.Flush(flushToDisk: true);
+            var actual = ReadBounded(managed, MaxProbeManagedBytes);
+            if (actual.Length != original.Length + suffix.Length ||
+                !actual.AsSpan(0, original.Length).SequenceEqual(original) ||
+                !actual.AsSpan(original.Length).SequenceEqual(suffix))
+                throw new IOException("Temporary attenuation append did not verify.");
+        }
+        catch (Exception error)
+        {
+            try
+            {
+                managed.SetLength(original.Length);
+                managed.Flush(flushToDisk: true);
+                if (!ReadBounded(managed, MaxProbeManagedBytes).AsSpan().SequenceEqual(original))
+                    throw new IOException("Original APO file could not be verified after failed append.");
+            }
+            catch (Exception rollback)
+            {
+                throw new ApoProbeRollbackException("Temporary attenuation failed and rollback is unconfirmed; inspect LouderMe.txt.",
+                    new AggregateException(error, rollback));
+            }
+            throw;
+        }
     }
 
     // Run only after a user explicitly confirms a Windows UAC prompt.

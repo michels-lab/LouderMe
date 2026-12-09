@@ -94,6 +94,10 @@ if ($Phase -eq 'Candidate') {
     $env:LOUDERME_QA_LEGACY_SHA256 = $expected
     try {
         Invoke-Owned $installed @('--check-settings-contract') 120
+        # Exact installed binary exercises synthetic, device-free route epoch,
+        # listening consent and restoration/rollback, not the machine's APO.
+        Invoke-Owned $installed @('--check-apo-contract') 120
+        Write-Host 'INSTALLED_APO_LISTENING_SAFETY_CONTRACT_PASS'
         Invoke-Owned $installed @('--layout-smoke-test') 60
     } finally { Remove-Item Env:LOUDERME_QA_LEGACY_SHA256 -ErrorAction SilentlyContinue }
     Verify-Fixture $expected

@@ -1,0 +1,2 @@
+# Canonical product SVGs must check out with repository line endings.
+app/src/main/assets/branding/louderme/*.svg text eol=lf

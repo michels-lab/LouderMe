@@ -22,7 +22,12 @@ def blob_sha(data: bytes) -> str:
 
 def verify(root=ROOT, assets=ASSETS):
     for relative, expected in assets.items():
-        if blob_sha((root / relative).read_bytes()) != expected:
+        data = (root / relative).read_bytes()
+        # Git for Windows may materialize canonical text blobs with CRLF.
+        # Normalize only SVG line endings; PNG/JPEG are never transformed.
+        if relative.endswith(".svg"):
+            data = data.replace(b"\r\n", b"\n")
+        if blob_sha(data) != expected:
             raise ValueError(f"Canonical master asset mismatch: {relative}")
 
 if __name__ == "__main__":

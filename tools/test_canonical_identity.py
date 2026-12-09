@@ -25,3 +25,18 @@ class IdentityTest(unittest.TestCase):
             path.unlink()
             with self.assertRaises(FileNotFoundError):
                 verify(root, expected)
+
+    def test_svg_checkout_line_endings_not_binary_mutation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            path = root / "logo.svg"
+            source = b"<svg>\n</svg>\n"
+            path.write_bytes(source.replace(b"\n", b"\r\n"))
+            verify(root, {"logo.svg": blob_sha(source)})
+            path.write_bytes(b"<svg>\r\n<changed/>\r\n</svg>\r\n")
+            with self.assertRaises(ValueError):
+                verify(root, {"logo.svg": blob_sha(source)})
+            png = root / "logo.png"
+            png.write_bytes(b"x\r\ny")
+            with self.assertRaises(ValueError):
+                verify(root, {"logo.png": blob_sha(b"x\ny")})

@@ -426,7 +426,9 @@ void malformedPcmDoesNotPoisonEq() {
             e->setEqBandsDb(bands); e->setEqEnabled(true);
             e->setBoostPercent(300); e->setBoostEnabled(true);
         }
-        std::vector<float> warm(static_cast<size_t>(rate), 0.01f), copy = warm;
+        std::vector<float> warm(static_cast<size_t>(rate), 0.0f);
+        for (size_t i = 0; i < warm.size(); i += 2) warm[i] = 0.01f;
+        auto copy = warm;
         actual.process(warm.data(), warm.size()/2);
         reference.process(copy.data(), copy.size()/2);
         std::array<float, 6> bad{std::numeric_limits<float>::max(), 0.0f,

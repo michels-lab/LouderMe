@@ -8,8 +8,8 @@
   "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 33,
-  "current_phase": "#206 native diagnostic lifecycle integrated after 3/3 exact CI SUCCESS; P0 #207 Windows settings revision fence, guarded portable restore and bounded APO neutrality candidate; exact CI 48376439208 in_progress; 48376439345 in_progress; 48376439136 in_progress. Signed VM/physical audio/EQ/rollback and actual stable updates pending.",
-  "source_merge_sha": "fabca5618a31104bb6142aba7b28163409764ceb",
+  "current_phase": "#206 and P0 #207 integrated after 3/3 exact CI SUCCESS each; Windows revision-safe settings, guarded neutral import and ordinary managed audio apply verified in hosted Windows. Signed VM/physical audio/EQ/rollback and actual stable updates pending.",
+  "source_merge_sha": "a10be517519b625d6aad5093c5ff33ee1a5afbde",
   "candidate_source_sha": "2e8f45cd6b14b3886709f3beb810355f7445d342",
   "owner_acceptance": false,
   "milestones": [
@@ -85,9 +85,10 @@
         "https://github.com/michels-lab/LouderMe/commit/2e8f45cd6b14b3886709f3beb810355f7445d342",
         "https://github.com/michels-lab/LouderMe/actions/runs/48376439208",
         "https://github.com/michels-lab/LouderMe/actions/runs/48376439345",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48376439136"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48376439136",
+        "https://github.com/michels-lab/LouderMe/commit/a10be517519b625d6aad5093c5ff33ee1a5afbde"
       ],
-      "pending": "#194 integrated Windows portable export/disabled restore and legacy migration. #207 candidate: exact-byte stale-writer fence, readback and locked import neutrality, safe conflict reload; exact CI 48376439208 in_progress; 48376439345 in_progress; 48376439136 in_progress. Physical audio and Android independent recovery/export pending (Android feature held)."
+      "pending": "#194 and #207 integrated; exact 3/3 CI on #207, hosted Windows settings/APO contracts, Setup/Portable and MSIX plus Android compatibility SUCCESS. Stale writer/import/export and neutral route guard verified; physical device and Android independent recovery/export pending (feature held)."
     },
     {
       "id": "M06",
@@ -126,9 +127,10 @@
         "https://github.com/michels-lab/LouderMe/commit/2e8f45cd6b14b3886709f3beb810355f7445d342",
         "https://github.com/michels-lab/LouderMe/actions/runs/48376439208",
         "https://github.com/michels-lab/LouderMe/actions/runs/48376439345",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48376439136"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48376439136",
+        "https://github.com/michels-lab/LouderMe/commit/a10be517519b625d6aad5093c5ff33ee1a5afbde"
       ],
-      "pending": "#197 integrated after 3/3 exact-head workflows SUCCESS; synthetic route epochs, consent, exact attenuation rollback/restore and actual installed EXE contract PASS. Physical Windows endpoint/volume/mute, real APO attachment/audible gain and restart remain pending. No OS notification delivery or hardware acoustics inferred from fixtures. #200 integrated with 3/3 exact-head CI SUCCESS, actual hosted installed other-copy/stale launch and Setup/Portable upgrade/uninstall contracts PASS, Android installed compatibility PASS; physical sign-in/upgrade remains separate. #207 candidate ordinary managed APO apply checks committed values under writer lock; physical audio unchanged/unverified."
+      "pending": "#197 integrated after 3/3 exact-head workflows SUCCESS; synthetic route epochs, consent, exact attenuation rollback/restore and actual installed EXE contract PASS. Physical Windows endpoint/volume/mute, real APO attachment/audible gain and restart remain pending. No OS notification delivery or hardware acoustics inferred from fixtures. #200 integrated with 3/3 exact-head CI SUCCESS, actual hosted installed other-copy/stale launch and Setup/Portable upgrade/uninstall contracts PASS, Android installed compatibility PASS; physical sign-in/upgrade remains separate. #207 integrated 3/3 exact workflows SUCCESS; ordinary managed APO apply checks committed values under writer lock; physical audio unchanged/unverified."
     },
     {
       "id": "M08",
@@ -278,7 +280,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "synchronized",
-  "master_sync_reason": "Verified live master 2331686b174fad2bc5908030fe0e8a3bab206f1f; matching phase, merge, candidate and progress. Claim will be released with structured handoff.",
-  "next_action": "Converge #207 exact CI and installed settings/APO regressions, no duplicate PR; independent ready tasks only under master claims. Signed disposable VM/physical PCM/EQ/rollback, real update/device acceptance remain separate. Android feature and distribution hold."
+  "master_sync_status": "MASTER_SYNC_BLOCKED",
+  "master_sync_reason": "Final merged child report committed; central verification pending.",
+  "next_action": "Windows-first: re-evaluate ready non-overlapping master tasks at fresh claim; native signed disposable VM and physical PCM/EQ/rollback, target update acceptance remain separate. Android feature/distribution hold."
 }

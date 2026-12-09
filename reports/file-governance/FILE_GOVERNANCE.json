@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 411,
-  "classified_files_total": 406,
-  "docs_content_inspected": 134,
+  "tracked_files_total": 412,
+  "classified_files_total": 407,
+  "docs_content_inspected": 135,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 7,
     "config": 23,
-    "document": 126,
+    "document": 127,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
@@ -21,10 +21,12 @@
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {},
-  "finding_total": 0,
-  "inventory_fingerprint": "894c143d732032d52a5b660155e77214cdc19e9ed6370f32da8dad6ea887e9b3",
-  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1
+  },
+  "finding_total": 1,
+  "inventory_fingerprint": "2a6100854aa0b1124c12cd69e33c7ec6f6e8bfa71d62c8627193cba77b704785",
+  "evidence_fingerprint": "e64dfd4fd5885f3b2e952443e14d667d89cdaced3db29cce6c44daaa9bd4c2be",
   "files": [
     {
       "path": ".gitattributes",
@@ -234,7 +236,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "d488de2410e9544a6a65931eaf9118087016f588"
+      "blob": "3c8752b21c599ea94d7baa93b98992865d647862"
     },
     {
       "path": ".michelslab/project.yml",
@@ -1987,6 +1989,13 @@
       "blob": "25209c2c69696a4936251301fd74b1cf4466954a"
     },
     {
+      "path": "docs/audits/GRANADA_2026-12-09_NATIVE_DEFAULT_EVIDENCE_BINDING.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "bed762bdea1381eac076359926e72ac7d084c399"
+    },
+    {
       "path": "docs/audits/GRANADA_2026-12-09_NATIVE_DEFAULT_ROUTE.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -2201,14 +2210,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ec66b5a4f5b0cfbc4ccf46a09b40d91da4b0926d"
+      "blob": "8d83da438b3cf5fb37bc3048fc9662dbd0391a27"
     },
     {
       "path": "native/virtual-driver/LabEvidenceDirectory.ps1",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "5203a77f40361c5db4aa0236bcf88783f3e06f8a"
+      "blob": "62339a250c23a2d23f1441a3d67c6ff1a918732c"
     },
     {
       "path": "native/virtual-driver/LabInputIntegrity.ps1",
@@ -2257,7 +2266,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "2a7ff52607a3da2fb3414fbb8f5fccace9aefbc9"
+      "blob": "6a5a5d2a6aca60563fb465cbc6a6047ffd32fc1e"
     },
     {
       "path": "native/virtual-driver/SignedLabCatalogGuard.ps1",
@@ -2334,7 +2343,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "4350bfd4e97a0b2613fe53a6436a617eb6af275f"
+      "blob": "d19520592f21f6fd044e755d56b18051bc44b43d"
     },
     {
       "path": "native/virtual-driver/test_DefaultRenderGuard.ps1",
@@ -2348,7 +2357,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "579d218c63c4a278f8e178045113b4af1aa56c06"
+      "blob": "eedcd8527126b624c2f26cf3f040a8ffa5f808c9"
     },
     {
       "path": "native/virtual-driver/test_LabEvidenceDirectory.ps1",
@@ -2425,7 +2434,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f37a680e1dab5bf16e42ebe85e96ea635e0041d9"
+      "blob": "06f2e12e9788a6e07caa77c7254eeabe109ac2de"
     },
     {
       "path": "native/virtual-driver/tests/test_package_wdk_lab.py",
@@ -2869,7 +2878,17 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [],
+  "findings": [
+    {
+      "id": "6363ed9045ddbcaf",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "PROJECT_LOG.md",
+      "observation": "6 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, native/virtual-driver/IndependentGainCheck.ps1, native/virtual-driver/LabEvidenceDirectory.ps1, native/virtual-driver/run_disposable_lab.ps1, native/virtual-driver/test_IndependentGainCheck.ps1, native/virtual-driver/tests/test_independent_source_contract.py",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    }
+  ],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

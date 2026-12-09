@@ -69,6 +69,7 @@ internal static class Program
             if (apoContractTest)
             {
                 EqualizerApoEngine.RunContractSelfTests();
+                ApoListeningProbe.RunSelfTests();
                 OutputRouteEvidencePolicy.RunSelfTests();
                 PlaybackRouteEpoch.RunSelfTests();
                 PlaybackOutputSelectionPolicy.RunSelfTests();

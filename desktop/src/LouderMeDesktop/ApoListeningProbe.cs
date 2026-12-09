@@ -1,0 +1,146 @@
+namespace LouderMeDesktop;
+
+// One explicit, local listening operation. Only the owning UI thread starts
+// and restores the lease. Closing cancels the delay and restores synchronously
+// before the form is disposed. Failure keeps the lease pending for retry;
+// no automatic new Boost or Equalizer APO configuration is written.
+internal sealed class ApoListeningProbe : IDisposable
+{
+    private readonly EqualizerApoEngine _engine;
+    private readonly DesktopAudioSettings _snapshot;
+    private readonly string _fingerprint;
+    private readonly CancellationTokenSource _cancel = new();
+    private bool _started;
+    internal bool RestorationPending { get; private set; }
+    internal CancellationToken Token => _cancel.Token;
+
+    internal ApoListeningProbe(EqualizerApoEngine engine, DesktopAudioSettings settings, string fingerprint)
+    {
+        _engine = engine;
+        _snapshot = new DesktopAudioSettings
+        {
+            BoostEnabled = settings.BoostEnabled,
+            BoostPercent = settings.BoostPercent,
+            EqualizerEnabled = settings.EqualizerEnabled,
+            Preset = settings.Preset,
+            EqualizerGainsDb = (float[])settings.EqualizerGainsDb.Clone()
+        };
+        _fingerprint = fingerprint;
+    }
+
+    internal void Start()
+    {
+        if (_started || _cancel.IsCancellationRequested)
+            throw new InvalidOperationException("Listening probe already used or cancelled.");
+        // Start succeeds only after append/readback. Failed append rolls back
+        // inside EqualizerApoEngine; an ambiguous failure never yields proof.
+        _engine.ApplyDiagnosticAttenuation(_snapshot, _fingerprint);
+        _started = true;
+        RestorationPending = true;
+    }
+
+    internal void Restore()
+    {
+        if (!RestorationPending) return;
+        if (!_engine.RecoverInterruptedDiagnostic(_snapshot))
+            throw new InvalidOperationException(
+                "Temporary attenuation was changed externally; original file was not overwritten.");
+        RestorationPending = false;
+    }
+
+    internal void CancelAndRestore()
+    {
+        _cancel.Cancel();
+        Restore();
+    }
+
+    public void Dispose() => _cancel.Dispose();
+
+    internal static void RunSelfTests()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "LouderMe-ListeningProbe-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var engine = new EqualizerApoEngine(directory);
+            Directory.CreateDirectory(directory);
+            var settings = new DesktopAudioSettings { BoostEnabled = true, BoostPercent = 275 };
+            engine.Apply(settings);
+            byte[] original = File.ReadAllBytes(engine.LouderMeConfigPath);
+            string context = engine.CaptureListeningFingerprint(settings);
+
+            // Consent must not reapply stale gain or alter a foreign main file.
+            File.AppendAllText(engine.MainConfigPath, "# externally changed\n");
+            using (var stale = new ApoListeningProbe(engine, settings, context))
+            {
+                try { stale.Start(); throw new Exception("Stale consent accepted."); }
+                catch (InvalidOperationException) { }
+                if (stale.RestorationPending || !File.ReadAllBytes(engine.LouderMeConfigPath).SequenceEqual(original))
+                    throw new InvalidOperationException("Stale probe modified managed audio.");
+            }
+            context = engine.CaptureListeningFingerprint(settings);
+            using (var probe = new ApoListeningProbe(engine, settings, context))
+            {
+                probe.Start();
+                if (!probe.RestorationPending ||
+                    File.ReadAllBytes(engine.LouderMeConfigPath).SequenceEqual(original))
+                    throw new InvalidOperationException("Probe never appended attenuation.");
+                settings.BoostPercent = 100; // live preference is not its restoration authority
+                probe.CancelAndRestore(); // same synchronous path as FormClosing
+                if (probe.RestorationPending || !probe.Token.IsCancellationRequested ||
+                    !File.ReadAllBytes(engine.LouderMeConfigPath).SequenceEqual(original))
+                    throw new InvalidOperationException("Close failed exact probe restoration.");
+                probe.Restore(); // idempotent after close
+            }
+            settings.BoostPercent = 275;
+
+            // Wrong gain must not be applied by the listening command.
+            settings.BoostPercent = 300;
+            try { engine.ApplyDiagnosticAttenuation(settings); throw new Exception("Stale gain reapplied."); }
+            catch (InvalidOperationException) { }
+            if (!File.ReadAllBytes(engine.LouderMeConfigPath).SequenceEqual(original))
+                throw new InvalidOperationException("Listening command silently reapplied gain.");
+            settings.BoostPercent = 275;
+
+            // A duplicate direct include must not receive a second attenuation.
+            var main = File.ReadAllBytes(engine.MainConfigPath);
+            File.AppendAllText(engine.MainConfigPath, "\nInclude: LouderMe.txt\n");
+            try { engine.CaptureListeningFingerprint(settings); throw new Exception("Duplicate include accepted."); }
+            catch (InvalidOperationException) { }
+            File.WriteAllBytes(engine.MainConfigPath, main);
+
+            // Preserve newline style and BOM bytes exactly, including after
+            // interrupted-process recovery. No stale UI values are rewritten.
+            byte[] alternate = new System.Text.UTF8Encoding(true).GetPreamble()
+                .Concat(System.Text.Encoding.UTF8.GetBytes(
+                    EqualizerApoConfigBuilder.Build(settings).Replace("\r\n", "\n"))).ToArray();
+            File.WriteAllBytes(engine.LouderMeConfigPath, alternate);
+            context = engine.CaptureListeningFingerprint(settings);
+            using (var pending = new ApoListeningProbe(engine, settings, context))
+            {
+                pending.Start();
+                byte[] owned = File.ReadAllBytes(engine.LouderMeConfigPath);
+                File.AppendAllText(engine.LouderMeConfigPath, "# external edit\n");
+                byte[] edited = File.ReadAllBytes(engine.LouderMeConfigPath);
+                try { pending.CancelAndRestore(); throw new Exception("Edited probe overwritten."); }
+                catch (InvalidOperationException) { }
+                if (!pending.RestorationPending || !File.ReadAllBytes(engine.LouderMeConfigPath).SequenceEqual(edited))
+                    throw new InvalidOperationException("Failed restoration forgot ownership or overwrote external edits.");
+                File.WriteAllBytes(engine.LouderMeConfigPath, owned); // synthetic owner repair
+                pending.Restore();
+                if (pending.RestorationPending || !File.ReadAllBytes(engine.LouderMeConfigPath).SequenceEqual(alternate))
+                    throw new InvalidOperationException("Retry failed exact BOM/newline restoration.");
+            }
+            Console.WriteLine("PASS: listening consent fingerprint, no stale gain reapply, duplicate include rejection, synchronous close and exact byte-preserving restoration/retry.");
+        }
+        finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
+    }
+}
+
+internal sealed record ApoListeningEvidence(string OutputId, long RouteRevision,
+    string ConfigFingerprint, bool Heard)
+{
+    internal bool Matches(string? outputId, long revision, string fingerprint) =>
+        string.Equals(OutputId, outputId, StringComparison.Ordinal) &&
+        RouteRevision == revision &&
+        string.Equals(ConfigFingerprint, fingerprint, StringComparison.Ordinal);
+}

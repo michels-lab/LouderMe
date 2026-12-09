@@ -35,6 +35,7 @@ private:
     };
     void configureFilters() noexcept;
     void configureLimiterTarget() noexcept;
+    void startBandTransition(const std::array<float, BandCount>& gains) noexcept;
     int sampleRate_;
     int channels_;
     bool boostEnabled_{false};
@@ -55,5 +56,10 @@ private:
     // Preallocated previous EQ bank permits click-safe in-flight band changes.
     std::vector<std::array<Biquad, BandCount>> previousFilters_;
     double currentBandTransition_{1.0};
+    // One latest-wins request while the two preallocated banks are fading.
+    std::array<float, BandCount> pendingBandGainsDb_{};
+    bool hasPendingBands_{false};
+    bool previousBandShaped_{false};
+    bool currentBandShaped_{false};
 };
 } // namespace louderme::audio

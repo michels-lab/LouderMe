@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <stdexcept>
 #include <vector>
 
@@ -33,7 +34,38 @@ int main() {
         require(std::abs(samples.back() - 0.30f) < 0.001f,
                 "300% ABI failed to deliver 3x gain on low-level PCM");
         require(louderme_engine_process(engine, nullptr, 2) != 0, "null PCM accepted");
+        require(louderme_engine_set_boost(engine, 2, 150) != 0, "non-boolean boost accepted");
+        require(louderme_engine_set_eq(engine, -1, flat.data()) != 0, "non-boolean EQ accepted");
+        for (float invalid : {std::numeric_limits<float>::quiet_NaN(),
+                              std::numeric_limits<float>::infinity(), -10.1f, 10.1f}) {
+            auto bad = flat; bad[3] = invalid;
+            require(louderme_engine_set_eq(engine, 1, bad.data()) != 0, "invalid EQ accepted");
+        }
+        std::array<float, 8> guarded{0.1f, 0.1f, 0.1f, 0.1f, 0.1f, 0.1f, 123.0f, -123.0f};
+        const auto unchanged = guarded;
+        require(louderme_engine_process_checked(engine, guarded.data(), 6, 1) != 0, "wrong channel count accepted");
+        require(louderme_engine_process_checked(engine, guarded.data(), 5, 2) != 0, "partial frame accepted");
+        require(louderme_engine_process_checked(engine, guarded.data(), 6, 0) != 0, "zero channels accepted");
+        require(louderme_engine_process_checked(engine, guarded.data(), 6, -1) != 0, "negative channels accepted");
+        require(louderme_engine_process(engine, guarded.data(), std::numeric_limits<size_t>::max()) != 0,
+                "unrepresentable frame byte count accepted");
+        require(guarded == unchanged, "rejected calls modified PCM");
+        require(louderme_engine_process_checked(engine, nullptr, 0, 2) == 0, "empty checked PCM rejected");
+        require(louderme_engine_process_checked(engine, nullptr, 2, 2) != 0, "null checked PCM accepted");
+        require(louderme_engine_process_checked(engine, guarded.data(), 6, 2) == 0, "valid checked PCM rejected");
+        require(std::abs(guarded[0] - 0.30f) < 0.001f, "rejected control changed last accepted gain");
+        require(guarded[6] == 123.0f && guarded[7] == -123.0f, "checked PCM wrote beyond provided sample count");
         louderme_engine_destroy(engine);
+        for (int channels : {1, 2, 6, 8}) {
+            const auto h = louderme_engine_create(48000, channels);
+            require(h != nullptr, "layout create failed");
+            std::vector<float> pcm(static_cast<size_t>(channels) * 4 + 1, 0.125f);
+            pcm.back() = 99.0f;
+            require(louderme_engine_process_checked(h, pcm.data(), pcm.size() - 1, channels) == 0,
+                    "supported layout failed");
+            require(pcm.back() == 99.0f, "layout canary overwritten");
+            louderme_engine_destroy(h);
+        }
         std::puts("LouderME native C ABI: passed");
         return 0;
     } catch (const std::exception& ex) {

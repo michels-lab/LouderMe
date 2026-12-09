@@ -1,3 +1,9 @@
+## 2026-12-09 — Granada #200 integration receipt
+
+[#200](https://github.com/michels-lab/LouderMe/pull/200) integrated as `e171b006c7f5c9576f90774e971d6746b48f1d01`; candidate `9c4b1252d4aa2d6964c6ba1eca0bad0fbe60d15f` exact [Windows](https://github.com/michels-lab/LouderMe/actions/runs/48324084804), [MSIX](https://github.com/michels-lab/LouderMe/actions/runs/48324084796), [Android](https://github.com/michels-lab/LouderMe/actions/runs/48324084848) all SUCCESS. Hosted installed startup/Setup/Portable upgrade/uninstall, preferences and recovery preservation, APO safety, real rendered UI and Android compatibility PASS. Physical Windows sign-in, Startup Apps policy, elevated different-user HKCU, historical uninstall logs, real target upgrade and audio/native-route acceptance pending. No release, version change, Android features or independent agent. See [progress](https://github.com/michels-lab/LouderMe/blob/782e0d1248ca40e6b450467ad609a5a1af9b41d6/docs/PROJECT_PROGRESS.md); master synchronized 21ae6143c0f83cebe9d313eced38d40f11bb3601. 4/12 (33%), #199 remains open, distribution standby.
+
+---
+
 ## 2026-12-09 — Granada Windows startup consent candidate (#199)
 
 - Base `7c05308a21c76f97a5df6e7e5726a354bf297c91`; Windows first under live master mandate, distribution standby. Existing File Steward claim excluded. Source defect: nonempty HKCU Run was incorrectly treated as this executable's registration; failed mutation left checkbox state unverified, read errors could interrupt loading saved audio settings. Prior Setup task replay and unconditional uninstall ownership were unsafe for coexistence with Portable. No field incident or physical sign-in claimed.

@@ -25,188 +25,89 @@ class DirectUpdateController(
     private val mainHandler = Handler(
         Looper.getMainLooper()
     )
-    private val executor =
-        Executors.newSingleThreadExecutor()
-    private val checkInFlight =
-        AtomicBoolean(false)
+    private val closed = AtomicBoolean(false)
+    private val checkInFlight = AtomicBoolean(false)
 
-    @Volatile
-    private var pendingManifest:
-        DirectUpdateManifest? = null
-
-    fun checkForUpdates(
-        allowAutomaticPrompt: Boolean,
-    ) {
-        if (!checkInFlight.compareAndSet(false, true)) {
-            return
-        }
-
-        postStatus(UpdateStatus.Checking)
-
+    private fun submit(operation: () -> Unit) {
+        if (closed.get() || !checkInFlight.compareAndSet(false, true)) return
         executor.execute {
             try {
-                val manifest = fetchManifest()
-
-                if (
-                    manifest.versionCode <=
-                    BuildConfig.VERSION_CODE.toLong()
-                ) {
-                    clearStaleCandidate()
-                    postStatus(UpdateStatus.UpToDate)
-                    return@execute
-                }
-
-                pendingManifest = manifest
-
-                postStatus(
-                    UpdateStatus.UpdateAvailable(
-                        versionName =
-                            manifest.versionName,
-                        channel =
-                            "Michel's Lab Direct",
-                    )
-                )
-
-                if (allowAutomaticPrompt) {
-                    downloadCandidate(
-                        manifest = manifest,
-                        autoInstall = true,
-                    )
-                }
-            } catch (error: Throwable) {
-                postStatus(
-                    UpdateStatus.Error(
-                        error.message ?:
-                            error::class.java.simpleName
-                    )
-                )
+                if (!closed.get()) operation()
+            } catch (error: Exception) {
+                postStatus(UpdateStatus.Error(error.message ?: error::class.java.simpleName))
             } finally {
                 checkInFlight.set(false)
             }
         }
     }
 
-    fun installAvailableUpdate() {
-        executor.execute {
-            try {
-                val cached = loadCachedManifest()
+    @Volatile
+    private var pendingManifest:
+        DirectUpdateManifest? = null
 
-                if (
-                    cached != null &&
-                    cached.versionCode >
-                    BuildConfig.VERSION_CODE.toLong() &&
-                    cachedApk().exists()
-                ) {
-                    pendingManifest = cached
-                    verifyAndInstall(
-                        cached,
-                        cachedApk(),
-                    )
-                    return@execute
-                }
-
-                val manifest = pendingManifest
-
-                if (manifest != null) {
-                    downloadCandidate(
-                        manifest = manifest,
-                        autoInstall = true,
-                    )
-                } else {
-                    mainHandler.post {
-                        checkForUpdates(
-                            allowAutomaticPrompt = true
-                        )
-                    }
-                }
-            } catch (error: Throwable) {
-                postStatus(
-                    UpdateStatus.Error(
-                        error.message ?:
-                            error::class.java.simpleName
-                    )
-                )
-            }
+    fun checkForUpdates(allowAutomaticPrompt: Boolean) = submit {
+        postStatus(UpdateStatus.Checking)
+        val manifest = fetchManifest()
+        requireActive()
+        if (manifest.versionCode <= BuildConfig.VERSION_CODE.toLong()) {
+            clearStaleCandidate()
+            postStatus(UpdateStatus.UpToDate)
+            return@submit
         }
+        pendingManifest = manifest
+        postStatus(UpdateStatus.UpdateAvailable(manifest.versionName, "Michel's Lab Direct"))
+        if (allowAutomaticPrompt) downloadCandidate(manifest, autoInstall = true)
     }
 
-    fun resumeInterruptedUpdate() {
-        val installPrefs =
-            activity.getSharedPreferences(
-                UpdateInstallReceiver.PREFS,
-                Activity.MODE_PRIVATE,
-            )
-
-        val lastInstallResult =
-            installPrefs.getString(
-                UpdateInstallReceiver
-                    .KEY_LAST_INSTALL_RESULT,
-                null,
-            )
-
-        if (!lastInstallResult.isNullOrBlank()) {
-            installPrefs
-                .edit()
-                .remove(
-                    UpdateInstallReceiver
-                        .KEY_LAST_INSTALL_RESULT
-                )
-                .apply()
-
-            if (
-                lastInstallResult.contains(
-                    "success",
-                    ignoreCase = true,
-                )
-            ) {
-                postStatus(UpdateStatus.UpToDate)
-            } else {
-                postStatus(
-                    UpdateStatus.Error(
-                        lastInstallResult
-                    )
-                )
+    fun installAvailableUpdate() = submit {
+        val cached = loadCachedManifest()
+        val manifest = pendingManifest ?: fetchManifest()
+        requireActive()
+        if (manifest.versionCode <= BuildConfig.VERSION_CODE.toLong()) {
+            clearStaleCandidate()
+            postStatus(UpdateStatus.UpToDate)
+            return@submit
+        }
+        if (cached != null && cached.versionCode == manifest.versionCode &&
+            cached.sha256.equals(manifest.sha256, true) && cachedApk().exists()) {
+            if (runCatching { verifyCandidate(manifest, cachedApk()) }.isSuccess) {
+                installVerifiedCandidate(manifest, cachedApk())
+                return@submit
             }
         }
+        pendingManifest = manifest
+        downloadCandidate(manifest, autoInstall = true)
+    }
 
-        executor.execute {
-            val cached =
-                loadCachedManifest() ?:
-                return@execute
-
-            if (
-                cached.versionCode <=
-                BuildConfig.VERSION_CODE.toLong() ||
-                !cachedApk().exists()
-            ) {
-                clearStaleCandidate()
-                return@execute
-            }
-
-            pendingManifest = cached
-
-            if (
-                Build.VERSION.SDK_INT < 26 ||
-                activity.packageManager
-                    .canRequestPackageInstalls()
-            ) {
-                verifyAndInstall(
-                    cached,
-                    cachedApk(),
-                )
-            } else {
-                postStatus(
-                    UpdateStatus
-                        .InstallPermissionRequired(
-                            cached.versionName
-                        )
-                )
+    fun resumeInterruptedUpdate() = submit {
+        val prefs = activity.getSharedPreferences(UpdateInstallReceiver.PREFS, Activity.MODE_PRIVATE)
+        val result = runCatching { prefs.getString(UpdateInstallReceiver.KEY_LAST_INSTALL_RESULT, null) }.getOrNull()
+        if (!result.isNullOrBlank()) {
+            prefs.edit().remove(UpdateInstallReceiver.KEY_LAST_INSTALL_RESULT).apply()
+            if (result == "Update installed successfully.") postStatus(UpdateStatus.UpToDate)
+            else {
+                postStatus(UpdateStatus.Error(result))
+                return@submit
             }
         }
+        val cached = loadCachedManifest() ?: return@submit
+        if (cached.versionCode <= BuildConfig.VERSION_CODE.toLong() || !cachedApk().exists()) {
+            clearStaleCandidate()
+            return@submit
+        }
+        verifyCandidate(cached, cachedApk())
+        if (activity.packageManager.packageInstaller.mySessions.any { it.appPackageName == activity.packageName }) {
+            postStatus(UpdateStatus.Installing(cached.versionName))
+            return@submit
+        }
+        // Returning from Settings/cancellation is not a new install request.
+        postStatus(if (activity.packageManager.canRequestPackageInstalls())
+            UpdateStatus.ReadyToInstall(cached.versionName)
+            else UpdateStatus.InstallPermissionRequired(cached.versionName))
     }
 
     fun shutdown() {
-        executor.shutdownNow()
+        closed.set(true)
     }
 
     private fun fetchManifest(): DirectUpdateManifest =
@@ -221,6 +122,7 @@ class DirectUpdateController(
                     as HttpURLConnection
                 ).apply {
                     requestMethod = "GET"
+                    instanceFollowRedirects = false
                     connectTimeout =
                         DirectUpdateConfig
                             .HTTP_CONNECT_TIMEOUT_MS
@@ -244,10 +146,18 @@ class DirectUpdateController(
                 )
             }
 
-            val body =
-                connection.inputStream
-                    .bufferedReader()
-                    .use { it.readText() }
+            val body = connection.inputStream.use { input ->
+                val bytes = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(4096)
+                while (true) {
+                    requireActive()
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    require(bytes.size() + count <= 64 * 1024) { "Update manifest exceeds size limit." }
+                    bytes.write(buffer, 0, count)
+                }
+                bytes.toString("UTF-8")
+            }
 
             DirectUpdateManifest.fromJson(body)
         } finally {
@@ -303,7 +213,7 @@ class DirectUpdateController(
     }
 
     private fun requireActive() {
-        check(!Thread.currentThread().isInterrupted) { "Update operation cancelled." }
+        check(!closed.get() && !Thread.currentThread().isInterrupted) { "Update operation cancelled." }
     }
 
     private fun openAssetConnection(initial: String): HttpURLConnection {
@@ -464,6 +374,7 @@ class DirectUpdateController(
             )
 
             mainHandler.post {
+                if (closed.get() || activity.isFinishing || activity.isDestroyed) return@post
                 activity.startActivity(
                     Intent(
                         Settings
@@ -742,11 +653,14 @@ class DirectUpdateController(
         status: UpdateStatus,
     ) {
         mainHandler.post {
-            onStatusChanged(status)
+            if (!closed.get() && !activity.isDestroyed) onStatusChanged(status)
         }
     }
 
     companion object {
+        // One cache writer across Activity recreation; a closed instance
+        // cannot post UI or commit another install session.
+        private val executor = Executors.newSingleThreadExecutor()
         private const val PREFS =
             "louderme_direct_update_cache"
 

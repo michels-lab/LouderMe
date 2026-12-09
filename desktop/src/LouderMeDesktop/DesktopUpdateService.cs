@@ -35,10 +35,11 @@ internal sealed class DesktopUpdateService
         "/michels-lab/LouderME-Releases/releases/tag/";
     private const long MaxInstallerBytes = 256L * 1024 * 1024;
 
-    private readonly HttpClient _http = new()
+    private readonly HttpClient _http = new(new HttpClientHandler { AllowAutoRedirect = false })
     {
         Timeout = TimeSpan.FromSeconds(30),
     };
+    private const int MaxManifestBytes = 64 * 1024;
 
     public string CurrentVersionText
     {
@@ -77,9 +78,24 @@ internal sealed class DesktopUpdateService
     private async Task<DesktopUpdateManifest> FetchUpdateManifestAsync(
         CancellationToken cancellationToken)
     {
-        using var response = await _http.GetAsync(FeedUrl, cancellationToken);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(30));
+        using var response = await _http.GetAsync(FeedUrl, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
         response.EnsureSuccessStatusCode();
-        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (response.Content.Headers.ContentLength > MaxManifestBytes)
+            throw new InvalidDataException("Update feed exceeds safe size.");
+        await using var input = await response.Content.ReadAsStreamAsync(deadline.Token);
+        using var bytes = new MemoryStream();
+        var buffer = new byte[4096];
+        while (true)
+        {
+            int count = await input.ReadAsync(buffer, deadline.Token);
+            if (count == 0) break;
+            if (bytes.Length + count > MaxManifestBytes)
+                throw new InvalidDataException("Update feed exceeds safe size.");
+            bytes.Write(buffer, 0, count);
+        }
+        var json = System.Text.Encoding.UTF8.GetString(bytes.ToArray());
         return JsonSerializer.Deserialize<DesktopUpdateManifest>(
             json,
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
@@ -166,6 +182,14 @@ internal sealed class DesktopUpdateService
             catch (InvalidDataException) { rejected = true; }
             if (!rejected) throw new InvalidOperationException("Cross-app or malformed update feed was accepted.");
         }
+        var initial = new Uri(good.installerUrl);
+        if (!IsTrustedAssetHop(initial, initial) ||
+            !IsTrustedAssetHop(new Uri("https://release-assets.githubusercontent.com/fixture?token=fixture"), initial) ||
+            IsTrustedAssetHop(new Uri("https://evil.example/fixture"), initial) ||
+            IsTrustedAssetHop(new Uri("http://release-assets.githubusercontent.com/fixture"), initial) ||
+            IsTrustedAssetHop(new Uri("https://release-assets.githubusercontent.com:8443/fixture"), initial) ||
+            IsTrustedAssetHop(new Uri("https://github.com/another-repo"), initial))
+            throw new InvalidOperationException("Installer redirect trust boundary failed.");
         RunAtomicInstallerDownloadTestsAsync().GetAwaiter().GetResult();
         string launchFixture = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "LouderMe-Setup-v0.1.21.exe");
         Directory.CreateDirectory(Path.GetDirectoryName(launchFixture)!);
@@ -289,16 +313,44 @@ internal sealed class DesktopUpdateService
             updateDirectory,
             $"LouderMe-Setup-v{manifest.versionName}.exe");
 
-        using var response = await _http.GetAsync(
-            manifest.installerUrl,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken);
-        response.EnsureSuccessStatusCode();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromMinutes(5));
+        using var response = await OpenOfficialAssetAsync(manifest.installerUrl, deadline.Token);
+        if (response.StatusCode != System.Net.HttpStatusCode.OK)
+            throw new InvalidDataException("Unexpected installer response status.");
 
-        await using var input = await response.Content.ReadAsStreamAsync(cancellationToken);
+        await using var input = await response.Content.ReadAsStreamAsync(deadline.Token);
         return await SaveVerifiedInstallerAsync(
             input, target, manifest.installerSha256,
-            response.Content.Headers.ContentLength, progress, cancellationToken);
+            response.Content.Headers.ContentLength, progress, deadline.Token);
+    }
+
+    private static bool IsTrustedAssetHop(Uri candidate, Uri initial) =>
+        candidate.IsAbsoluteUri && candidate.Scheme == Uri.UriSchemeHttps &&
+        candidate.IsDefaultPort && candidate.UserInfo.Length == 0 &&
+        candidate.Fragment.Length == 0 &&
+        (candidate.AbsoluteUri == initial.AbsoluteUri ||
+         candidate.Host is "release-assets.githubusercontent.com" or "objects.githubusercontent.com");
+
+    private async Task<HttpResponseMessage> OpenOfficialAssetAsync(string assetUrl, CancellationToken token)
+    {
+        var initial = new Uri(assetUrl);
+        var current = initial;
+        for (int hop = 0; hop < 6; hop++)
+        {
+            if (!IsTrustedAssetHop(current, initial))
+                throw new InvalidDataException("Installer redirect left the official GitHub asset hosts.");
+            var response = await _http.GetAsync(current, HttpCompletionOption.ResponseHeadersRead, token);
+            if ((int)response.StatusCode is not (301 or 302 or 303 or 307 or 308))
+                return response;
+            using (response)
+            {
+                var location = response.Headers.Location ??
+                    throw new InvalidDataException("Installer redirect has no destination.");
+                current = location.IsAbsoluteUri ? location : new Uri(current, location);
+            }
+        }
+        throw new InvalidDataException("Installer redirect limit exceeded.");
     }
 
     // Never truncate a previous verified executable. Stage untrusted bytes

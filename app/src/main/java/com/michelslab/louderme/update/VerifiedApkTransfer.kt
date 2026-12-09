@@ -10,6 +10,15 @@ import java.security.MessageDigest
 /** Bounded, exact-byte staging used for both cached APKs and installer sessions. */
 internal object VerifiedApkTransfer {
     const val MAX_BYTES = 256L * 1024 * 1024
+    private val owned = Regex("louderme-update-[1-9][0-9]*-[a-f0-9]{64}\\.apk")
+
+    fun cacheName(versionCode: Long, sha256: String): String {
+        require(versionCode > 0 && sha256.matches(Regex("[a-fA-F0-9]{64}")))
+        return "louderme-update-$versionCode-${sha256.lowercase(java.util.Locale.ROOT)}.apk"
+    }
+
+    fun isOwnedCacheName(name: String): Boolean =
+        name == "louderme-update.apk" || owned.matches(name)
 
     fun sameCurrentSigners(installed: Set<String>, candidate: Set<String>): Boolean =
         installed.isNotEmpty() && installed == candidate

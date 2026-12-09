@@ -46,4 +46,17 @@ class VerifiedApkTransferTest {
         assertFalse(VerifiedApkTransfer.sameCurrentSigners(emptySet(), emptySet()))
         assertFalse(VerifiedApkTransfer.sameCurrentSigners(setOf("A","B"), setOf("B","C")))
     }
+    @Test fun versionAndDigestAddressSeparateCacheCandidates() {
+        val old = VerifiedApkTransfer.cacheName(16, hash)
+        val next = VerifiedApkTransfer.cacheName(17, hash)
+        assertNotEquals(old, next)
+        assertNotEquals(old, VerifiedApkTransfer.cacheName(16, "f".repeat(64)))
+        assertEquals(old, VerifiedApkTransfer.cacheName(16, hash.uppercase()))
+        assertTrue(VerifiedApkTransfer.isOwnedCacheName(old))
+        assertTrue(VerifiedApkTransfer.isOwnedCacheName("louderme-update.apk"))
+        assertFalse(VerifiedApkTransfer.isOwnedCacheName("other-app.apk"))
+        assertFalse(VerifiedApkTransfer.isOwnedCacheName("../" + old))
+        reject { VerifiedApkTransfer.cacheName(-1, hash) }
+        reject { VerifiedApkTransfer.cacheName(16, "../../invalid") }
+    }
 }

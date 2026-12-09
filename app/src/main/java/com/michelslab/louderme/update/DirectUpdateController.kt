@@ -69,9 +69,10 @@ class DirectUpdateController(
             return@submit
         }
         if (cached != null && cached.versionCode == manifest.versionCode &&
-            cached.sha256.equals(manifest.sha256, true) && cachedApk().exists()) {
-            if (runCatching { verifyCandidate(manifest, cachedApk()) }.isSuccess) {
-                installVerifiedCandidate(manifest, cachedApk())
+            cached.sha256.equals(manifest.sha256, true) && cachedApk(manifest).exists()) {
+            val file = cachedApk(manifest)
+            if (runCatching { verifyCandidate(manifest, file) }.isSuccess) {
+                installVerifiedCandidate(manifest, file)
                 return@submit
             }
         }
@@ -91,11 +92,11 @@ class DirectUpdateController(
             }
         }
         val cached = loadCachedManifest() ?: return@submit
-        if (cached.versionCode <= BuildConfig.VERSION_CODE.toLong() || !cachedApk().exists()) {
+        if (cached.versionCode <= BuildConfig.VERSION_CODE.toLong() || !cachedApk(cached).exists()) {
             clearStaleCandidate()
             return@submit
         }
-        verifyCandidate(cached, cachedApk())
+        verifyCandidate(cached, cachedApk(cached))
         if (activity.packageManager.packageInstaller.mySessions.any { it.appPackageName == activity.packageName }) {
             postStatus(UpdateStatus.Installing(cached.versionName))
             return@submit
@@ -181,7 +182,7 @@ class DirectUpdateController(
         }
 
         require(manifest.versionCode > BuildConfig.VERSION_CODE.toLong()) { "Update is not newer." }
-        val file = cachedApk()
+        val file = targetApk(manifest)
         requireNotNull(file.parentFile).mkdirs()
 
         val connection = openAssetConnection(manifest.apkUrl)
@@ -193,7 +194,11 @@ class DirectUpdateController(
                     { percent -> postStatus(UpdateStatus.Downloading(manifest.versionName, percent)) },
                     { candidate -> verifyCandidate(manifest, candidate) })
             }
+            // Publish the new cache pointer only after the complete APK is
+            // verified. The previous version remains intact if commit fails.
+            requireActive()
             saveCachedManifest(manifest)
+            pruneOwnedCacheExcept(file)
         } finally {
             connection.disconnect()
         }
@@ -550,102 +555,55 @@ class DirectUpdateController(
             }
     }
 
-    private fun cachedApk(): File =
-        File(
-            File(
-                activity.filesDir,
-                "updates",
-            ),
-            "louderme-update.apk",
-        )
+    private fun cacheDirectory() = File(activity.filesDir, "updates")
 
-    private fun saveCachedManifest(
-        manifest: DirectUpdateManifest,
-    ) {
-        activity
-            .getSharedPreferences(
-                PREFS,
-                Activity.MODE_PRIVATE,
-            )
-            .edit()
-            .putLong(
-                KEY_VERSION_CODE,
-                manifest.versionCode,
-            )
-            .putString(
-                KEY_VERSION_NAME,
-                manifest.versionName,
-            )
-            .putString(
-                KEY_APK_URL,
-                manifest.apkUrl,
-            )
-            .putString(
-                KEY_SHA256,
-                manifest.sha256,
-            )
-            .putString(
-                KEY_RELEASE_NOTES,
-                manifest.releaseNotes,
-            )
-            .apply()
+    private fun targetApk(manifest: DirectUpdateManifest): File =
+        File(cacheDirectory(), VerifiedApkTransfer.cacheName(manifest.versionCode, manifest.sha256))
+
+    private fun cachedApk(manifest: DirectUpdateManifest): File {
+        val target = targetApk(manifest)
+        // Upgrade from the old fixed filename only after verifying its bytes.
+        return if (target.exists()) target else File(cacheDirectory(), "louderme-update.apk")
     }
 
-    private fun loadCachedManifest():
-        DirectUpdateManifest? {
-        val prefs =
-            activity.getSharedPreferences(
-                PREFS,
-                Activity.MODE_PRIVATE,
-            )
-
-        val versionCode =
-            prefs.getLong(
-                KEY_VERSION_CODE,
-                -1L,
-            )
-
-        if (versionCode < 0L) {
-            return null
+    private fun pruneOwnedCacheExcept(keep: File?) {
+        cacheDirectory().listFiles()?.forEach { file ->
+            if (file != keep && VerifiedApkTransfer.isOwnedCacheName(file.name) && file.isFile) file.delete()
         }
+    }
 
-        return DirectUpdateManifest(
-            versionCode = versionCode,
-            versionName =
-                prefs.getString(
-                    KEY_VERSION_NAME,
-                    "",
-                ).orEmpty(),
-            apkUrl =
-                prefs.getString(
-                    KEY_APK_URL,
-                    "",
-                ).orEmpty(),
-            sha256 =
-                prefs.getString(
-                    KEY_SHA256,
-                    "",
-                ).orEmpty(),
-            releaseNotes =
-                prefs.getString(
-                    KEY_RELEASE_NOTES,
-                    "",
-                ).orEmpty(),
-        )
+    private fun saveCachedManifest(manifest: DirectUpdateManifest) {
+        check(activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).edit()
+            .putLong(KEY_VERSION_CODE, manifest.versionCode)
+            .putString(KEY_VERSION_NAME, manifest.versionName)
+            .putString(KEY_APK_URL, manifest.apkUrl)
+            .putString(KEY_SHA256, manifest.sha256)
+            .putString(KEY_RELEASE_NOTES, manifest.releaseNotes)
+            .commit()) { "Could not save verified update cache metadata." }
+    }
+
+    private fun loadCachedManifest(): DirectUpdateManifest? {
+        val prefs = activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE)
+        return runCatching {
+            val versionCode = prefs.getLong(KEY_VERSION_CODE, -1L)
+            if (versionCode <= 0L) return null
+            DirectUpdateManifest(
+                versionCode = versionCode,
+                versionName = prefs.getString(KEY_VERSION_NAME, "").orEmpty(),
+                apkUrl = prefs.getString(KEY_APK_URL, "").orEmpty(),
+                sha256 = prefs.getString(KEY_SHA256, "").orEmpty(),
+                releaseNotes = prefs.getString(KEY_RELEASE_NOTES, "").orEmpty(),
+            ).also { it.requireTrustedPublisher() }
+        }.getOrElse {
+            // A corrupt preference must not permanently block a fresh check.
+            prefs.edit().clear().commit()
+            null
+        }
     }
 
     private fun clearStaleCandidate() {
-        cachedApk().delete()
-
-        activity
-            .getSharedPreferences(
-                PREFS,
-                Activity.MODE_PRIVATE,
-            )
-            .edit()
-            .clear()
-            .apply()
-
+        val prefs = activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE)
+        if (prefs.edit().clear().commit()) pruneOwnedCacheExcept(null)
         pendingManifest = null
     }
 

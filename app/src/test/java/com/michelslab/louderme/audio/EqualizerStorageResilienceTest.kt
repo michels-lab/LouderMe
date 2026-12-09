@@ -48,4 +48,30 @@ class EqualizerStorageResilienceTest {
         org.junit.Assert.assertTrue(valid.enabled)
         assertEquals(EqualizerPresets.gainsFor(EqualizerPreset.BASS), valid.gainsDb)
     }
+    @Test fun damagedGainPayloadDoesNotAutomaticallyEnableAudio() {
+        val invalid = listOf(
+            "", "1,2,3", "1,2,3,4,5,6,7,8",
+            "1,2,NaN,4,5,6,7", "1,2,Infinity,4,5,6,7",
+            "1,2,11,4,5,6,7", "1,2,,4,5,6,7", "1,2,invalid,4,5,6,7",
+        )
+        for (raw in invalid) {
+            val restored = EqualizerStateStore.decode(mapOf(
+                "enabled" to true, "preset" to "CUSTOM", "gains_db" to raw))
+            org.junit.Assert.assertFalse(restored.enabled)
+            assertEquals(EqualizerStatus.DISABLED, restored.status)
+            assertEquals(List(7) { 0f }, restored.gainsDb)
+        }
+        org.junit.Assert.assertFalse(EqualizerStateStore.decode(mapOf(
+            "enabled" to true, "preset" to "CUSTOM")).enabled)
+        val gains = listOf(-10f, -5f, 0f, 1f, 2f, 5f, 10f)
+        val restored = EqualizerStateStore.decode(mapOf(
+            "enabled" to true, "preset" to "CUSTOM", "gains_db" to gains.joinToString(",")))
+        org.junit.Assert.assertTrue(restored.enabled)
+        assertEquals(EqualizerPreset.CUSTOM, restored.preset)
+        assertEquals(gains, restored.gainsDb)
+        val off = EqualizerStateStore.decode(mapOf(
+            "enabled" to false, "preset" to "CUSTOM", "gains_db" to gains.joinToString(",")))
+        org.junit.Assert.assertFalse(off.enabled)
+        assertEquals(gains, off.gainsDb)
+    }
 }

@@ -109,7 +109,8 @@ internal sealed class MainForm : Form
         if (_startupProbeRecoveryNotice is not null)
         {
             _engineStatus.ForeColor = Gold;
-            _engineStatus.Text = _startupProbeRecoveryNotice;
+            _engineStatus.Text = (_settings.RecoveryNotice is { } recovery
+                ? recovery + " " : "") + _startupProbeRecoveryNotice;
         }
         _deviceVolumeSyncTimer.Tick += (_, _) => SyncDeviceVolume();
         _deviceVolumeSyncTimer.Start();

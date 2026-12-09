@@ -141,7 +141,7 @@ internal static class DesktopSettingsStore
 
     public static void Save(DesktopAudioSettings settings) => SaveToPath(SettingsPath, settings);
 
-    private static void PublishBytes(string path, byte[] bytes)
+    private static string StageBytes(string path, byte[] bytes)
     {
         string directory = Path.GetDirectoryName(path)!;
         string stage = Path.Combine(directory, ".louderme-settings-" +
@@ -156,14 +156,27 @@ internal static class DesktopSettingsStore
             }
             if (!File.ReadAllBytes(stage).AsSpan().SequenceEqual(bytes))
                 throw new IOException("Settings stage verification failed.");
-            File.Move(stage, path, overwrite: true);
+            return stage;
         }
-        finally
+        catch
         {
-            try { if (File.Exists(stage)) File.Delete(stage); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            CleanupStage(stage);
+            throw;
         }
+    }
+
+    private static void CleanupStage(string stage)
+    {
+        try { if (File.Exists(stage)) File.Delete(stage); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    private static void PublishBytes(string path, byte[] bytes)
+    {
+        string stage = StageBytes(path, bytes);
+        try { File.Move(stage, path, overwrite: true); }
+        finally { CleanupStage(stage); }
     }
 
     private static void RequireWritableGeneration(Candidate candidate)
@@ -173,7 +186,8 @@ internal static class DesktopSettingsStore
     }
 
     internal static void SaveToPath(
-        string path, DesktopAudioSettings settings, Action? beforePublishForTest = null)
+        string path, DesktopAudioSettings settings, Action? beforePublishForTest = null,
+        Action? beforePrimaryRenameForTest = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         string target = Path.GetFullPath(path);
@@ -195,48 +209,55 @@ internal static class DesktopSettingsStore
             byte[] bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(normalized, JsonOptions));
             if (bytes.Length > MaxSettingsBytes) throw new IOException("Preferences exceed size limit.");
 
-            // Test hook runs before any published generation changes.
-            beforePublishForTest?.Invoke();
             if (current.State == ReadState.Valid &&
                 current.Bytes!.AsSpan().SequenceEqual(bytes)) return;
 
-            if (current.State == ReadState.Invalid)
+            // Stage and verify the candidate before touching either recovery generation.
+            string primaryStage = StageBytes(target, bytes);
+            try
             {
-                // Never replace evidence with defaults or overwrite a different
-                // preserved original. Explicit owner cleanup is required if full.
-                if (current.Bytes is null) throw new IOException("Cannot preserve damaged preferences.");
-                string preserved = target + ".unreadable";
-                if (File.Exists(preserved))
-                {
-                    if (new FileInfo(preserved).Length != current.Bytes.Length ||
-                        !File.ReadAllBytes(preserved).AsSpan().SequenceEqual(current.Bytes))
-                        throw new IOException("A different damaged preferences file is already preserved.");
-                }
-                else PublishBytes(preserved, current.Bytes);
-            }
+                beforePublishForTest?.Invoke();
 
-            if (current.State == ReadState.Valid)
-            {
-                // Rotate only validated committed primary bytes, never a damaged
-                // file, empty defaults, or speculative settings from a failed write.
-                if (latest.State != ReadState.Valid ||
-                    !latest.Bytes!.AsSpan().SequenceEqual(current.Bytes!))
+                if (current.State == ReadState.Invalid)
                 {
-                    if (latest.State == ReadState.Valid)
-                        PublishBytes(RecoveryPath(target, 2), latest.Bytes!);
-                    PublishBytes(RecoveryPath(target, 1), current.Bytes!);
+                    // Never replace evidence with defaults or overwrite a different
+                    // preserved original. Explicit owner cleanup is required if full.
+                    if (current.Bytes is null) throw new IOException("Cannot preserve damaged preferences.");
+                    string preserved = target + ".unreadable";
+                    if (File.Exists(preserved))
+                    {
+                        if (new FileInfo(preserved).Length != current.Bytes.Length ||
+                            !File.ReadAllBytes(preserved).AsSpan().SequenceEqual(current.Bytes))
+                            throw new IOException("A different damaged preferences file is already preserved.");
+                    }
+                    else PublishBytes(preserved, current.Bytes);
                 }
-            }
-            else if (current.State == ReadState.Missing &&
-                     latest.State == ReadState.Missing && older.State == ReadState.Missing)
-            {
-                // Seed the very first recovery copy before publishing primary.
-                // If interrupted here, recovery still cannot enable effects.
-                PublishBytes(RecoveryPath(target, 1), bytes);
-            }
 
-            // Primary is last: any prior exception leaves it untouched.
-            PublishBytes(target, bytes);
+                if (current.State == ReadState.Valid)
+                {
+                    // Rotate only validated committed primary bytes, never a damaged
+                    // file, empty defaults, or speculative settings from a failed write.
+                    if (latest.State != ReadState.Valid ||
+                        !latest.Bytes!.AsSpan().SequenceEqual(current.Bytes!))
+                    {
+                        if (latest.State == ReadState.Valid)
+                            PublishBytes(RecoveryPath(target, 2), latest.Bytes!);
+                        PublishBytes(RecoveryPath(target, 1), current.Bytes!);
+                    }
+                }
+                else if (current.State == ReadState.Missing &&
+                         latest.State == ReadState.Missing && older.State == ReadState.Missing)
+                {
+                    // Seed the very first recovery copy before publishing primary.
+                    // If interrupted here, recovery still cannot enable effects.
+                    PublishBytes(RecoveryPath(target, 1), bytes);
+                }
+
+                // Primary is last: any prior exception leaves it untouched.
+                beforePrimaryRenameForTest?.Invoke();
+                File.Move(primaryStage, target, overwrite: true);
+            }
+            finally { CleanupStage(primaryStage); }
         }
     }
 
@@ -338,6 +359,32 @@ internal static class DesktopSettingsStore
                 ReadCandidate(RecoveryPath(durable, 1)).Settings?.BoostPercent != 300 ||
                 ReadCandidate(RecoveryPath(durable, 2)).Settings?.BoostPercent != 200)
                 throw new InvalidOperationException("Two committed generations not retained.");
+            // Failure after rotating valid backups but before primary rename:
+            // the current primary remains the last committed state.
+            bool lateFailure = false;
+            try { SaveToPath(durable, old, beforePrimaryRenameForTest:
+                () => throw new IOException("Injected interruption immediately before primary rename")); }
+            catch (IOException) { lateFailure = true; }
+            if (!lateFailure || LoadFromPath(durable).BoostPercent != 275 ||
+                ReadCandidate(RecoveryPath(durable, 1)).Settings?.BoostPercent != 275 ||
+                ReadCandidate(RecoveryPath(durable, 2)).Settings?.BoostPercent != 300 ||
+                Directory.EnumerateFiles(Path.GetDirectoryName(durable)!, "*.tmp").Any())
+                throw new InvalidOperationException("Late interruption lost committed settings.");
+            // Hold the cross-process file-share gate to inject a denied writer.
+            using (var held = new FileStream(durable + ".lock", FileMode.Open,
+                       FileAccess.ReadWrite, FileShare.None))
+            {
+                bool denied = false;
+                try { SaveToPath(durable, next); }
+                catch (IOException) { denied = true; }
+                if (!denied || LoadFromPath(durable).BoostPercent != 275)
+                    throw new InvalidOperationException("Conflicting writer modified settings.");
+            }
+            // Use a separate clean three-generation sequence for the recovery checks.
+            durable = Path.Combine(root, "recovery", "desktop-settings.json");
+            SaveToPath(durable, old);
+            SaveToPath(durable, next);
+            SaveToPath(durable, third);
             var cache = Path.Combine(root, "cache");
             Directory.CreateDirectory(cache);
             File.WriteAllText(Path.Combine(cache, "temporary"), "discardable");

@@ -36,7 +36,9 @@ internal sealed class MainForm : Form
     private bool? _lastAudioTestHeard;
     private string? _lastObservedOutputId;
     private long _outputSelectionRevision;
+    private long _lastObservedRouteRevision = -1;
     private string? _volumeGestureOutputId;
+    private long _volumeGestureRouteRevision = -1;
     private bool _volumeGestureRejected;
     private string? _startupProbeRecoveryNotice;
     private readonly CheckBox _eqEnabled = new();
@@ -503,6 +505,7 @@ internal sealed class MainForm : Form
         _volume.MouseDown += (_, _) =>
         {
             _volumeGestureOutputId = _lastObservedOutputId;
+            _volumeGestureRouteRevision = _lastObservedRouteRevision;
             _volumeGestureRejected = false;
         };
         _volume.MouseUp += (_, _) => EndVolumeGesture();
@@ -516,7 +519,8 @@ internal sealed class MainForm : Form
             try
             {
                 var target = _volumeGestureOutputId ?? _lastObservedOutputId;
-                if (!_audio.TrySetVolumeForOutput(target, _volume.Value))
+                long revision = _volumeGestureOutputId is null ? _lastObservedRouteRevision : _volumeGestureRouteRevision;
+                if (!_audio.TrySetVolumeForOutput(target, revision, _volume.Value))
                 {
                     _volumeGestureRejected = _volumeGestureOutputId is not null;
                     SyncDeviceVolume(force: true);
@@ -542,7 +546,7 @@ internal sealed class MainForm : Form
             if (_loading) return;
             try
             {
-                if (!_audio.TrySetMuteForOutput(_lastObservedOutputId, _mute.Checked))
+                if (!_audio.TrySetMuteForOutput(_lastObservedOutputId, _lastObservedRouteRevision, _mute.Checked))
                     SyncDeviceVolume(force: true);
             }
             catch (Exception ex)
@@ -1294,13 +1298,16 @@ internal sealed class MainForm : Form
         // for newly pinned device B, even when an endpoint reconnects.
         _volumeGestureRejected = _volume.Capture;
         _volumeGestureOutputId = null;
+        _volumeGestureRouteRevision = -1;
         ObserveOutputIdentity(null);
         SyncDeviceVolume(force: true);
     }
 
     private void ObserveOutputIdentity(string? id)
     {
-        if (OutputRouteEvidencePolicy.Changed(_lastObservedOutputId, id))
+        long revision = _audio.RouteRevision;
+        if (OutputRouteEvidencePolicy.Changed(_lastObservedOutputId, id) ||
+            (_lastObservedRouteRevision >= 0 && _lastObservedRouteRevision != revision))
         {
             _outputSelectionRevision++;
             _lastAudioTestHeard = null;
@@ -1311,19 +1318,24 @@ internal sealed class MainForm : Form
                 "the four-second audio-path test.";
         }
         _lastObservedOutputId = id;
+        _lastObservedRouteRevision = revision;
     }
 
     private void EndVolumeGesture()
     {
         if (_volumeGestureOutputId is null && !_volumeGestureRejected) return;
         _volumeGestureOutputId = null;
+        _volumeGestureRouteRevision = -1;
         _volumeGestureRejected = false;
         SyncDeviceVolume(force: true);
     }
 
     private void SyncDeviceVolume(bool force = false)
     {
-        if (_loading || (!force && (_volume.Capture || _mute.Focused))) return;
+        if (_loading) return;
+        bool routeDirty = _lastObservedRouteRevision != _audio.RouteRevision;
+        if (routeDirty && _volume.Capture) _volumeGestureRejected = true;
+        if (!force && !routeDirty && (_volume.Capture || _mute.Focused)) return;
         try
         {
             RefreshOutputChoices();
@@ -1335,8 +1347,13 @@ internal sealed class MainForm : Form
             _volume.Value = Math.Clamp(_audio.VolumePercent, 0, 100);
             _volumeValue.Text = $"{_volume.Value}%";
             _mute.Checked = _audio.Muted;
-            _volume.Enabled = true;
-            _mute.Enabled = true;
+            _volume.Enabled = _audio.RouteMonitoringAvailable;
+            _mute.Enabled = _audio.RouteMonitoringAvailable;
+            if (!_audio.RouteMonitoringAvailable)
+            {
+                _engineStatus.ForeColor = Gold;
+                _engineStatus.Text = "Windows route notifications unavailable. Volume writes and listening evidence are disabled until restart.";
+            }
         }
         catch (Exception ex)
         {
@@ -1373,8 +1390,8 @@ internal sealed class MainForm : Form
                     _audio.VolumePercent, _volume.Minimum, _volume.Maximum);
                 _volumeValue.Text = $"{_volume.Value}%";
                 _mute.Checked = _audio.Muted;
-                _volume.Enabled = true;
-                _mute.Enabled = true;
+                _volume.Enabled = _audio.RouteMonitoringAvailable;
+                _mute.Enabled = _audio.RouteMonitoringAvailable;
             }
             catch (Exception)
             {

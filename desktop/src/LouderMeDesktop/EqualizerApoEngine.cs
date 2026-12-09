@@ -114,8 +114,15 @@ internal sealed class EqualizerApoEngine
 
     private static string Text(byte[] bytes)
     {
-        string text = StrictUtf8.GetString(bytes);
-        return text.StartsWith('\uFEFF') ? text[1..] : text;
+        try
+        {
+            string text = StrictUtf8.GetString(bytes);
+            return text.StartsWith('\uFEFF') ? text[1..] : text;
+        }
+        catch (DecoderFallbackException ex)
+        {
+            throw new InvalidDataException("APO listening configuration is not valid UTF-8.", ex);
+        }
     }
 
     private static string Fingerprint(byte[] main, byte[] managed) =>
@@ -280,7 +287,7 @@ internal sealed class EqualizerApoEngine
             }
             catch (Exception rollback)
             {
-                throw new IOException("Temporary attenuation failed and rollback is unconfirmed; inspect LouderMe.txt.",
+                throw new ApoProbeRollbackException("Temporary attenuation failed and rollback is unconfirmed; inspect LouderMe.txt.",
                     new AggregateException(error, rollback));
             }
             throw;

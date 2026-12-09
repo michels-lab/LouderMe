@@ -34,7 +34,13 @@ internal sealed class ApoListeningProbe : IDisposable
             throw new InvalidOperationException("Listening probe already used or cancelled.");
         // Start succeeds only after append/readback. Failed append rolls back
         // inside EqualizerApoEngine; an ambiguous failure never yields proof.
-        _engine.ApplyDiagnosticAttenuation(_snapshot, _fingerprint);
+        try { _engine.ApplyDiagnosticAttenuation(_snapshot, _fingerprint); }
+        catch (ApoProbeRollbackException)
+        {
+            _started = true;
+            RestorationPending = true;
+            throw;
+        }
         _started = true;
         RestorationPending = true;
     }
@@ -130,11 +136,19 @@ internal sealed class ApoListeningProbe : IDisposable
                 if (pending.RestorationPending || !File.ReadAllBytes(engine.LouderMeConfigPath).SequenceEqual(alternate))
                     throw new InvalidOperationException("Retry failed exact BOM/newline restoration.");
             }
-            Console.WriteLine("PASS: listening consent fingerprint, no stale gain reapply, duplicate include rejection, synchronous close and exact byte-preserving restoration/retry.");
+            var receipt = new ApoListeningEvidence("A", 42, context, true);
+            if (!receipt.Matches("A", 42, context) ||
+                receipt.Matches("A", 43, context) ||
+                receipt.Matches("B", 42, context) ||
+                receipt.Matches("A", 42, "changed"))
+                throw new InvalidOperationException("Listening receipt escaped route/configuration binding.");
+            Console.WriteLine("PASS: listening consent fingerprint, no stale gain reapply, duplicate include rejection, synchronous close, exact byte-preserving restoration/retry and evidence binding.");
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
     }
 }
+
+internal sealed class ApoProbeRollbackException(string message, Exception inner) : IOException(message, inner) { }
 
 internal sealed record ApoListeningEvidence(string OutputId, long RouteRevision,
     string ConfigFingerprint, bool Heard)

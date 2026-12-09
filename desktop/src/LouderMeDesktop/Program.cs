@@ -70,6 +70,7 @@ internal static class Program
             {
                 EqualizerApoEngine.RunContractSelfTests();
                 OutputRouteEvidencePolicy.RunSelfTests();
+                PlaybackRouteEpoch.RunSelfTests();
                 PlaybackOutputSelectionPolicy.RunSelfTests();
                 OutputDeviceVisualPolicy.RunSelfTests();
                 EqualizerCommitPolicy.RunSelfTests();

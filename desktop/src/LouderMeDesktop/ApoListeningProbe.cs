@@ -78,6 +78,18 @@ internal sealed class ApoListeningProbe : IDisposable
             byte[] original = File.ReadAllBytes(engine.LouderMeConfigPath);
             string context = engine.CaptureListeningFingerprint(settings);
 
+            // Exercise the owning write path with a failure AFTER bytes
+            // were appended. Original bytes must survive, not just a status.
+            try
+            {
+                engine.ApplyDiagnosticAttenuation(settings, context,
+                    () => throw new IOException("Synthetic append interruption"));
+                throw new Exception("Failed append reported success.");
+            }
+            catch (IOException) { }
+            if (!File.ReadAllBytes(engine.LouderMeConfigPath).SequenceEqual(original))
+                throw new InvalidOperationException("Failed append did not restore original bytes.");
+
             // Consent must not reapply stale gain or alter a foreign main file.
             File.AppendAllText(engine.MainConfigPath, "# externally changed\n");
             using (var stale = new ApoListeningProbe(engine, settings, context))
@@ -117,6 +129,16 @@ internal sealed class ApoListeningProbe : IDisposable
             try { engine.CaptureListeningFingerprint(settings); throw new Exception("Duplicate include accepted."); }
             catch (InvalidOperationException) { }
             File.WriteAllBytes(engine.MainConfigPath, main);
+            File.WriteAllBytes(engine.LouderMeConfigPath, new byte[] { 0xC3, 0x28 });
+            try { engine.CaptureListeningFingerprint(settings); throw new Exception("Invalid UTF-8 accepted."); }
+            catch (InvalidDataException) { }
+            byte[] noNewline = original.Take(original.Length - 1).ToArray();
+            if (noNewline[^1] == (byte)'\r') noNewline = noNewline[..^1];
+            File.WriteAllBytes(engine.LouderMeConfigPath, noNewline);
+            try { engine.ApplyDiagnosticAttenuation(settings); throw new Exception("Missing line delimiter accepted."); }
+            catch (InvalidOperationException) { }
+            if (!File.ReadAllBytes(engine.LouderMeConfigPath).SequenceEqual(noNewline))
+                throw new InvalidOperationException("Rejected config was modified.");
 
             // Preserve newline style and BOM bytes exactly, including after
             // interrupted-process recovery. No stale UI values are rewritten.

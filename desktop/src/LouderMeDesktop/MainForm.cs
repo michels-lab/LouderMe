@@ -37,7 +37,9 @@ internal sealed class MainForm : Form
     private bool _closingForProbe;
     private ApoListeningProbe? _activeListeningProbe;
     private ApoListeningEvidence? _lastAudioTestEvidence;
-    private bool ProbeBusy => _diagnosticRunning || _activeListeningProbe?.RestorationPending == true;
+    private bool _startupProbeRecoveryBlocked;
+    private bool ProbeBusy => _diagnosticRunning || _startupProbeRecoveryBlocked ||
+        _activeListeningProbe?.RestorationPending == true;
     private bool AudioEditBlocked => ProbeBusy || _connectingEngine;
     private string? _lastObservedOutputId;
     private long _lastObservedRouteRevision = -1;
@@ -104,6 +106,7 @@ internal sealed class MainForm : Form
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
                                    or InvalidOperationException)
         {
+            _startupProbeRecoveryBlocked = true;
             _startupProbeRecoveryNotice =
                 "A previous audio-path test could not be restored safely: " +
                 ex.Message;
@@ -753,6 +756,19 @@ internal sealed class MainForm : Form
         refresh.Click += (_, _) =>
         {
             if (_diagnosticRunning || _connectingEngine) return;
+            if (_startupProbeRecoveryBlocked)
+            {
+                try
+                {
+                    _apo.RecoverInterruptedDiagnostic(_settings);
+                    _startupProbeRecoveryBlocked = false;
+                    _startupProbeRecoveryNotice = null;
+                    RefreshEngineStatus();
+                    _engineStatus.Text = "Recovery inspection completed; audio remains unverified.";
+                }
+                catch (Exception ex) { ShowEngineError(ex); }
+                return;
+            }
             if (_activeListeningProbe is { RestorationPending: true } pending)
             {
                 try
@@ -1169,6 +1185,7 @@ internal sealed class MainForm : Form
             var restored = PortableAudioPreferences.ForImport(incoming, _settings);
             DesktopSettingsStore.Save(restored);
             _settings = restored;
+            _lastAudioTestEvidence = null;
             LoadState();
             MessageBox.Show(this, "Preferences restored with Boost and EQ disabled. Enable effects manually.",
                 "LouderMe preferences", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -1359,7 +1376,7 @@ internal sealed class MainForm : Form
 
     private void ObserveOutputIdentity(string? id)
     {
-        long revision = _audio.RouteRevision;
+        long revision = id is null ? _audio.RouteRevision : _audio.DeviceRevision;
         if (OutputRouteEvidencePolicy.Changed(_lastObservedOutputId, id) ||
             (_lastObservedRouteRevision >= 0 && _lastObservedRouteRevision != revision))
         {
@@ -1400,6 +1417,8 @@ internal sealed class MainForm : Form
             _volume.Value = Math.Clamp(_audio.VolumePercent, 0, 100);
             _volumeValue.Text = $"{_volume.Value}%";
             _mute.Checked = _audio.Muted;
+            if (_audio.RouteRevision != _audio.DeviceRevision)
+                throw new InvalidOperationException("Playback route changed while reading its controls.");
             _volume.Enabled = _audio.RouteMonitoringAvailable;
             _mute.Enabled = _audio.RouteMonitoringAvailable;
             if (!_audio.RouteMonitoringAvailable)
@@ -1443,6 +1462,8 @@ internal sealed class MainForm : Form
                     _audio.VolumePercent, _volume.Minimum, _volume.Maximum);
                 _volumeValue.Text = $"{_volume.Value}%";
                 _mute.Checked = _audio.Muted;
+                if (_audio.RouteRevision != _audio.DeviceRevision)
+                    throw new InvalidOperationException("Playback route changed while reading its controls.");
                 _volume.Enabled = _audio.RouteMonitoringAvailable;
                 _mute.Enabled = _audio.RouteMonitoringAvailable;
             }
@@ -1566,7 +1587,6 @@ internal sealed class MainForm : Form
                 "Last readable settings restored to the controls; audio is not verified.";
             return;
         }
-        if (_diagnosticRunning) return;
         var status = _apo.GetStatus(_settings);
 
         if (!status.Installed)
@@ -1610,9 +1630,9 @@ internal sealed class MainForm : Form
         if (_lastAudioTestEvidence is not { } evidence || AudioEditBlocked) return null;
         try
         {
+            string fingerprint = _apo.CaptureListeningFingerprint(_settings);
             if (RouteStillMatches(evidence.OutputId, evidence.RouteRevision) &&
-                evidence.Matches(_audio.DeviceId, _audio.RouteRevision,
-                    _apo.CaptureListeningFingerprint(_settings)))
+                evidence.Matches(_audio.DeviceId, _audio.RouteRevision, fingerprint))
                 return evidence;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { }
@@ -1680,7 +1700,11 @@ internal sealed class MainForm : Form
             RefreshEngineStatus();
             try
             {
+                if (!RouteStillMatches(id, revision))
+                    throw new InvalidOperationException("Playback route changed before attenuation.");
                 lease.Start();
+                if (!RouteStillMatches(id, revision))
+                    throw new InvalidOperationException("Playback route changed during attenuation setup.");
                 _engineStatus.ForeColor = Gold;
                 _engineStatus.Text = "TESTING -18 dB ATTENUATION · Existing audio should become quieter.";
                 // Notifications retain changes between these bounded checks.
@@ -1709,8 +1733,8 @@ internal sealed class MainForm : Form
 
             if (!completed || _closingForProbe || IsDisposed || lease.RestorationPending)
                 return;
-            if (!RouteStillMatches(id, revision) ||
-                _apo.CaptureListeningFingerprint(_settings) != fingerprint)
+            if (_apo.CaptureListeningFingerprint(_settings) != fingerprint ||
+                !RouteStillMatches(id, revision))
             {
                 failure = "Playback route or APO configuration changed. Listening evidence rejected.";
                 return;
@@ -1723,8 +1747,8 @@ internal sealed class MainForm : Form
                 "Did LouderMe change your sound?", MessageBoxButtons.YesNo,
                 MessageBoxIcon.Question) == DialogResult.Yes;
             if (_closingForProbe || IsDisposed || token.IsCancellationRequested ||
-                !RouteStillMatches(id, revision) ||
-                _apo.CaptureListeningFingerprint(_settings) != fingerprint)
+                _apo.CaptureListeningFingerprint(_settings) != fingerprint ||
+                !RouteStillMatches(id, revision))
             {
                 failure = "Playback route or APO configuration changed before the answer. Listening evidence rejected.";
                 return;
@@ -1829,7 +1853,14 @@ internal sealed class MainForm : Form
         finally
         {
             _connectingEngine = false;
-            if (!_closingForProbe && !IsDisposed) RefreshEngineStatus();
+            if (!_closingForProbe && !IsDisposed)
+            {
+                string message = _engineStatus.Text;
+                Color color = _engineStatus.ForeColor;
+                RefreshEngineStatus();
+                _engineStatus.Text = message;
+                _engineStatus.ForeColor = color;
+            }
         }
     }
 
@@ -1912,7 +1943,7 @@ internal sealed class MainForm : Form
         foreach (var band in _eqBands)
             if (band is not null) band.Enabled = controlsEnabled;
 
-        if (_activeListeningProbe?.RestorationPending == true && !_diagnosticRunning)
+        if ((_startupProbeRecoveryBlocked || _activeListeningProbe?.RestorationPending == true) && !_diagnosticRunning)
         {
             _engineStatus.ForeColor = Red;
             _engineStatus.Text = "ATTENUATION RESTORATION NOT CONFIRMED · Use Refresh engine to retry exact recovery. Boost/EQ edits are blocked.";

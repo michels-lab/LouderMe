@@ -24,10 +24,20 @@ internal sealed class PlaybackRouteEpoch
         if (!string.Equals(Interlocked.Exchange(ref _selection, id), id, StringComparison.Ordinal))
             Advance();
     }
-    internal void Observe(string? id)
+    internal bool Observe(string? id)
     {
-        if (!string.Equals(Interlocked.Exchange(ref _observed, id), id, StringComparison.Ordinal))
-            Advance();
+        bool changed = !string.Equals(Interlocked.Exchange(ref _observed, id), id, StringComparison.Ordinal);
+        if (changed) Advance();
+        return changed;
+    }
+
+    // Permit exactly the internal observed-ID increment, never a concurrent
+    // notification. The returned revision remains old if an event arrives
+    // after this check, so a later write still rejects the stale snapshot.
+    internal bool TryCompleteRefresh(long startingRevision, string id, out long snapshotRevision)
+    {
+        snapshotRevision = startingRevision + (Observe(id) ? 1 : 0);
+        return snapshotRevision == Revision;
     }
     internal void MarkUnavailable()
     {
@@ -69,6 +79,8 @@ internal sealed class PlaybackRouteEpoch
         var guard = new PlaybackRouteEpoch();
         guard.Observe("A");
         var first = guard.Revision;
+        Require(guard.TryCompleteRefresh(first, "A", out var stable) && stable == first,
+            "Stable snapshot rejected.");
         Require(guard.Matches("A", first, "A"), "Current route not writable.");
         guard.DefaultChanged(DataFlow.Capture);
         guard.EndpointChanged("unrelated");
@@ -93,6 +105,14 @@ internal sealed class PlaybackRouteEpoch
         selected = guard.Revision;
         Parallel.For(0, 64, _ => guard.EndpointChanged("manual"));
         Require(guard.Revision == selected + 64, "Concurrent notifications lost revisions.");
+        long beforeRefresh = guard.Revision;
+        guard.DefaultChanged(DataFlow.Render);
+        Require(!guard.TryCompleteRefresh(beforeRefresh, "manual", out _),
+            "Event during endpoint enumeration was assigned a fresh snapshot revision.");
+        beforeRefresh = guard.Revision;
+        Require(guard.TryCompleteRefresh(beforeRefresh, "other", out long observed) &&
+            observed == beforeRefresh + 1 && guard.Matches("other", observed, "other"),
+            "Ordinary observed device change did not produce a coherent snapshot.");
         guard.MarkUnavailable();
         Require(!guard.Matches("manual", guard.Revision, "manual"),
             "Unavailable notification monitor allowed stale route evidence.");

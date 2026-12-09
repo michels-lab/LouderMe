@@ -6,6 +6,8 @@ internal sealed class AudioDeviceController : IDisposable
 {
     private readonly MMDeviceEnumerator _enumerator = new();
     private MMDevice? _device;
+    private long _deviceRevision = -1;
+    public long DeviceRevision => _deviceRevision;
     private readonly PlaybackRouteEpoch _route = new();
     private MMDeviceNotificationClient? _notifications;
 
@@ -71,45 +73,45 @@ internal sealed class AudioDeviceController : IDisposable
 
     public void Refresh()
     {
-        // Never keep a disconnected endpoint available to a later slider
-        // write after the system reports no default media output.
-        MMDevice next;
+        MMDevice? next = null;
+        long startingRevision = _route.Revision;
+        string? selected = SelectedOutputId;
         try
         {
-            if (SelectedOutputId is null)
-            {
+            if (selected is null)
                 next = _enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
-            }
             else
             {
-                // GetDevice() can resolve disconnected or non-render endpoints.
-                // Require an active PLAYBACK identity before touching volume.
-                bool found = DiscoverOutputs().Any(x =>
-                    string.Equals(x.Id, SelectedOutputId, StringComparison.Ordinal));
-                if (!found)
+                if (!DiscoverOutputs().Any(x => string.Equals(x.Id, selected, StringComparison.Ordinal)))
                     throw new InvalidOperationException(
-                        "Selected Windows playback output is unavailable. " +
-                        "Select another output or follow the Windows default.");
-                next = _enumerator.GetDevice(SelectedOutputId);
-                if (next.State != DeviceState.Active)
-                {
-                    next.Dispose();
-                    throw new InvalidOperationException("Selected playback endpoint disconnected.");
-                }
+                        "Selected Windows playback output is unavailable. Select another output or follow Windows default.");
+                next = _enumerator.GetDevice(selected);
             }
+            if (next is null || next.State != DeviceState.Active ||
+                string.IsNullOrWhiteSpace(next.ID) ||
+                (selected is not null && !string.Equals(next.ID, selected, StringComparison.Ordinal)))
+                throw new InvalidOperationException("Selected playback endpoint disconnected or ambiguous.");
+            if (!_route.TryCompleteRefresh(startingRevision, next.ID, out long revision))
+                throw new InvalidOperationException("Windows changed the route during endpoint refresh.");
+
+            var old = _device;
+            _device = next;
+            _deviceRevision = revision;
+            next = null; // ownership transferred
+            if (old is not null && !ReferenceEquals(old, _device)) old.Dispose();
         }
         catch
         {
-            _device?.Dispose();
-            _device = null;
-            _route.Observe(null);
+            try { next?.Dispose(); }
+            finally
+            {
+                _device?.Dispose();
+                _device = null;
+                _deviceRevision = -1;
+                _route.Observe(null);
+            }
             throw;
         }
-        var old = _device;
-        _device = next;
-        _route.Observe(next.ID);
-        if (old is not null && !ReferenceEquals(old, next))
-            old.Dispose();
     }
 
     // A trackbar click may arrive between device-refresh ticks. Bind each
@@ -118,7 +120,8 @@ internal sealed class AudioDeviceController : IDisposable
     public bool VerifyRoute(string? expectedId, long expectedRevision)
     {
         Refresh();
-        return _route.Matches(expectedId, expectedRevision, _device!.ID);
+        return _deviceRevision == expectedRevision &&
+            _route.Matches(expectedId, expectedRevision, _device!.ID);
     }
 
     public bool TrySetVolumeForOutput(string? expectedId, long expectedRevision, int percent)

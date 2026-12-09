@@ -248,7 +248,7 @@ internal sealed class EqualizerApoEngine
     // Writer-exclusive open denies concurrent writers; keep the original
     // inode/ACL and roll back a failed append while the same handle is held.
     public void ApplyDiagnosticAttenuation(DesktopAudioSettings settings,
-        string? expectedFingerprint = null)
+        string? expectedFingerprint = null, Action? afterAppendForTest = null)
     {
         using var main = new FileStream(MainConfigPath, FileMode.Open,
             FileAccess.Read, FileShare.Read);
@@ -269,6 +269,7 @@ internal sealed class EqualizerApoEngine
         {
             managed.Position = original.Length;
             managed.Write(suffix);
+            afterAppendForTest?.Invoke();
             managed.Flush(flushToDisk: true);
             var actual = ReadBounded(managed, MaxProbeManagedBytes);
             if (actual.Length != original.Length + suffix.Length ||

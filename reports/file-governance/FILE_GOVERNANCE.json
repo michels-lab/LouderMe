@@ -26,7 +26,7 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 7,
-  "inventory_fingerprint": "f7472928c99cf835cc7ccc3bf0d5de1e0d03b7f1379cbf6633328839b6b64f05",
+  "inventory_fingerprint": "f1b22798e42d186436533ff440235a9b20eee2b58a6a31e988e620eef2e4b26f",
   "evidence_fingerprint": "3b7a3f3c97108b73decd3a80ba7a019695aa8ef3d878ac1a7759fb9f5fbffc9a",
   "files": [
     {
@@ -237,7 +237,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "ea4a9ce0019fb3a9422f0120bfbafbc3314c7919"
+      "blob": "ad17d53b8d84259d7ce1f051e8f5d6797f92c05a"
     },
     {
       "path": ".michelslab/project.yml",
@@ -1427,7 +1427,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "16fdebf8ab32a381e49656493eea604e05fd3d6e"
+      "blob": "8173f4816f3dc3eba35554775a4d5483c9610da8"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",

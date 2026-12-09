@@ -60,5 +60,6 @@ private:
     std::array<float, BandCount> pendingBandGainsDb_{};
     bool hasPendingBands_{false};
     bool previousBandShaped_{false};
+    bool currentBandShaped_{false};
 };
 } // namespace louderme::audio

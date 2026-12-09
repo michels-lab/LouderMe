@@ -80,8 +80,7 @@ void AudioEngine::startBandTransition(
     const std::array<float, BandCount>& next) noexcept {
     if (currentEqMix_ > 0.0) {
         std::copy(filters_.begin(), filters_.end(), previousFilters_.begin());
-        previousBandShaped_ = std::any_of(bandGainsDb_.begin(), bandGainsDb_.end(),
-            [](float gain) { return gain != 0.0f; });
+        previousBandShaped_ = currentBandShaped_;
         currentBandTransition_ = 0.0;
     } else {
         previousBandShaped_ = false;
@@ -94,6 +93,12 @@ void AudioEngine::startBandTransition(
 
 void AudioEngine::Biquad::configurePeak(
     double sampleRate, double frequency, double gainDb) noexcept {
+    // Exact identity for flat bands, including when neighbouring bands are shaped.
+    if (gainDb == 0.0) {
+        b0 = 1.0; b1 = b2 = a1 = a2 = 0.0;
+        clear();
+        return;
+    }
     const auto freq = std::min(frequency, sampleRate * 0.45);
     const double omega = 2.0 * Pi * freq / sampleRate;
     const double amplitude = std::pow(10.0, gainDb / 40.0);
@@ -122,14 +127,14 @@ void AudioEngine::configureLimiterTarget() noexcept {
     // A 100% Boost, inactive EQ or active but FLAT EQ is bypass.
     // No limiter should compress the source near 0 dBFS in that state.
     const bool boosting = boostEnabled_ && boostPercent_ > 100;
-    const bool shapedEq = eqEnabled_ && (std::any_of(
-        bandGainsDb_.begin(), bandGainsDb_.end(),
-        [](float gain) { return gain != 0.0f; }) ||
+    const bool shapedEq = eqEnabled_ && (currentBandShaped_ ||
         (currentBandTransition_ < 1.0 && previousBandShaped_));
     targetLimiterMix_ = boosting || shapedEq ? 1.0 : 0.0;
 }
 
 void AudioEngine::configureFilters() noexcept {
+    currentBandShaped_ = std::any_of(bandGainsDb_.begin(), bandGainsDb_.end(),
+        [](float gain) { return gain != 0.0f; });
     for (auto& channel : filters_)
         for (std::size_t band = 0; band < BandCount; ++band)
             channel[band].configurePeak(
@@ -182,14 +187,17 @@ void AudioEngine::process(float* samples, std::size_t frames) noexcept {
             const double dry = std::isfinite(samples[index])
                 ? static_cast<double>(samples[index]) : 0.0;
             double value = dry;
-            if (currentEqMix_ > 0.0) {
+            if (currentEqMix_ > 0.0 &&
+                (currentBandShaped_ || (currentBandTransition_ < 1.0 && previousBandShaped_))) {
                 double wet = dry;
-                for (auto& filter : filters_[channel])
-                    wet = filter.tick(wet);
+                if (currentBandShaped_)
+                    for (auto& filter : filters_[channel])
+                        wet = filter.tick(wet);
                 if (currentBandTransition_ < 1.0) {
                     double previousWet = dry;
-                    for (auto& filter : previousFilters_[channel])
-                        previousWet = filter.tick(previousWet);
+                    if (previousBandShaped_)
+                        for (auto& filter : previousFilters_[channel])
+                            previousWet = filter.tick(previousWet);
                     wet = previousWet + currentBandTransition_ * (wet - previousWet);
                 }
                 value = dry + currentEqMix_ * (wet - dry);

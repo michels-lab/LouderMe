@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -201,7 +202,7 @@ void rapidEqRetargetKeepsContinuity() {
         engine->setEqBandsDb(bands);
         engine->setEqEnabled(true);
     }
-    auto tone = [](int offset, int frames) {
+    auto tone = [rate](int offset, int frames) {
         std::vector<float> pcm(static_cast<size_t>(frames) * 2, 0.0f);
         for (int f = 0; f < frames; ++f)
             pcm[static_cast<size_t>(f) * 2] = 0.04f * static_cast<float>(
@@ -268,7 +269,7 @@ void transparentFullScaleBypass() {
         AudioEngine engine(rate, 2);
         const std::array<float, 10> peaks{
             -1.0f, -0.9999f, -0.96f, -0.90f, -0.88f,
-            0.0f, 0.88f, 0.92f, 0.9999f, 1.0f
+            -0.0f, 0.88f, 0.92f, 0.9999f, 1.0f
         };
         std::vector<float> pcm;
         pcm.reserve(8000);
@@ -285,13 +286,13 @@ void transparentFullScaleBypass() {
         engine.setEqEnabled(true); // all seven gains at EXACT 0 dB
         pcm = original;
         engine.process(pcm.data(), pcm.size() / 2);
-        for (std::size_t i = 0; i < pcm.size(); ++i)
-            check(std::abs(pcm[i] - original[i]) < 1e-6f,
-                  "flat enabled EQ altered the full-scale source");
+        check(std::memcmp(pcm.data(), original.data(), pcm.size() * sizeof(float)) == 0,
+              "flat enabled EQ altered dry PCM bits");
         engine.setEqEnabled(false);
         pcm = original;
         engine.process(pcm.data(), pcm.size() / 2);
-        check(pcm == original, "return to flat bypass changed PCM");
+        check(std::memcmp(pcm.data(), original.data(), pcm.size() * sizeof(float)) == 0,
+              "return to flat bypass changed PCM bits");
     }
 }
 

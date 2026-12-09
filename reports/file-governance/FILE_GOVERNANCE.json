@@ -26,8 +26,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 7,
-  "inventory_fingerprint": "f1b22798e42d186436533ff440235a9b20eee2b58a6a31e988e620eef2e4b26f",
-  "evidence_fingerprint": "3b7a3f3c97108b73decd3a80ba7a019695aa8ef3d878ac1a7759fb9f5fbffc9a",
+  "inventory_fingerprint": "dc3874a1bdf53341ee87e5e08893d6d468de1ad5ec362290476bb93458166d67",
+  "evidence_fingerprint": "864b045b768db318a36c2cda4375ae1dd48dfdc641aa50e70e3f6b645508f4d2",
   "files": [
     {
       "path": ".gitattributes",
@@ -97,7 +97,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "0f7e5ba5c05b8e58b38db6e3136b5852769cc684"
+      "blob": "7d19345e38f0d3cdee26126ae28714d2848a7115"
     },
     {
       "path": ".github/workflows/file-governance-audit.yml",
@@ -167,7 +167,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "ede55e31b84571f493ac4642af82522c8e97b722"
+      "blob": "9620ccacac58e199d3bdc324f8d8a177c638299a"
     },
     {
       "path": ".github/workflows/restore-canonical-android-asset.yml",
@@ -237,7 +237,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "ad17d53b8d84259d7ce1f051e8f5d6797f92c05a"
+      "blob": "9883ca60bfbf8feb1fc517c0ce9a875058056261"
     },
     {
       "path": ".michelslab/project.yml",
@@ -279,7 +279,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "9f2e01afd32a99b0dd22f7f2b03f355ce9ca6bb3"
+      "blob": "7b794d39446fa0b6a6459a53b680ba48312b8b4e"
     },
     {
       "path": "README.md",
@@ -895,7 +895,7 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "d68f214c2900536a3c102df002a5ad7776796e70"
+      "blob": "b491c8089a759e15a8dc8564ec03f776eb526dbd"
     },
     {
       "path": "desktop/installer/TaskbarPinning.txt",
@@ -1203,7 +1203,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f5c187acfa875fe2ae3c598dd0accedbf2ca329d"
+      "blob": "9b5c67db8cec2a895b9a2340163ed68531548ed7"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteControlProtocol.cs",
@@ -1280,7 +1280,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "3c4778b6128cd0a670e435986fc7ea2a87aa07d8"
+      "blob": "ca97768fd010ceb88db47959aaae8f304edcb120"
     },
     {
       "path": "desktop/src/LouderMeDesktop/SplashForm.cs",
@@ -1294,7 +1294,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ad80bbc37d770a0d7b60d955ddf8576c0d0aea41"
+      "blob": "55fcd831b6b8012572391c82acdb38e40cad1fe7"
     },
     {
       "path": "desktop/src/LouderMeDesktop/StorePackageContext.cs",
@@ -1322,7 +1322,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "25397bf74dcd2c331e2dcdf5a00a2d3b740ea1f4"
+      "blob": "83d32638c079beba9e581fd1381cb728529a09b5"
     },
     {
       "path": "desktop/tools/create_store_manifest.py",
@@ -1399,7 +1399,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "cb9b36fd0637eb174f10f8dfdb18e95e90caa0f9"
+      "blob": "36493451cc8c2aa5ac2e94d99b417257eaf98ead"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",
@@ -1427,7 +1427,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "8173f4816f3dc3eba35554775a4d5483c9610da8"
+      "blob": "cac406a304677f9da3f4e9f04d99f49445e5627a"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -2893,11 +2893,11 @@
       "state": "REVIEW_REQUIRED"
     },
     {
-      "id": "085d25856f5eac1c",
+      "id": "882c5f9a5b9b640c",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "8 implementation/config paths changed since this log's last commit; examples: .github/workflows/android-ci-release.yml, .github/workflows/file-steward-pr-validation.yml, .michelslab/project-progress.json, tools/file_governance_audit_proof.py, tools/file_steward_publish.py, tools/test_android_release_trigger_guard.py",
+      "observation": "1 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

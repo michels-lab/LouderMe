@@ -7,6 +7,7 @@ package com.michelslab.louderme.audio
 internal object DynamicsGainTransition {
     fun apply(percent: Int, setGainDb: (Float) -> Unit,
               setProtection: (PeakProtectionProfile) -> Unit) {
+        require(percent in BoostLevelPolicy.MIN_PERCENT..BoostLevelPolicy.MAX_PERCENT)
         setGainDb(0f)
         setProtection(PeakProtectionPolicy.forPercent(percent))
         setGainDb(BoostLevelPolicy.targetGainDb(percent).toFloat())

@@ -48,11 +48,13 @@ class AudioBoostService : Service() {
         createNotificationChannel()
         lastState = AudioBoostStateStore.read(this)
         equalizerState = EqualizerStateStore.read(this)
-        getSystemService(AudioManager::class.java).registerAudioDeviceCallback(
-            deviceCallback,
-            Handler(Looper.getMainLooper()),
-        )
-        deviceCallbackRegistered = true
+        // Some OEM audio services throw during startup. Route callbacks
+        // are opportunistic; failing to register must not crash the service.
+        deviceCallbackRegistered = runCatching {
+            getSystemService(AudioManager::class.java).registerAudioDeviceCallback(
+                deviceCallback, Handler(Looper.getMainLooper()),
+            )
+        }.isSuccess
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -134,8 +136,10 @@ class AudioBoostService : Service() {
         currentMediaRoute = null
         transientEmptyReadAttempts = 0
         if (deviceCallbackRegistered) {
-            getSystemService(AudioManager::class.java)
-                .unregisterAudioDeviceCallback(deviceCallback)
+            runCatching {
+                getSystemService(AudioManager::class.java)
+                    .unregisterAudioDeviceCallback(deviceCallback)
+            }
             deviceCallbackRegistered = false
         }
         engine?.release()
@@ -161,7 +165,11 @@ class AudioBoostService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun activate(requestedPercent: Int) {
-        val percent = BoostLevelPolicy.clamp(requestedPercent)
+        if (requestedPercent !in BoostLevelPolicy.MIN_PERCENT..BoostLevelPolicy.MAX_PERCENT) {
+            failActivation(BoostLevelPolicy.MIN_PERCENT, "Invalid requested Boost. Enable manually.")
+            return
+        }
+        val percent = requestedPercent
         val initialRoute = readMediaRoute()
         val starting = AudioEngineUiState(
             status = AudioEngineStatus.STARTING,
@@ -173,7 +181,10 @@ class AudioBoostService : Service() {
         )
 
         publishState(starting)
-        startAsForeground(starting)
+        if (runCatching { startAsForeground(starting) }.isFailure) {
+            failActivation(percent, "Android blocked the foreground audio service. Enable Boost manually.")
+            return
+        }
 
         val result = runCatching {
             val activeEngine = engine ?: SessionZeroAudioEngine().also {
@@ -218,6 +229,27 @@ class AudioBoostService : Service() {
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
+    }
+
+    private fun failActivation(percent: Int, explanation: String) {
+        routeHandler.removeCallbacks(routeRefresh)
+        currentMediaRoute = null
+        transientEmptyReadAttempts = 0
+        runCatching { engine?.disable() }
+        runCatching { engine?.release() }
+        runCatching { equalizer?.release() }
+        engine = null
+        equalizer = null
+        AudioRuntimeState.equalizer = null
+        publishState(AudioEngineUiState(
+            status = AudioEngineStatus.ERROR,
+            percent = percent,
+            gainDb = BoostLevelPolicy.targetGainDb(percent),
+            implementation = "Not attached",
+            message = explanation,
+        ))
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        stopSelf()
     }
 
     private fun applyEqualizer() {
@@ -464,7 +496,7 @@ class AudioBoostService : Service() {
         val manager = getSystemService(AudioManager::class.java)
         // Android 13+ predicts the routed MEDIA endpoints; older Android
         // exposes only a best-effort list of currently connected outputs.
-        val devices: Array<out AudioDeviceInfo> =
+        val devices: Array<out AudioDeviceInfo> = runCatching {
             if (Build.VERSION.SDK_INT >= 33) {
                 manager.getAudioDevicesForAttributes(
                     AudioAttributes.Builder()
@@ -474,6 +506,11 @@ class AudioBoostService : Service() {
             } else {
                 manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
             }
+        }.getOrElse {
+            // Do not substitute an arbitrary connected output as the
+            // predicted media route; an unknown route has no identity.
+            emptyArray<AudioDeviceInfo>()
+        }
         return MediaRouteContinuity.from(
             label = AudioRouteLabel.describe(devices.map { it.type }),
             devices = devices.map { it.type to it.id },

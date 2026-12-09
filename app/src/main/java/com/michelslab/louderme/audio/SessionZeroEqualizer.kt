@@ -16,12 +16,10 @@ class SessionZeroEqualizer {
         if (!state.enabled) {
             // A failed disable must not be displayed as a confirmed bypass.
             val previous = equalizer
+            runCatching { if (previous?.hasControl() == true) previous.setEnabled(false) }
             val detached = runCatching {
-                if (previous != null) {
-                    previous.setEnabled(false)
-                    previous.release()
-                    equalizer = null
-                }
+                previous?.release()
+                equalizer = null
             }.isSuccess
             return EqualizerApplyResult(
                 status = if (detached) EqualizerStatus.DISABLED else EqualizerStatus.ERROR,
@@ -113,7 +111,9 @@ class SessionZeroEqualizer {
     }
 
     fun release() {
-        runCatching { equalizer?.setEnabled(false) }
+        runCatching {
+            equalizer?.let { if (it.hasControl()) it.setEnabled(false) }
+        }
         runCatching { equalizer?.release() }
         equalizer = null
     }

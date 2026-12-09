@@ -29,4 +29,12 @@ class DynamicsGainTransitionTest {
         DynamicsGainTransition.apply(150, {}, { enabled += it.enabled })
         assertEquals(listOf(true, false), enabled)
     }
+    @Test fun invalidGainDoesNotTouchEffect() {
+        var calls = 0
+        try {
+            DynamicsGainTransition.apply(999, { calls++ }, { calls++ })
+            fail("Invalid gain accepted")
+        } catch (_: IllegalArgumentException) {}
+        assertEquals(0, calls)
+    }
 }

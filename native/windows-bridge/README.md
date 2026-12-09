@@ -130,7 +130,7 @@ or create the virtual endpoint; that WDK/SysVAD work is a separate milestone.
   consecutive incoming callbacks, then may clear stale queued PCM at most
   twice per 30-second window. Continued storms stop the session safely and
   may trigger the explicit bounded reconnect mechanism. Playback starvation
-  is counted by a queue monitor (queued PCM estimate, **not** proof of an OS
+  is counted from actual unpadded provider reads (not an occupancy estimate, **not** proof of an OS
   WASAPI/xrun event). Queue clear may cause a discontinuity; crossfade,
   startup prebuffering and measured uninterrupted physical audio are still
   pending. Neither the recovery counters nor a synthetic test proves

@@ -73,7 +73,7 @@ internal sealed class AudioQueueRecovery
         var queued = new BufferedWaveProvider(
             format, TimeSpan.FromMilliseconds(250))
         {
-            ReadFully = true
+            ReadFully = false
         };
         var monitor = new MonitoredRenderBuffer(queued);
         byte[] read = new byte[format.BlockAlign * 10];
@@ -94,14 +94,45 @@ internal sealed class AudioQueueRecovery
         monitor.Read(read.AsSpan());
         if (monitor.PayloadFramesRead != 14 || monitor.ReadsWithInsufficientPcm != 3)
             throw new InvalidOperationException("Empty render callback cannot create physical PCM proof.");
-        Console.WriteLine("PASS: bounded queue flush, escalation, recovery window and playback starvation observations.");
+        // Race a producer's clear/write with rendering. Each real queued
+        // byte is 0x55, so zero padding must never increment payload proof.
+        Array.Fill(input, (byte)0x55);
+        using var ready = new ManualResetEventSlim(false);
+        var producer = Task.Run(() =>
+        {
+            ready.Set();
+            for (int i = 0; i < 1000; ++i)
+            {
+                queued.ClearBuffer();
+                queued.AddSamples(input, 0, input.Length);
+            }
+        });
+        if (!ready.Wait(TimeSpan.FromSeconds(10)))
+            throw new InvalidOperationException("Queue race producer did not start.");
+        long observedBytes = 0;
+        long initialFrames = monitor.PayloadFramesRead;
+        for (int i = 0; i < 1000; ++i)
+        {
+            Array.Fill(read, (byte)0x77);
+            if (monitor.Read(read.AsSpan()) != read.Length)
+                throw new InvalidOperationException("Render must keep returning padded complete requests.");
+            observedBytes += read.Count(value => value == 0x55);
+            if (read.Any(value => value != 0 && value != 0x55))
+                throw new InvalidOperationException("Stale bytes escaped render padding.");
+        }
+        if (!producer.Wait(TimeSpan.FromSeconds(10)))
+            throw new InvalidOperationException("Queue race producer did not finish.");
+        if (monitor.PayloadFramesRead - initialFrames != observedBytes / format.BlockAlign)
+            throw new InvalidOperationException("Concurrent flush produced false payload evidence.");
+        Console.WriteLine("PASS: bounded queue flush, exact unpadded payload counting and concurrent flush/write evidence.");
     }
 }
 
 /// <summary>
-/// Monitors PCM available before each physical render callback. NAudio's
-/// ReadFully may zero-fill the requested bytes: this is a conservative
-/// queue-starvation indicator, not a measured WASAPI hardware underrun.
+/// Counts actual queued PCM returned by NAudio before explicit silence
+/// padding. A separate BufferedBytes snapshot is racy with ClearBuffer
+/// and producer writes, and can falsely certify physical payload.
+/// This is not a measured WASAPI hardware underrun or acoustic proof.
 /// </summary>
 internal sealed class MonitoredRenderBuffer : IWaveProvider
 {
@@ -109,39 +140,39 @@ internal sealed class MonitoredRenderBuffer : IWaveProvider
     private long _readsWithInsufficientPcm;
     private long _realPayloadBytesRead;
 
-    public MonitoredRenderBuffer(BufferedWaveProvider source) =>
+    public MonitoredRenderBuffer(BufferedWaveProvider source)
+    {
         _source = source ?? throw new ArgumentNullException(nameof(source));
+        // Own padding at this boundary; never count NAudio's padded return.
+        _source.ReadFully = false;
+    }
 
     public WaveFormat WaveFormat => _source.WaveFormat;
     public long ReadsWithInsufficientPcm => Interlocked.Read(ref _readsWithInsufficientPcm);
-    // Conservative lower bound on QUEUED PCM handed to WASAPI's renderer.
-    // NAudio ReadFully zero-pads underflow; only count bytes already in the
-    // queue before this read, never the zero padding. This is NOT acoustic
-    // output or proof that physical speakers moved.
     public long PayloadFramesRead =>
         Interlocked.Read(ref _realPayloadBytesRead) / WaveFormat.BlockAlign;
 
-    public int Read(byte[] data, int offset, int count)
-    {
-        int available = _source.BufferedBytes;
-        int read = _source.Read(data.AsSpan(offset, count));
-        if (read > 0)
-            Interlocked.Add(ref _realPayloadBytesRead, Math.Min(available, read));
-        if (available < count)
-            Interlocked.Increment(ref _readsWithInsufficientPcm);
-        return read;
-    }
+    public int Read(byte[] data, int offset, int count) =>
+        Read(data.AsSpan(offset, count));
 
-    // NAudio 3 IWaveProvider additionally requires Span<byte> reads.
+    // NAudio 3 IWaveProvider also supports Span<byte> reads.
     public int Read(Span<byte> data)
     {
-        int available = _source.BufferedBytes;
+        if (data.Length % WaveFormat.BlockAlign != 0)
+            throw new ArgumentException("Render request contains a partial PCM frame.");
+        if (_source.ReadFully)
+            throw new InvalidOperationException("Only the monitor may pad render underflow.");
         int read = _source.Read(data);
+        if (read < 0 || read > data.Length || read % WaveFormat.BlockAlign != 0)
+            throw new InvalidDataException("Invalid unpadded PCM count.");
         if (read > 0)
-            Interlocked.Add(ref _realPayloadBytesRead, Math.Min(available, read));
-        if (available < data.Length)
+            Interlocked.Add(ref _realPayloadBytesRead, read);
+        if (read < data.Length)
+        {
+            data[read..].Clear();
             Interlocked.Increment(ref _readsWithInsufficientPcm);
-        return read;
+        }
+        return data.Length;
     }
 }
 

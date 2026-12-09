@@ -382,7 +382,7 @@ internal static class Program
             var buffer = new BufferedWaveProvider(outputFormat, TimeSpan.FromMilliseconds(250))
             {
                 DiscardOnBufferOverflow = false,
-                ReadFully = true
+                ReadFully = false
             };
             var playbackReader = new MonitoredRenderBuffer(buffer);
             var queueRecovery = new AudioQueueRecovery();

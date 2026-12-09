@@ -1,3 +1,11 @@
+## Granada continuation — 2026-12-08: Android integrated and identity convergence
+
+- [#188](https://github.com/michels-lab/LouderMe/pull/188) exact-head Android Direct/Play and installed emulator navigation passed; integrated. No target-device gain/restore acceptance.
+- [#189](https://github.com/michels-lab/LouderMe/pull/189) candidate source `58145930e3a81bbe9e89deac16d7139a437cf61a`: four master asset drift copies repaired, nine configured target Git blobs verified, ten-file guard with separate canonical desktop file; normal-size About contacts and startup screenshot/provenance tests added. Prior Android stale hash and Windows checkout mismatch found and corrected. See [progress](PROJECT_PROGRESS.md) for exact current CI; visual acceptance pending. Master [#145](https://github.com/michels-lab/Michel-Software-Standards/pull/145) static audit corrected and merged; not physical proof.
+- Public stable still Android 0.1.15 / Windows 0.1.21; distribution standby. No physical route, signing or new release.
+
+---
+
 ## Granada continuation — 2026-12-08: verified WDK lab kit, Android safety candidate
 
 - [#187](https://github.com/michels-lab/LouderMe/pull/187) integrated after four successful exact-head workflows. Real WDK compile and Desktop INF/CAT validation produced a self-verified unsigned-catalog driver/bridge/DSP/independent-source VM kit in [run 48197518307](https://github.com/michels-lab/LouderMe/actions/runs/48197518307); no installation, production signing or physical audio. Retained CI artifact only (expires 2026-12-16 UTC); not a release.

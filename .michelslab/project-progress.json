@@ -8,9 +8,9 @@
   "verified_milestones": 3,
   "total_milestones": 12,
   "previous_progress_percent": 25,
-  "current_phase": "#187 route safety merged with 4/4 exact-head workflows; WDK INF/CAT and offline unsigned VM kit validated. #188 Android high-gain, EQ, runtime state and boot safety candidate; final exact-head CI pending.",
-  "source_merge_sha": "462e231701f51c3439316914d1a3b60dad2deadb",
-  "candidate_source_sha": "001d975fd91f497546a4aa0f4ae091f05fc2190c",
+  "current_phase": "#188 Android audio safety integrated after 2/2 exact-head workflows. #189 canonical brand asset and installed visual evidence candidate; master audit #145 integrated, product CI pending.",
+  "source_merge_sha": "594eb069fe990886ad44684c25972c67771b8929",
+  "candidate_source_sha": "58145930e3a81bbe9e89deac16d7139a437cf61a",
   "owner_acceptance": false,
   "milestones": [
     {
@@ -66,9 +66,10 @@
         "https://github.com/michels-lab/LouderMe/pull/188",
         "https://github.com/michels-lab/LouderMe/actions/runs/48200378054",
         "https://github.com/michels-lab/LouderMe/actions/runs/48200941421",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48200941409"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48200941409",
+        "https://github.com/michels-lab/LouderMe/commit/594eb069fe990886ad44684c25972c67771b8929"
       ],
-      "pending": "Previously integrated persisted gain fixes; #188 further rejects invalid restore/write, separates saved intent and live state, and checks foreground failures. Exact 11 source blobs compiled in local Kotlin/JVM harness (2,112 assertions); final Android CI and target restore remain pending."
+      "pending": "#188 integrated; Play/Direct unit/build and installed Android Home/About CI passed, no target device playback, restart or physical gain/EQ acceptance."
     },
     {
       "id": "M06",
@@ -78,9 +79,10 @@
         "https://github.com/michels-lab/LouderMe/pull/188",
         "https://github.com/michels-lab/LouderMe/actions/runs/48200378054",
         "https://github.com/michels-lab/LouderMe/actions/runs/48200941421",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48200941409"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48200941409",
+        "https://github.com/michels-lab/LouderMe/commit/594eb069fe990886ad44684c25972c67771b8929"
       ],
-      "pending": "Candidate limiter-before-gain, explicit lower-level bypass, no repeated alternate backend probe, validated EQ map and typed settings; final exact-head CI and authorized physical Galaxy playback remain pending."
+      "pending": "#188 integrated; Play/Direct unit/build and installed Android Home/About CI passed, no target device playback, restart or physical gain/EQ acceptance."
     },
     {
       "id": "M07",
@@ -93,8 +95,19 @@
       "id": "M08",
       "goal": "Canonical identity, fixed About, measured splash/render geometry and current governance",
       "verified": false,
-      "evidence": [],
-      "pending": "Read-only asset comparison verified master parent mark/lockup SHA drift on Android and legacy desktop files; desktop canonical lockup blob already matches master. Preserve approved design; actual rendered geometry and safe identity sync still pending."
+      "evidence": [
+        "https://github.com/michels-lab/LouderMe/pull/189",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48202967060",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48203389582",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48203389551",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48203975699",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48203975711",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48203977866",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48203975462",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48203975593",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48203975574"
+      ],
+      "pending": "Candidate 9/9 master configured identity targets match exact Git blobs; ten-path guard also checks separate canonical desktop copy. New actual splash/initial wide About proof and seven-file provenance required. Master #145 static audit corrected/merged; current product CI LouderMe Google Play AAB preflight (no publication): in_progress (48203975699); LouderMe Microsoft Store MSIX GUI packaging preflight (native route blocked): in_progress (48203975711); Android Signing Artifact Hygiene: success (48203977866); Build LouderMe Desktop for Windows: in_progress (48203975462); LouderMe Android CI & Direct Release: in_progress (48203975593); File Steward - product domain PR validation: success (48203975574). Rendered/device acceptance not inferred."
     },
     {
       "id": "M09",
@@ -146,6 +159,6 @@
     }
   ],
   "master_sync_status": "BASELINE_SYNCED",
-  "master_sync_reason": "Existing master admission and baseline synchronized; new source receipt to be recorded in master main in this campaign.",
-  "next_action": "Verify exact #188 CI, merge only if applicable checks green against current base; execute signed lab only in separately authorized disposable VM; keep #40 admin retirement independent."
+  "master_sync_reason": "Continuation central receipt to reconcile; master #145 corrected static QA checks.",
+  "next_action": "Complete #189 exact-head rendered Windows/Android and other applicable checks; reconcile base before integration; physical audio and #40 admin review remain pending."
 }

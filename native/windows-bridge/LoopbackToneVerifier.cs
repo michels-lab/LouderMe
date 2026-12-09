@@ -23,6 +23,7 @@ internal sealed class LoopbackToneVerifier
     private double _peak;
     private readonly double[]? _laneSine;
     private readonly double[]? _laneCosine;
+    private readonly double[]? _laneEnergy;
 
     public LoopbackToneVerifier(WaveFormat mix, bool requireEverySpeakerLane = false,
         int frequencyHz = FrequencyHz)
@@ -48,6 +49,7 @@ internal sealed class LoopbackToneVerifier
         {
             _laneSine = new double[_channels];
             _laneCosine = new double[_channels];
+            _laneEnergy = new double[_channels];
         }
     }
 
@@ -62,6 +64,7 @@ internal sealed class LoopbackToneVerifier
             double sine = Math.Sin(angle);
             double cosine = Math.Cos(angle);
             double mono = 0;
+            double channelEnergy = 0;
             for (int channel = 0; channel < _channels; channel++)
             {
                 var value = BinaryPrimitives.ReadSingleLittleEndian(
@@ -69,6 +72,8 @@ internal sealed class LoopbackToneVerifier
                 if (!float.IsFinite(value))
                     throw new InvalidDataException("Nonfinite PCM from virtual loopback.");
                 mono += value;
+                double squared = (double)value * value;
+                channelEnergy += squared;
                 // Bound EVERY physical sample, not only the mono average.
                 // An opposing or duplicated channel must not hide clipping.
                 _peak = Math.Max(_peak, Math.Abs(value));
@@ -76,13 +81,16 @@ internal sealed class LoopbackToneVerifier
                 {
                     _laneSine[channel] += value * sine;
                     _laneCosine![channel] += value * cosine;
+                    _laneEnergy![channel] += squared;
                 }
             }
 
             // Our lab stimulus is identical on all channels. Averaging allows
             // an unmodified mono/stereo/7.1 endpoint to be checked uniformly.
             mono /= _channels;
-            _energy += mono * mono;
+            // RMS must include each lane's energy. Opposite-phase noise can
+            // cancel in the mono projection without disappearing from the sound.
+            _energy += channelEnergy / _channels;
 
             // Maintain the sample index across WASAPI callback boundaries.
             // Both sine and cosine projections are necessary because the
@@ -123,11 +131,29 @@ internal sealed class LoopbackToneVerifier
                 double amplitude = 2.0 / _frames * Math.Sqrt(
                     _laneSine[channel] * _laneSine[channel] +
                     _laneCosine![channel] * _laneCosine[channel]);
-                if (amplitude < threshold) { pass = false; break; }
+                double laneRms = Math.Sqrt(_laneEnergy![channel] / _frames);
+                double laneCoherence = laneRms > 0 ? amplitude / (Math.Sqrt(2) * laneRms) : 0;
+                if (amplitude < threshold || laneCoherence < 0.50 || laneCoherence > 1.02)
+                { pass = false; break; }
             }
         }
         return new ToneEvidence(_frames, rms, _peak, matchedAmplitude,
             coherence, pass, _frequencyHz);
+    }
+
+    // Apply the same mathematical and safety contract to every A/B phase.
+    // A Passed flag is not a substitute for the actual numeric evidence.
+    internal static bool IsValidPhase(ToneEvidence e, int frequency)
+    {
+        if (!e.Passed || e.MeasuredFrequencyHz != frequency || e.Frames <= 0 ||
+            !double.IsFinite(e.Rms) || e.Rms < 0.005 ||
+            !double.IsFinite(e.Peak) || e.Peak < 0.012 || e.Peak > 0.15 ||
+            !double.IsFinite(e.MatchedAmplitude) || e.MatchedAmplitude < 0.007 ||
+            !double.IsFinite(e.Coherence) || e.Coherence < 0.50 || e.Coherence > 1.02 ||
+            e.Rms > e.Peak || e.MatchedAmplitude > 2 * e.Peak)
+            return false;
+        double expected = e.MatchedAmplitude / (Math.Sqrt(2) * e.Rms);
+        return Math.Abs(e.Coherence - expected) <= 0.001;
     }
 
     internal readonly record struct ToneEvidence(
@@ -217,6 +243,44 @@ internal sealed class LoopbackToneVerifier
         unsafeLane.Add(test);
         if (unsafeLane.Evaluate().Passed || unsafeLane.Evaluate().Peak < 0.2)
             throw new InvalidOperationException("Average hid excessive individual-channel peak.");
+        // Reproduce the old false positive: 440 Hz in both channels,
+        // with a larger 880 Hz signal of opposite polarity. Mean PCM is a
+        // pristine 440 Hz tone and peak is below 0.15, but neither lane is clean.
+        for (int frame = 0; frame < 48000; frame++)
+        {
+            float tone = (float)(0.025 * Math.Sin(2 * Math.PI * 440 * frame / 48000));
+            float noise = (float)(0.08 * Math.Sin(2 * Math.PI * 880 * frame / 48000));
+            BinaryPrimitives.WriteSingleLittleEndian(test.AsSpan(frame * 8), tone + noise);
+            BinaryPrimitives.WriteSingleLittleEndian(test.AsSpan(frame * 8 + 4), tone - noise);
+        }
+        foreach (bool requireEveryLane in new[] { false, true })
+        {
+            var contaminated = new LoopbackToneVerifier(f, requireEveryLane);
+            contaminated.Add(test);
+            var evidence = contaminated.Evaluate();
+            if (evidence.Passed || evidence.Rms < 0.05 || evidence.Peak >= 0.15 ||
+                evidence.Coherence >= 0.31 || evidence.MatchedAmplitude < 0.024)
+                throw new InvalidOperationException("Opposite-phase contamination was hidden by mono averaging.");
+        }
+        // A single dirty surround lane can be masked by seven clean lanes.
+        var surround = new WaveFormatExtensible(48000, 32, 8, true, 32, 0x63f);
+        var dirtyLane = new LoopbackToneVerifier(surround, requireEverySpeakerLane: true);
+        byte[] surroundPcm = new byte[48000 * surround.BlockAlign];
+        for (int frame = 0; frame < 48000; frame++)
+        {
+            float tone = (float)(0.025 * Math.Sin(2 * Math.PI * 440 * frame / 48000));
+            float noise = (float)(0.08 * Math.Sin(2 * Math.PI * 880 * frame / 48000));
+            for (int lane = 0; lane < 8; lane++)
+                BinaryPrimitives.WriteSingleLittleEndian(
+                    surroundPcm.AsSpan(frame * surround.BlockAlign + lane * 4),
+                    tone + (lane == 3 ? noise : 0));
+        }
+        dirtyLane.Add(surroundPcm);
+        var dirty = dirtyLane.Evaluate();
+        if (dirty.Passed || dirty.Coherence < 0.50 || dirty.Peak >= 0.15)
+            throw new InvalidOperationException("Single contaminated surround lane was accepted.");
+        Console.WriteLine("PASS: opposite-phase and single-lane contamination rejected; RMS includes all channel energy.");
+
         var nonfinite = new byte[8];
         BinaryPrimitives.WriteSingleLittleEndian(nonfinite, float.NaN);
         try

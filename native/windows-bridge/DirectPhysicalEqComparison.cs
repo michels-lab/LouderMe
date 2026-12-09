@@ -50,14 +50,6 @@ internal static class DirectPhysicalEqComparison
         return values;
     }
 
-    private static bool Valid(LoopbackToneVerifier.ToneEvidence e, int frequency) =>
-        e.Passed && e.MeasuredFrequencyHz == frequency && e.Frames > 0 &&
-        double.IsFinite(e.Rms) && e.Rms >= 0.005 &&
-        double.IsFinite(e.Peak) && e.Peak >= 0.012 && e.Peak <= 0.15 &&
-        double.IsFinite(e.MatchedAmplitude) && e.MatchedAmplitude >= 0.007 &&
-        double.IsFinite(e.Coherence) && e.Coherence >= 0.50 && e.Coherence <= 1.02 &&
-        e.Rms <= e.Peak && e.MatchedAmplitude <= 2 * e.Peak;
-
     private static bool Comparable(LoopbackToneVerifier.ToneEvidence a,
         LoopbackToneVerifier.ToneEvidence b) =>
         (double)b.Frames / a.Frames is >= 0.90 and <= 1.10;
@@ -70,9 +62,9 @@ internal static class DirectPhysicalEqComparison
         LoopbackToneVerifier.ToneEvidence targetDryRepeat)
     {
         int control = ControlFor(band);
-        if (!Valid(targetDry, band) || !Valid(targetCut, band) ||
-            !Valid(controlDry, control) || !Valid(controlCut, control) ||
-            !Valid(targetDryRepeat, band))
+        if (!LoopbackToneVerifier.IsValidPhase(targetDry, band) || !LoopbackToneVerifier.IsValidPhase(targetCut, band) ||
+            !LoopbackToneVerifier.IsValidPhase(controlDry, control) || !LoopbackToneVerifier.IsValidPhase(controlCut, control) ||
+            !LoopbackToneVerifier.IsValidPhase(targetDryRepeat, band))
             return new(false, "INVALID_PHASE_EVIDENCE", double.NaN, double.NaN, double.NaN);
         if (!Comparable(targetDry, targetCut) || !Comparable(controlDry, controlCut) ||
             !Comparable(targetDry, targetDryRepeat))
@@ -101,27 +93,8 @@ internal static class DirectPhysicalEqComparison
         if (!PcmFormatAdapter.IsSupported(mix) || mix.Channels is < 1 or > 2 ||
             mix.SampleRate < 32000)
             throw new NotSupportedException("EQ LAB needs supported mono/stereo PCM at >=32 kHz.");
-        var epoch = new RouteFormatEpoch(mix, mix);
-        string id = output.ID;
-        float volume = output.AudioEndpointVolume.MasterVolumeLevelScalar;
-        bool muted = output.AudioEndpointVolume.Mute;
-        if (muted || !float.IsFinite(volume) || volume <= 0 || volume > 1)
-            throw new InvalidOperationException("Selected physical endpoint must already be unmuted with valid volume.");
-        // No device volume or default-role mutation. Sampling these snapshots
-        // cannot attest to transient changes that occur entirely between polls,
-        // per-app volume or other audio. Treat results as controlled lab data.
-        void VerifyRoute()
-        {
-            if (output.State != DeviceState.Active || output.ID != id ||
-                output.FriendlyName.Contains("LouderMe Virtual", StringComparison.OrdinalIgnoreCase))
-                throw new IOException("Selected physical endpoint changed.");
-            var current = output.AudioClient.MixFormat;
-            epoch.EnsureUnchanged(current, current);
-            float currentVolume = output.AudioEndpointVolume.MasterVolumeLevelScalar;
-            if (!float.IsFinite(currentVolume) || Math.Abs(currentVolume - volume) > 0.00001f ||
-                output.AudioEndpointVolume.Mute != muted)
-                throw new IOException("Endpoint volume/mute changed during EQ comparison.");
-        }
+        var route = new DirectPhysicalRouteFence(output);
+        void VerifyRoute() => route.Verify();
         using var cancellation = new CancellationTokenSource();
         ConsoleCancelEventHandler cancel = (_, e) => { e.Cancel = true; cancellation.Cancel(); };
         Console.CancelKeyPress += cancel;
@@ -144,9 +117,7 @@ internal static class DirectPhysicalEqComparison
             }
             void Pause()
             {
-                if (cancellation.Token.WaitHandle.WaitOne(500))
-                    cancellation.Token.ThrowIfCancellationRequested();
-                VerifyRoute();
+                DirectPhysicalRouteFence.BetweenPhases(cancellation.Token, VerifyRoute);
             }
             var td = Phase("target-dry", band, null);
             Pause();

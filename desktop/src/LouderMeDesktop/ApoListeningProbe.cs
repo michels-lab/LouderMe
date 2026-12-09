@@ -129,7 +129,7 @@ internal sealed class ApoListeningProbe : IDisposable
             try { engine.CaptureListeningFingerprint(settings); throw new Exception("Duplicate include accepted."); }
             catch (InvalidOperationException) { }
             File.WriteAllBytes(engine.MainConfigPath, main);
-            File.WriteAllBytes(engine.LouderMeConfigPath, new byte[] { 0xC3, 0x28 });
+            File.WriteAllBytes(engine.LouderMeConfigPath, new byte[] { 0xC3, 0x28, 0x0A });
             try { engine.CaptureListeningFingerprint(settings); throw new Exception("Invalid UTF-8 accepted."); }
             catch (InvalidDataException) { }
             byte[] noNewline = original.Take(original.Length - 1).ToArray();

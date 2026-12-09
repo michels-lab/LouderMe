@@ -1813,7 +1813,7 @@ internal sealed class MainForm : Form
             "Windows will ask for approval. Continue?",
             "Connect LouderMe audio processing",
             MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-        if (choice != DialogResult.Yes) return;
+        if (choice != DialogResult.Yes || AudioEditBlocked || _closingForProbe || IsDisposed) return;
 
         _connectingEngine = true;
         _lastAudioTestEvidence = null;

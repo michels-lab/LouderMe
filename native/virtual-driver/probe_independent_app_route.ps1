@@ -17,12 +17,14 @@ param(
   [Parameter(Mandatory)][ValidatePattern('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')][string]$SessionId,
   [Parameter(Mandatory)][ValidateSet(100, 150)][int]$BoostPercent,
   [switch]$ExpectNoSource,
-  [ValidateSet('before', 'after')][string]$ControlPhase = 'before'
+  [ValidateSet('before', 'after')][string]$ControlPhase = 'before',
+  [AllowEmptyString()][string]$ExpectedDefaultRoles = ''
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'LabEvidenceDirectory.ps1')
 . (Join-Path $PSScriptRoot 'LabProcessGuard.ps1')
+. (Join-Path $PSScriptRoot 'DefaultRenderGuard.ps1')
 
 $vm = Get-CimInstance -ClassName Win32_ComputerSystem
 $who = "$($vm.Manufacturer) $($vm.Model)"
@@ -52,6 +54,21 @@ $proofIdentity = [ordered]@{
 }
 if ($proofIdentity.virtual_endpoint_sha256 -eq $proofIdentity.physical_endpoint_sha256) {
   throw 'Proof cannot use the same virtual and physical render endpoint.'
+}
+$defaultSourceHash = ''
+function Assert-RequestedDefaultRoles {
+  if ($ExpectedDefaultRoles) {
+    Assert-LouderMeRenderRoles -Expected $ExpectedDefaultRoles -Actual (Get-LouderMeRenderRoles -BridgeDll $BridgeDll)
+  }
+}
+if ($ExpectedDefaultRoles) {
+  $approvedRoles = ConvertFrom-LouderMeRenderRoles -ExitCode 0 -Output $ExpectedDefaultRoles
+  $defaultSourceHash = $proofIdentity.virtual_endpoint_sha256
+  if (-not $approvedRoles.StartsWith("DEFAULT_RENDER_ROLES console=$defaultSourceHash multimedia=$defaultSourceHash communications=",
+      [StringComparison]::Ordinal)) {
+    throw 'Default selection must bind the actual approved virtual endpoint for ordinary playback roles.'
+  }
+  Assert-RequestedDefaultRoles
 }
 $folder = [IO.Path]::GetFullPath($EvidenceDir)
 if (-not (Test-Path -LiteralPath (Join-Path $folder 'lab-session.lock') -PathType Leaf) -or
@@ -110,7 +127,9 @@ try {
     . (Join-Path $PSScriptRoot 'NoSourceControlCheck.ps1')
     $negative = Test-LouderMeNoSourceControl -ExitCode $negativeOutput.ExitCode `
       -StdOut $bridgeStdOut -StdErr $bridgeStdErr
+    Assert-RequestedDefaultRoles
     $negative['control_phase'] = $ControlPhase
+    if ($ExpectedDefaultRoles) { $negative['default_render_roles'] = $ExpectedDefaultRoles }
     foreach ($key in $proofIdentity.Keys) { $negative[$key] = $proofIdentity[$key] }
     $file = Join-Path $folder "no-source-control-$ControlPhase.json"
     if (Test-Path -LiteralPath $file) {
@@ -120,8 +139,10 @@ try {
     Write-Host "PASS: $ControlPhase negative control proved virtual and physical listeners reject missing source PCM."
     return
   }
+  Assert-RequestedDefaultRoles
+  $sourceSelection = if ($ExpectedDefaultRoles) { '--expected-default-id' } else { '--device-id' }
   $source = Start-LouderMeLabChild -Executable 'dotnet' -Arguments @(
-    $IndependentToneDll, '--device-id', $VirtualEndpointId, '--external-app-source',
+    $IndependentToneDll, $sourceSelection, $VirtualEndpointId, '--external-app-source',
     '--confirm-experimental'
   )
   $sourceResult = Receive-LouderMeLabChildOutput -Child $source -TimeoutMs 6000
@@ -147,7 +168,8 @@ try {
   . (Join-Path $PSScriptRoot 'PositiveSourceCheck.ps1')
   $checked = Test-LouderMePositiveSourceRoute -ExitCode $bridgeResult.ExitCode `
     -StdOut $all -StdErr $bridgeStdErr -SourceExitCode $sourceResult.ExitCode `
-    -SourceStdOut $sourceOutput -SourceStdErr $sourceError
+    -SourceStdOut $sourceOutput -SourceStdErr $sourceError -ExpectedDefaultSourceHash $defaultSourceHash
+  Assert-RequestedDefaultRoles
   $result = [ordered]@{
     status = 'PASS'
     stimulus = 'separate Windows process'
@@ -169,6 +191,11 @@ try {
     independent_source_channels = $checked.independent_source_channels
     general_third_party_audio_proven = $false
     acoustic_spl_proven = $false
+    source_selection = $(if ($ExpectedDefaultRoles) { 'windows-default-multimedia' } else { 'explicit-virtual-endpoint' })
+  }
+  if ($ExpectedDefaultRoles) {
+    $result['default_render_roles'] = $ExpectedDefaultRoles
+    $result['default_source_sha256'] = $defaultSourceHash
   }
   Write-LouderMeLabJsonOnce -Path (Join-Path $folder "independent-source-result-$BoostPercent.json") -Record $result
   Write-Host 'PASS: independent Windows app process -> real installed virtual render -> own DSP -> physical WASAPI monitor.'

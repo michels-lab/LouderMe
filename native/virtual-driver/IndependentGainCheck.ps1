@@ -11,7 +11,8 @@ function Test-LouderMeIndependentGain {
   param(
     [Parameter(Mandatory)][string]$EvidenceDir,
     [Parameter(Mandatory)][string]$ExpectedSessionId,
-    [switch]$RequireVirtualProof
+    [switch]$RequireVirtualProof,
+    [AllowEmptyString()][string]$ExpectedDefaultRoles = ''
   )
   $parsedSession = [guid]::Empty
   if (-not [guid]::TryParse($ExpectedSessionId, [ref]$parsedSession) -or
@@ -58,6 +59,29 @@ function Test-LouderMeIndependentGain {
       if ($fingerprints.virtual_endpoint_sha256 -ceq
           $fingerprints.physical_endpoint_sha256) {
         throw 'Physical proof must use distinct virtual/physical endpoints.'
+      }
+    }
+    if ($ExpectedDefaultRoles) {
+      $virtualHash = $fingerprints.virtual_endpoint_sha256
+      $rolePattern = '\ADEFAULT_RENDER_ROLES console=' + $virtualHash +
+        ' multimedia=' + $virtualHash + ' communications=[a-f0-9]{64}\z'
+      if ($ExpectedDefaultRoles -cnotmatch $rolePattern -or
+          $record.default_render_roles -isnot [string] -or
+          $record.default_render_roles -cne $ExpectedDefaultRoles) {
+        throw 'Default-route A/B/control used a different or missing approved role tuple.'
+      }
+      if ($name -like 'independent-source-result-*' -and
+          ($record.source_selection -cne 'windows-default-multimedia' -or
+           $record.default_source_sha256 -cne $virtualHash)) {
+        throw 'Explicit selection or wrong default-source identity cannot satisfy default-route proof.'
+      }
+    } else {
+      # Older explicit-route receipts lack this optional metadata.
+      # Do not silently downgrade a default-route run to explicit proof.
+      if ($record.PSObject.Properties['default_render_roles'] -or
+          ($record.PSObject.Properties['source_selection'] -and
+           $record.source_selection -cne 'explicit-virtual-endpoint')) {
+        throw 'Default-selected evidence requires the independently approved default role tuple.'
       }
     }
     $records[$name] = $record

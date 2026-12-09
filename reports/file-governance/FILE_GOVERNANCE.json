@@ -21,12 +21,10 @@
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1
-  },
-  "finding_total": 1,
-  "inventory_fingerprint": "f552c96d5f9ad98e8790eaf15de3afaee1cbd59804dfc6e75e289638311d953f",
-  "evidence_fingerprint": "a0ab42191ced04b9c61bf121fd92958f0dee3f9b193696eafb3887106e920f94",
+  "finding_counts": {},
+  "finding_total": 0,
+  "inventory_fingerprint": "cd17c921335fc349fa1e1a13aa6105ac422f0c1f6a699b4964e0e7fec91d445c",
+  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "files": [
     {
       "path": ".gitattributes",
@@ -236,7 +234,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "5c44418cc011ddaa0bab4a7863325ca0e8911f30"
+      "blob": "a0a19a8c329e194b37c965a6bfcc2734b93705b0"
     },
     {
       "path": ".michelslab/project.yml",
@@ -278,14 +276,14 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "39f3ec9a7d5ac1154b1499b779abcaa3b6ceb117"
+      "blob": "dd39da893e672007d261f0afe85786675b0ac714"
     },
     {
       "path": "README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "06e9b6515c21d5bd64253d61f951dde5ec11ba04"
+      "blob": "cdb3ac47b04513825ed84227c819dd0e2283532c"
     },
     {
       "path": "app/build.gradle.kts",
@@ -1412,7 +1410,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "e752a6c9d43cfc7c0cc6261f947c552e1857bef2"
+      "blob": "7e1bce21bd8b4d8e873b8df1aa49d22a4a0ada93"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",
@@ -1440,7 +1438,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "662f37529682954ef7535deaac05a9a0ea4b1320"
+      "blob": "8fafebfc8c18848e4b1039c924374cbf6d0916db"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -2864,17 +2862,7 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [
-    {
-      "id": "27eacf912cca9d23",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "PROJECT_LOG.md",
-      "observation": "16 implementation/config paths changed since this log's last commit; examples: .github/workflows/native-physical-lab-manual.yml, .github/workflows/native-virtual-device-ci.yml, .github/workflows/native-vm-testkit-ci.yml, .michelslab/project-progress.json, desktop/src/LouderMeDesktop/AboutForm.cs, desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    }
-  ],
+  "findings": [],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

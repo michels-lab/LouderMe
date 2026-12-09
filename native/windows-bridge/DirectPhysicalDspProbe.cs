@@ -129,6 +129,7 @@ internal static class DirectPhysicalDspProbe
         var gate = new object();
         using var monitorStopped = new ManualResetEventSlim(false);
         Exception? callbackFailure = null;
+        int playbackCompleted = 0;
         monitor.RecordingStopped += (_, e) =>
         {
             if (e.Exception is not null)
@@ -154,6 +155,7 @@ internal static class DirectPhysicalDspProbe
         {
             if (e.Exception is not null)
                 Interlocked.CompareExchange(ref callbackFailure, e.Exception, null);
+            else Interlocked.Exchange(ref playbackCompleted, 1);
         };
 
         playback.Init(source);
@@ -199,6 +201,10 @@ internal static class DirectPhysicalDspProbe
             if (cancelEvent.IsSet)
                 throw new OperationCanceledException(
                     "The lab playback was cancelled; no evidence accepted.");
+            cancellationToken.ThrowIfCancellationRequested();
+            // Check BEFORE the cleanup Stop() can produce a stop event.
+            RequireCompletedPlayback(Volatile.Read(ref playbackCompleted) == 1,
+                source.Position, payload.LongLength);
         }
         finally
         {
@@ -247,8 +253,27 @@ internal static class DirectPhysicalDspProbe
         return 0;
     }
 
+    internal static void RequireCompletedPlayback(bool naturallyStopped, long bytesRead, long expectedBytes)
+    {
+        if (!naturallyStopped || expectedBytes <= 0 || bytesRead != expectedBytes)
+            throw new IOException("Direct LAB tone did not complete its entire planned playback before cleanup.");
+    }
+
     internal static void RunSelfTests()
     {
+        RequireCompletedPlayback(true, 1000, 1000);
+        foreach (var (stopped, read, expected) in new[] {
+            (false, 1000L, 1000L), (true, 999L, 1000L),
+            (true, 1001L, 1000L), (true, 0L, 0L)
+        })
+        {
+            try
+            {
+                RequireCompletedPlayback(stopped, read, expected);
+                throw new Exception("Partial or unconfirmed direct playback accepted.");
+            }
+            catch (IOException) { }
+        }
         var formats = new WaveFormat[]
         {
             new WaveFormat(44100, 16, 1),

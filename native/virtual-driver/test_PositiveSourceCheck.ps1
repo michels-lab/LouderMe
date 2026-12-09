@@ -6,7 +6,7 @@ Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'PositiveSourceCheck.ps1')
 
 $goodOut = "EXTERNAL_SOURCE_READY`r`n" +
-  "Physical LAB proof: frames=192000 RMS=0.01200 peak=0.03400 " +
+  "Physical LAB proof: frames=192000 RMS=0.01746 peak=0.03400 " +
   "matched440=0.02000 coherence=0.810 virtualProcessed=96000 physicalQueued=96000 renderConsumed=90000 starvedRenderReads=8 dropped=0`r`n" +
   "PASS: LAB independent source Windows process -> selected virtual endpoint -> own C++ DSP -> " +
   "separate physical WASAPI loopback 440 Hz identity. " +
@@ -87,7 +87,15 @@ Assert-Rejected -Reason 'incoherent frequency' -BridgeOutput ($goodOut.Replace('
 Assert-Rejected -Reason 'nonfinite physical amplitude' -BridgeOutput ($goodOut.Replace('matched440=0.02000','matched440=NaN'))
 Assert-Rejected -Reason 'RMS higher than peak' -BridgeOutput ($goodOut.Replace('peak=0.03400','peak=0.00100'))
 Assert-Rejected -Reason 'clipped peak' -BridgeOutput ($goodOut.Replace('peak=0.03400','peak=1.10000'))
-Assert-Rejected -Reason 'silence despite PASS' -BridgeOutput ($goodOut.Replace('RMS=0.01200','RMS=0.00000'))
+Assert-Rejected -Reason 'silence despite PASS' -BridgeOutput ($goodOut.Replace('RMS=0.01746','RMS=0.00000'))
+Assert-Rejected -Reason 'peak above actual verifier quiet ceiling' -BridgeOutput ($goodOut.Replace('peak=0.03400','peak=0.16000'))
+Assert-Rejected -Reason 'impossible matched/RMS/coherence combination' -BridgeOutput ($goodOut.Replace('RMS=0.01746','RMS=0.01200'))
+Assert-Rejected -Reason 'subthreshold tone' -BridgeOutput ($goodOut.Replace('matched440=0.02000','matched440=0.00600'))
+Assert-Rejected -Reason 'unexpected source stderr' -ToneError 'unexpected decoder warning'
+Assert-Rejected -Reason 'unexpected bridge stderr' -BridgeError 'unexpected route warning'
+Assert-Rejected -Reason 'impossible two-second source frame count' -ToneOutput ($goodSource.Replace('frames=96000','frames=384002'))
+Assert-Rejected -Reason 'odd two-second source frames' -ToneOutput ($goodSource.Replace('frames=96000','frames=96001'))
+Assert-Rejected -Reason 'second malformed source completion' -ToneOutput ($goodSource + "EXTERNAL_APP_TONE_FINISHED 2500Hz invalid")
 Write-Host "PASS: valid source+physical evidence and $script:rejected adversarial false positives rejected (no hardware)."
 
 $expected = ('a' * 64)
@@ -102,5 +110,5 @@ foreach ($bad in @($goodSource, $selected.Replace($expected, ('b' * 64)), "$mark
   if (-not $defaultCaseRejected) { throw 'False default-selected source receipt accepted.' }
 }
 Assert-Rejected -Reason 'default receipt cannot masquerade as explicit source' -ToneOutput $selected
-if ($script:rejected -ne 37) { throw 'Explicit source negative-case counter changed unexpectedly.' }
+if ($script:rejected -ne 45) { throw 'Explicit source negative-case counter changed unexpectedly.' }
 Write-Host 'PASS: independent OS-default source marker required; five adversarial scope/identity cases rejected.'

@@ -18,8 +18,8 @@ function Test-LouderMePositiveSourceRoute {
     [AllowEmptyString()][string]$ExpectedDefaultSourceHash = ''
   )
   if ($ExitCode -ne 0 -or $SourceExitCode -ne 0 -or
-      $StdErr -match '(?im)^(FAIL:|Recoverable LAB route interruption:)' -or
-      $SourceStdErr -match '(?im)^EXTERNAL_APP_TONE_FAILED') {
+      -not [string]::IsNullOrWhiteSpace($StdErr) -or
+      -not [string]::IsNullOrWhiteSpace($SourceStdErr)) {
     throw 'Bridge or separate source process failed; no independent route proof.'
   }
   if ([regex]::Matches($StdOut, '(?m)^EXTERNAL_SOURCE_READY\r?$').Count -ne 1) {
@@ -39,7 +39,8 @@ function Test-LouderMePositiveSourceRoute {
   }
   $finished = [regex]::Matches($SourceStdOut,
     '(?m)^EXTERNAL_APP_TONE_FINISHED 440Hz frames=(?<frames>\d+) channels=(?<channels>\d+); physical loopback is verified only by the separate bridge\.\r?$')
-  if ($finished.Count -ne 1) {
+  if ($finished.Count -ne 1 -or
+      [regex]::Matches($SourceStdOut, '(?m)^EXTERNAL_APP_TONE_FINISHED').Count -ne 1) {
     throw 'Separate Windows source process did not conclusively finish exactly one tone.'
   }
   $success = [regex]::Matches($StdOut,
@@ -68,7 +69,7 @@ function Test-LouderMePositiveSourceRoute {
   $sourceChannels = [double]::Parse($finished[0].Groups['channels'].Value, $culture)
   if (-not [double]::IsFinite($sourceFrames) -or
       -not [double]::IsFinite($sourceChannels) -or
-      $sourceFrames -lt 88200 -or $sourceFrames % 1 -ne 0 -or
+      $sourceFrames -lt 88200 -or $sourceFrames -gt 384000 -or $sourceFrames % 2 -ne 0 -or
       $sourceChannels -notin @(1, 2, 6, 8) -or
       $sourceChannels % 1 -ne 0) {
     throw 'Separate 440Hz source did not report plausible real PCM output.'
@@ -79,11 +80,17 @@ function Test-LouderMePositiveSourceRoute {
       $number.consumed -lt 44100 -or
       $number.consumed -gt $number.queued -or
       $number.drops -ne 0 -or
-      $number.tone -le 0 -or $number.tone -ge 0.15 -or
-      $number.coherence -lt 0.50 -or $number.coherence -gt 1.05 -or
-      $number.rms -le 0 -or $number.rms -ge 0.15 -or
-      $number.peak -lt $number.rms -or $number.peak -gt 1) {
+      $number.tone -lt 0.007 -or $number.tone -ge 0.15 -or
+      $number.coherence -lt 0.50 -or $number.coherence -gt 1.02 -or
+      $number.rms -lt 0.005 -or $number.rms -ge 0.15 -or
+      $number.peak -lt 0.012 -or $number.peak -lt $number.rms -or $number.peak -gt 0.15 -or
+      $number.tone -gt (2 * $number.peak)) {
     throw 'Physical loopback missing, clipped, contaminated, or dropped samples.'
+  }
+  # Coherence = matched / (sqrt(2) * RMS); allow printed rounding.
+  $expectedCoherence = $number.tone / ([Math]::Sqrt(2) * $number.rms)
+  if ([Math]::Abs($expectedCoherence - $number.coherence) -gt 0.005) {
+    throw 'Physical matched amplitude, RMS and coherence disagree.'
   }
   return [ordered]@{
     physical_matched440_amplitude = $number.tone

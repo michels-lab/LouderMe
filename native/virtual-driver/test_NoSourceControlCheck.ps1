@@ -37,4 +37,8 @@ Assert-Rejected 'cannot consume audio that was not enqueued' 4 ($goodOut.Replace
 Assert-Rejected 'missing render underflow evidence' 4 ($goodOut.Replace('starvedRenderReads=20','starvedFake=20')) $goodErr
 Assert-Rejected 'unrelated virtual application PCM invalidates silence control' 4 ($goodOut.Replace('virtualProcessed=0','virtualProcessed=4800')) $goodErr
 Assert-Rejected 'physical queue contaminated by background PCM' 4 ($goodOut.Replace('physicalQueued=0','physicalQueued=4800')) $goodErr
-Write-Host 'PASS: no-stimulus independent route validator rejects 17 adversarial false positives; no hardware used.'
+Assert-Rejected 'non-440 physical background RMS' 4 ($goodOut.Replace('RMS=0.00001 peak=0.00002','RMS=0.01000 peak=0.02000')) $goodErr
+Assert-Rejected 'non-440 high transient peak' 4 ($goodOut.Replace('peak=0.00002','peak=0.02500')) $goodErr
+Assert-Rejected 'impossible RMS versus peak' 4 ($goodOut.Replace('RMS=0.00001','RMS=0.00003')) $goodErr
+Assert-Rejected 'second malformed physical measurement' 4 ($goodOut + 'Physical LAB proof: invalid') $goodErr
+Write-Host 'PASS: no-stimulus independent route validator rejects 21 adversarial false positives; no hardware used.'

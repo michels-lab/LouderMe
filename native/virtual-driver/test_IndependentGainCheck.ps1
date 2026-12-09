@@ -93,6 +93,20 @@ try {
   }
 
   $a = Get-Baseline 100; $b = Get-Baseline 150
+  $a.physical_matched440_amplitude = 0.004
+  $b.physical_matched440_amplitude = 0.006
+  Assert-Rejected 'subthreshold ratio-only false positive' $a $b
+  $a = Get-Baseline 100; $b = Get-Baseline 150
+  $b.physical_monitor_frames = 96000
+  Assert-Rejected 'incomparable physical monitor windows' $a $b
+  $a = Get-Baseline 100; $b = Get-Baseline 150
+  $a.independent_source_frames = 384002; $b.independent_source_frames = 384002
+  Assert-Rejected 'impossible two-second source frame count' $a $b
+  $a = Get-Baseline 100; $b = Get-Baseline 150
+  $a.independent_source_frames = 96001; $b.independent_source_frames = 96001
+  Assert-Rejected 'odd two-second source frame count' $a $b
+
+  $a = Get-Baseline 100; $b = Get-Baseline 150
   $b.boost_percent = 100
   Assert-Rejected 'swapped boost labels' $a $b
 

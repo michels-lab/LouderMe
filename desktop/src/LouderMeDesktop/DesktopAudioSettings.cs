@@ -12,6 +12,8 @@ internal sealed class DesktopAudioSettings
     public bool EqualizerEnabled { get; set; } = true;
     public string Preset { get; set; } = "Flat";
     public float[] EqualizerGainsDb { get; set; } = new float[7];
+    // Runtime-only notice; never persist recovery as an enabled effect.
+    internal string? RecoveryNotice { get; set; }
 }
 
 internal static class DesktopSettingsStore
@@ -38,31 +40,137 @@ internal static class DesktopSettingsStore
             BoostEnabled = validBoost && settings.BoostEnabled,
             BoostPercent = validBoost ? settings.BoostPercent : 100,
             EqualizerEnabled = settings.EqualizerEnabled,
-            Preset = string.IsNullOrWhiteSpace(settings.Preset) ? "Flat" : settings.Preset,
+            Preset = EqualizerPresets.Names.Contains(settings.Preset) ? settings.Preset : "Flat",
             EqualizerGainsDb = eq
         };
+    }
+
+    private const int MaxSettingsBytes = 64 * 1024;
+    private static readonly object Gate = new();
+    private enum ReadState { Missing, Valid, Invalid, Incompatible, Unavailable }
+    private sealed record Candidate(ReadState State, byte[]? Bytes = null,
+        DesktopAudioSettings? Settings = null);
+    private static string RecoveryPath(string path, int generation) =>
+        path + $".recovery-{generation}.json";
+    private static readonly HashSet<string> KnownFields = new(StringComparer.Ordinal)
+    {
+        "OutputDeviceId", "BoostEnabled", "BoostPercent", "EqualizerEnabled",
+        "Preset", "EqualizerGainsDb"
+    };
+
+    private static Candidate ReadCandidate(string path)
+    {
+        byte[]? bytes = null;
+        try
+        {
+            // A completed rename is atomic; never trust a partial or unbounded file.
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
+                FileShare.Read | FileShare.Delete);
+            if (stream.Length > MaxSettingsBytes) return new(ReadState.Incompatible);
+            bytes = new byte[checked((int)stream.Length)];
+            stream.ReadExactly(bytes);
+            if (stream.ReadByte() != -1) return new(ReadState.Unavailable);
+            // File.WriteAllText may have produced a UTF-8 BOM in a legacy profile.
+            ReadOnlyMemory<byte> json = bytes;
+            if (bytes.AsSpan().StartsWith(new byte[] { 0xEF, 0xBB, 0xBF }))
+                json = json[3..];
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                return new(ReadState.Invalid, bytes);
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var property in doc.RootElement.EnumerateObject())
+            {
+                if (!KnownFields.Contains(property.Name))
+                    return new(ReadState.Incompatible, bytes);
+                if (!names.Add(property.Name)) return new(ReadState.Invalid, bytes);
+            }
+            // A partial or empty object is not a recovery generation.
+            if (!KnownFields.SetEquals(names)) return new(ReadState.Invalid, bytes);
+            var settings = doc.RootElement.Deserialize<DesktopAudioSettings>(JsonOptions);
+            if (settings is null ||
+                settings.BoostPercent is < 100 or > 300 ||
+                settings.Preset is null || !EqualizerPresets.Names.Contains(settings.Preset) ||
+                settings.EqualizerGainsDb is not { Length: 7 } ||
+                settings.EqualizerGainsDb.Any(v => !float.IsFinite(v) || v < -10 || v > 10) ||
+                (settings.OutputDeviceId is { } id &&
+                    (id.Length is 0 or > 2048 || string.IsNullOrWhiteSpace(id))))
+                return new(ReadState.Invalid, bytes);
+            return new(ReadState.Valid, bytes, settings);
+        }
+        catch (FileNotFoundException) { return new(ReadState.Missing); }
+        catch (DirectoryNotFoundException) { return new(ReadState.Missing); }
+        catch (JsonException) { return new(ReadState.Invalid, bytes); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                                   or NotSupportedException)
+        { return new(ReadState.Unavailable); }
+    }
+
+    private static DesktopAudioSettings SafeRecovery(DesktopAudioSettings? candidate, string notice)
+    {
+        var settings = candidate is null ? new DesktopAudioSettings() : Normalize(candidate);
+        settings.BoostEnabled = false;
+        settings.EqualizerEnabled = false;
+        settings.RecoveryNotice = notice +
+            " Boost/EQ start disabled in LouderMe; existing APO audio is not verified.";
+        return settings;
     }
 
     public static DesktopAudioSettings Load() => LoadFromPath(SettingsPath);
 
     internal static DesktopAudioSettings LoadFromPath(string path)
     {
-        try
+        lock (Gate)
         {
-            if (!File.Exists(path)) return new DesktopAudioSettings();
-            var settings = JsonSerializer.Deserialize<DesktopAudioSettings>(
-                File.ReadAllText(path), JsonOptions);
-            return settings is null ? new DesktopAudioSettings() : Normalize(settings);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
-                                         or JsonException or NotSupportedException)
-        {
-            // Corrupt legacy JSON remains untouched for owner recovery.
-            return new DesktopAudioSettings();
+            var primary = ReadCandidate(path);
+            if (primary.State == ReadState.Valid) return primary.Settings!;
+            var latest = ReadCandidate(RecoveryPath(path, 1));
+            var older = ReadCandidate(RecoveryPath(path, 2));
+            if (primary.State == ReadState.Missing && latest.State == ReadState.Missing &&
+                older.State == ReadState.Missing) return new DesktopAudioSettings();
+
+            var recovered = latest.State == ReadState.Valid ? latest :
+                older.State == ReadState.Valid ? older : null;
+            if (primary.State is ReadState.Incompatible or ReadState.Unavailable)
+                return SafeRecovery(recovered?.Settings,
+                    "Preferences could not be read safely. Original preserved; saving is blocked until resolved.");
+            return SafeRecovery(recovered?.Settings, recovered is null
+                ? "Preferences damaged or missing; no valid recovery copy. Original preserved."
+                : "Preferences recovered from a validated local copy; original preserved.");
         }
     }
 
     public static void Save(DesktopAudioSettings settings) => SaveToPath(SettingsPath, settings);
+
+    private static void PublishBytes(string path, byte[] bytes)
+    {
+        string directory = Path.GetDirectoryName(path)!;
+        string stage = Path.Combine(directory, ".louderme-settings-" +
+            Guid.NewGuid().ToString("N") + ".tmp");
+        try
+        {
+            using (var stream = new FileStream(stage, FileMode.CreateNew,
+                FileAccess.Write, FileShare.None))
+            {
+                stream.Write(bytes);
+                stream.Flush(flushToDisk: true);
+            }
+            if (!File.ReadAllBytes(stage).AsSpan().SequenceEqual(bytes))
+                throw new IOException("Settings stage verification failed.");
+            File.Move(stage, path, overwrite: true);
+        }
+        finally
+        {
+            try { if (File.Exists(stage)) File.Delete(stage); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    private static void RequireWritableGeneration(Candidate candidate)
+    {
+        if (candidate.State is ReadState.Incompatible or ReadState.Unavailable)
+            throw new IOException("Unrecognized or inaccessible preferences preserved.");
+    }
 
     internal static void SaveToPath(
         string path, DesktopAudioSettings settings, Action? beforePublishForTest = null)
@@ -70,28 +178,65 @@ internal static class DesktopSettingsStore
         ArgumentNullException.ThrowIfNull(settings);
         string target = Path.GetFullPath(path);
         string directory = Path.GetDirectoryName(target)!;
-        Directory.CreateDirectory(directory);
-        string stage = Path.Combine(directory, ".louderme-settings-" +
-            Guid.NewGuid().ToString("N") + ".tmp");
-        try
+        lock (Gate)
         {
-            byte[] bytes = Encoding.UTF8.GetBytes(
-                JsonSerializer.Serialize(Normalize(settings), JsonOptions));
-            using (var stream = new FileStream(
-                stage, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                stream.Write(bytes);
-                stream.Flush(flushToDisk: true);
-            }
-            // No user settings file is truncated until the atomic rename.
+            Directory.CreateDirectory(directory);
+            // Cross-process writers cannot rotate or publish at the same time.
+            // Keep this zero-byte lock file; unlinking a held lock creates a race.
+            using var writer = new FileStream(target + ".lock", FileMode.OpenOrCreate,
+                FileAccess.ReadWrite, FileShare.None);
+            var current = ReadCandidate(target);
+            var latest = ReadCandidate(RecoveryPath(target, 1));
+            var older = ReadCandidate(RecoveryPath(target, 2));
+            RequireWritableGeneration(current);
+            RequireWritableGeneration(latest);
+            RequireWritableGeneration(older);
+            var normalized = Normalize(settings);
+            byte[] bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(normalized, JsonOptions));
+            if (bytes.Length > MaxSettingsBytes) throw new IOException("Preferences exceed size limit.");
+
+            // Test hook runs before any published generation changes.
             beforePublishForTest?.Invoke();
-            File.Move(stage, target, overwrite: true);
-        }
-        finally
-        {
-            try { if (File.Exists(stage)) File.Delete(stage); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            if (current.State == ReadState.Valid &&
+                current.Bytes!.AsSpan().SequenceEqual(bytes)) return;
+
+            if (current.State == ReadState.Invalid)
+            {
+                // Never replace evidence with defaults or overwrite a different
+                // preserved original. Explicit owner cleanup is required if full.
+                if (current.Bytes is null) throw new IOException("Cannot preserve damaged preferences.");
+                string preserved = target + ".unreadable";
+                if (File.Exists(preserved))
+                {
+                    if (new FileInfo(preserved).Length != current.Bytes.Length ||
+                        !File.ReadAllBytes(preserved).AsSpan().SequenceEqual(current.Bytes))
+                        throw new IOException("A different damaged preferences file is already preserved.");
+                }
+                else PublishBytes(preserved, current.Bytes);
+            }
+
+            if (current.State == ReadState.Valid)
+            {
+                // Rotate only validated committed primary bytes, never a damaged
+                // file, empty defaults, or speculative settings from a failed write.
+                if (latest.State != ReadState.Valid ||
+                    !latest.Bytes!.AsSpan().SequenceEqual(current.Bytes!))
+                {
+                    if (latest.State == ReadState.Valid)
+                        PublishBytes(RecoveryPath(target, 2), latest.Bytes!);
+                    PublishBytes(RecoveryPath(target, 1), current.Bytes!);
+                }
+            }
+            else if (current.State == ReadState.Missing &&
+                     latest.State == ReadState.Missing && older.State == ReadState.Missing)
+            {
+                // Seed the very first recovery copy before publishing primary.
+                // If interrupted here, recovery still cannot enable effects.
+                PublishBytes(RecoveryPath(target, 1), bytes);
+            }
+
+            // Primary is last: any prior exception leaves it untouched.
+            PublishBytes(target, bytes);
         }
     }
 
@@ -103,20 +248,20 @@ internal static class DesktopSettingsStore
         try
         {
             string stable = Path.Combine(root, "stable", "desktop-settings.json");
-            string developer = Path.Combine(root, "developer", "desktop-settings.json");
+            string isolated = Path.Combine(root, "isolated-profile", "desktop-settings.json");
             if (LoadFromPath(stable).BoostPercent != 100)
                 throw new InvalidOperationException("Missing preferences defaults failed.");
             var old = new DesktopAudioSettings
             {
                 OutputDeviceId = "speaker-id", BoostEnabled = true,
-                BoostPercent = 200, Preset = "Rock",
+                BoostPercent = 200, Preset = "Bass",
                 EqualizerGainsDb = [1, 2, 3, 4, 5, 6, 7]
             };
             SaveToPath(stable, old);
             byte[] preserved = File.ReadAllBytes(stable);
             var loaded = LoadFromPath(stable);
             if (!loaded.BoostEnabled || loaded.BoostPercent != 200 ||
-                loaded.Preset != "Rock" || loaded.EqualizerGainsDb[6] != 7 ||
+                loaded.Preset != "Bass" || loaded.EqualizerGainsDb[6] != 7 ||
                 loaded.OutputDeviceId != "speaker-id")
                 throw new InvalidOperationException("Boost/EQ roundtrip failed.");
 
@@ -138,11 +283,11 @@ internal static class DesktopSettingsStore
                 Directory.EnumerateFiles(Path.GetDirectoryName(stable)!, "*.tmp").Any())
                 throw new InvalidOperationException("Interrupted write damaged last-good JSON.");
 
-            SaveToPath(developer, next);
-            if (LoadFromPath(developer).BoostPercent != 300 ||
-                LoadFromPath(developer).OutputDeviceId != "bluetooth-id" ||
+            SaveToPath(isolated, next);
+            if (LoadFromPath(isolated).BoostPercent != 300 ||
+                LoadFromPath(isolated).OutputDeviceId != "bluetooth-id" ||
                 !File.ReadAllBytes(stable).AsSpan().SequenceEqual(preserved))
-                throw new InvalidOperationException("Developer preferences overwrote stable settings.");
+                throw new InvalidOperationException("Isolated fixture overwrote stable settings.");
 
             SaveToPath(stable, new DesktopAudioSettings
             {
@@ -161,10 +306,11 @@ internal static class DesktopSettingsStore
             foreach (int invalid in new[] { -1, 99, 301, 999, int.MaxValue })
             {
                 string corruptBoost = "{\"BoostEnabled\":true,\"BoostPercent\":" + invalid + "}";
-                File.WriteAllText(stable, corruptBoost);
-                var recovered = LoadFromPath(stable);
+                string invalidPath = Path.Combine(root, $"invalid-{invalid}.json");
+                File.WriteAllText(invalidPath, corruptBoost);
+                var recovered = LoadFromPath(invalidPath);
                 if (recovered.BoostEnabled || recovered.BoostPercent != 100 ||
-                    File.ReadAllText(stable) != corruptBoost)
+                    File.ReadAllText(invalidPath) != corruptBoost)
                     throw new InvalidOperationException("Malformed persisted Boost revived amplification.");
             }
             foreach (int valid in new[] { 275, 300 })
@@ -175,14 +321,69 @@ internal static class DesktopSettingsStore
                     throw new InvalidOperationException("Valid high-gain selection did not survive.");
             }
 
-            File.WriteAllText(stable, "{corrupt-owner-file");
-            if (LoadFromPath(stable).BoostPercent != 100 ||
-                File.ReadAllText(stable) != "{corrupt-owner-file")
+            string corruptPath = Path.Combine(root, "corrupt-owner.json");
+            File.WriteAllText(corruptPath, "{corrupt-owner-file");
+            if (LoadFromPath(corruptPath).BoostPercent != 100 ||
+                File.ReadAllText(corruptPath) != "{corrupt-owner-file")
                 throw new InvalidOperationException("Corrupt legacy file was destroyed or read as valid.");
 
+            // Three distinct committed states; newest valid primary must win.
+            string durable = Path.Combine(root, "durable", "desktop-settings.json");
+            SaveToPath(durable, old);
+            SaveToPath(durable, next);
+            var third = new DesktopAudioSettings { BoostEnabled = true, BoostPercent = 275,
+                EqualizerEnabled = true, Preset = "Flat" };
+            SaveToPath(durable, third);
+            if (LoadFromPath(durable).BoostPercent != 275 ||
+                ReadCandidate(RecoveryPath(durable, 1)).Settings?.BoostPercent != 300 ||
+                ReadCandidate(RecoveryPath(durable, 2)).Settings?.BoostPercent != 200)
+                throw new InvalidOperationException("Two committed generations not retained.");
+            var cache = Path.Combine(root, "cache");
+            Directory.CreateDirectory(cache);
+            File.WriteAllText(Path.Combine(cache, "temporary"), "discardable");
+            Directory.Delete(cache, recursive: true);
+            if (LoadFromPath(durable).BoostPercent != 275)
+                throw new InvalidOperationException("Cache cleanup changed durable preferences.");
+
+            File.Delete(durable);
+            var missing = LoadFromPath(durable);
+            if (missing.BoostEnabled || missing.EqualizerEnabled || missing.BoostPercent != 300 ||
+                missing.Preset != "Custom" || missing.RecoveryNotice is null ||
+                File.Exists(durable))
+                throw new InvalidOperationException("Missing primary recovery activated effects or wrote data.");
+            File.WriteAllText(durable, "{broken");
+            File.WriteAllText(RecoveryPath(durable, 1), "{broken-newest");
+            var fallback = LoadFromPath(durable);
+            if (fallback.BoostPercent != 200 || fallback.BoostEnabled || fallback.EqualizerEnabled ||
+                fallback.OutputDeviceId != "speaker-id" || File.ReadAllText(durable) != "{broken")
+                throw new InvalidOperationException("Older valid recovery failed.");
+            SaveToPath(durable, fallback);
+            if (File.ReadAllText(durable + ".unreadable") != "{broken" ||
+                LoadFromPath(durable).BoostEnabled || LoadFromPath(durable).EqualizerEnabled ||
+                ReadCandidate(RecoveryPath(durable, 2)).Settings?.BoostPercent != 200)
+                throw new InvalidOperationException("Recovery save destroyed original or last good backup.");
+
+            // Unknown fields are not a license to downgrade/erase newer schema.
+            string unknown = Path.Combine(root, "unknown.json");
+            File.WriteAllText(unknown, "{\"FutureSchema\":2}");
+            bool rejected = false;
+            try { SaveToPath(unknown, old); }
+            catch (IOException) { rejected = true; }
+            if (!rejected || File.ReadAllText(unknown) != "{\"FutureSchema\":2}" ||
+                LoadFromPath(unknown).BoostEnabled)
+                throw new InvalidOperationException("Unknown schema was overwritten or activated.");
+            string duplicate = Path.Combine(root, "duplicate.json");
+            File.WriteAllText(duplicate, "{\"BoostEnabled\":true,\"BoostEnabled\":false}");
+            if (LoadFromPath(duplicate).BoostEnabled || LoadFromPath(duplicate).EqualizerEnabled)
+                throw new InvalidOperationException("Duplicate JSON keys accepted.");
+            File.WriteAllText(RecoveryPath(durable, 2), "{broken-older");
+            File.Delete(durable);
+            if (LoadFromPath(durable).BoostEnabled || LoadFromPath(durable).EqualizerEnabled ||
+                LoadFromPath(durable).RecoveryNotice is null)
+                throw new InvalidOperationException("Both bad backups did not fail closed.");
             Console.WriteLine(
-                "PASS: atomic Boost/EQ prefs, crash injection, owner JSON preservation, " +
-                "finite clamping and Developer/stable file separation.");
+                "PASS: atomic Boost/EQ prefs, two recovery generations, cache isolation, " +
+                "crash injection, safe recovery, schema/owner JSON preservation and finite clamping.");
         }
         finally
         {

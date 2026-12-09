@@ -61,19 +61,35 @@ void AudioEngine::setEqBandsDb(
     for (std::size_t i = 0; i < BandCount; ++i)
         next[i] = std::isfinite(gainsDb[i])
             ? std::clamp(gainsDb[i], -10.0f, 10.0f) : 0.0f;
-    if (next == bandGainsDb_) return;
+    if (next == bandGainsDb_) {
+        hasPendingBands_ = false;
+        return;
+    }
+    if (currentEqMix_ > 0.0 && currentBandTransition_ < 1.0) {
+        // Retargeting a two-bank fade immediately would discard its still
+        // audible old bank and jump to an un-warmed filter. Coalesce instead.
+        pendingBandGainsDb_ = next;
+        hasPendingBands_ = true;
+        return;
+    }
+    hasPendingBands_ = false;
+    startBandTransition(next);
+}
+
+void AudioEngine::startBandTransition(
+    const std::array<float, BandCount>& next) noexcept {
     if (currentEqMix_ > 0.0) {
-        // Copy current filter histories into the preallocated old bank.
-        // New coefficient configuration resets only the new bank. Blend
-        // outputs for 5 ms instead of dropping its state in a single frame.
         std::copy(filters_.begin(), filters_.end(), previousFilters_.begin());
+        previousBandShaped_ = std::any_of(bandGainsDb_.begin(), bandGainsDb_.end(),
+            [](float gain) { return gain != 0.0f; });
         currentBandTransition_ = 0.0;
     } else {
+        previousBandShaped_ = false;
         currentBandTransition_ = 1.0;
     }
     bandGainsDb_ = next;
-    configureLimiterTarget();
     configureFilters();
+    configureLimiterTarget();
 }
 
 void AudioEngine::Biquad::configurePeak(
@@ -106,9 +122,10 @@ void AudioEngine::configureLimiterTarget() noexcept {
     // A 100% Boost, inactive EQ or active but FLAT EQ is bypass.
     // No limiter should compress the source near 0 dBFS in that state.
     const bool boosting = boostEnabled_ && boostPercent_ > 100;
-    const bool shapedEq = eqEnabled_ && std::any_of(
+    const bool shapedEq = eqEnabled_ && (std::any_of(
         bandGainsDb_.begin(), bandGainsDb_.end(),
-        [](float gain) { return gain != 0.0f; });
+        [](float gain) { return gain != 0.0f; }) ||
+        (currentBandTransition_ < 1.0 && previousBandShaped_));
     targetLimiterMix_ = boosting || shapedEq ? 1.0 : 0.0;
 }
 
@@ -125,6 +142,13 @@ void AudioEngine::reset() noexcept {
     for (auto& channel : previousFilters_)
         for (auto& band : channel) band.clear();
     currentBandTransition_ = 1.0;
+    previousBandShaped_ = false;
+    if (hasPendingBands_) {
+        bandGainsDb_ = pendingBandGainsDb_;
+        hasPendingBands_ = false;
+        configureFilters();
+    }
+    configureLimiterTarget();
 }
 
 void AudioEngine::process(float* samples, std::size_t frames) noexcept {
@@ -139,9 +163,19 @@ void AudioEngine::process(float* samples, std::size_t frames) noexcept {
         // biquad work and never drifts from bit-exact dry samples.
         if (std::abs(targetEqMix_ - currentEqMix_) < 1e-7)
             currentEqMix_ = targetEqMix_;
-        currentBandTransition_ += smoothingCoefficient_ * (1.0 - currentBandTransition_);
-        if (1.0 - currentBandTransition_ < 1e-7)
-            currentBandTransition_ = 1.0;
+        if (hasPendingBands_ && (currentBandTransition_ >= 1.0 || currentEqMix_ == 0.0)) {
+            hasPendingBands_ = false;
+            startBandTransition(pendingBandGainsDb_);
+        }
+        if (currentBandTransition_ < 1.0) {
+            // Finite 5-ms linear fade guarantees bounded retarget delay.
+            currentBandTransition_ = std::min(1.0,
+                currentBandTransition_ + 1.0 / (0.005 * sampleRate_));
+            if (currentBandTransition_ >= 1.0) {
+                previousBandShaped_ = false;
+                configureLimiterTarget();
+            }
+        }
         for (int channel = 0; channel < channels_; ++channel) {
             const auto index = frame * static_cast<std::size_t>(channels_) +
                 static_cast<std::size_t>(channel);

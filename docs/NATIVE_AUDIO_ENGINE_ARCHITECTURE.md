@@ -9,7 +9,7 @@ LouderME's distinctive product capability must be a **Michel's Lab-owned audio p
 
 ## Separated responsibilities
 
-1. **DSP kernel (native/audio-engine)**: portable C++17 normalized float PCM, seven peaking biquads, smoothed gain 100–250%, and full-scale bounded soft limiting. Pure processing; no audio input/output, device selection, driver or permissions.
+1. **DSP kernel (native/audio-engine)**: portable C++17 normalized float PCM, seven peaking biquads, smoothed gain 100–300%, and full-scale bounded soft limiting. Pure processing; no audio input/output, device selection, driver or permissions.
 2. **Platform integration**: obtains the lawful source stream, handles formats and clock/latency, routes samples through the DSP, delivers result exactly once, handles device changes, recoverability and bypass. *Required for any audible product effect.*
 3. **Control plane**: UI process + settings service communicates with the audio backend safely; versioned parameters and a thread-safe message queue will be needed before use in a low-latency callback. User configuration remains local.
 4. **Installer/update**: platform-specific privileges, driver components and rollback. Never secretly replace Windows default device, register kernel drivers, or enable capture/recording.
@@ -50,10 +50,10 @@ Official references:
 Implementation: `native/audio-engine/include/louderme/AudioEngine.hpp` and `src/AudioEngine.cpp`.
 
 - Mono to eight-channel interleaved float32 PCM; 8–384 kHz; preallocated filter state.
-- Gain 100–250%, one scalar across channels with 5 ms exponential smoothing; gain disabled = unity.
+- Gain 100–300%, one scalar across channels with 5 ms exponential smoothing; gain disabled = unity.
 - Seven equalizer peaking bands (60/150/400/1000/2500/6000/12000 Hz; Q=1.2; gains clamped to ±10 dB). When disabled, bypass. EQ on/off and live band changes now transition through preallocated 5 ms crossfades; rapid off/on events preserve active wet filter history. These are synthetic DSP guarantees, not proof of physical click-free sound.
 - Soft limiting begins at magnitude 0.88 and stays within ±1.0 PCM to mitigate hard digital clipping. This is **not** true-peak / lookahead limiting and can introduce distortion on high-level input; it does not guarantee hearing safety or prevent clipping after hardware gain.
-- `process()` does not allocate memory and accepts frames from a host; setters **are not safe for concurrent use** with the audio thread. Add lock-free state transfer before connecting a real device backend.
+- `process()` does not allocate memory. Setters remain audio-thread-owned; the Windows bridge already publishes immutable latest-wins controls to its capture callback. The additive checked ABI binds available float sample count to the engine's exact channel count and rejects incomplete/overflowing frames and invalid controls before modifying PCM. Managed SafeHandle protects in-flight calls during teardown; it does not authorize concurrent setters. Repeated EQ retargets coalesce until the active finite 5 ms bank fade completes. No device-wide acceptance is inferred.
 - All PCM remains local; core does not open devices, access networking, record audio or modify OS volume.
 
 Tests: portable synthetic PCM checks for unity, boost, EQ frequency response, channel isolation, invalid inputs and output range. GitHub Actions builds/tests on Windows and Linux.
@@ -61,7 +61,7 @@ Tests: portable synthetic PCM checks for unity, boost, EQ frequency response, ch
 ## Milestones remaining
 
 1. M1: pass native DSP CI (Windows/Linux) + numeric/audio test vectors and real-time CPU profiling. **DSP implementation, not a system-wide replacement.**
-2. M2: implement/control native Windows driver/endpoint adapter with verified real audio and audible 100–250% boost + EQ; device-switch, uninstaller, rollback, 48/44.1/96k, Bluetooth/headphones and non-admin runtime tests.
+2. M2: implement/control native Windows driver/endpoint adapter with verified real audio and audible 100–300% boost + EQ; device-switch, uninstaller, rollback, 48/44.1/96k, Bluetooth/headphones and non-admin runtime tests.
 3. M3: integrate with Windows UI and updater, retire required user-installed Equalizer APO only when the verified native adapter works; preserve legacy fallback until then. Ship with required signing and explicit user consent.
 4. M4: Android session-owned native processing and truthful availability state; evaluate opt-in restricted capture where allowed without falsely promising global.
 5. M5: end-to-end latency/quality evidence, packaged user testing and explicit versioned release. Michel's visual review occurs after publication, not as a pre-release manual approval gate.

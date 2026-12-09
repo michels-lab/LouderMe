@@ -113,6 +113,7 @@ internal static class Program
             }
             if (args.Contains("--check-controls"))
             {
+                NativeDsp.RunSelfTests();
                 DspControlMailbox.RunSelfTests();
                 DspLiveConsoleControls.RunSelfTests();
                 return 0;

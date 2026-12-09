@@ -37,6 +37,13 @@ LOUDERME_AUDIO_API int louderme_engine_set_eq(louderme_engine_handle engine, int
 LOUDERME_AUDIO_API int louderme_engine_process(
     louderme_engine_handle engine, float* interleaved_pcm, size_t frames);
 
+/* Additive ABI v1 extension: counts actual available float samples, not
+ * guessed frames. Reject wrong channel layout and incomplete frames before
+ * touching PCM. Caller still owns a valid allocation of sample_count floats. */
+LOUDERME_AUDIO_API int louderme_engine_process_checked(
+    louderme_engine_handle engine, float* interleaved_pcm,
+    size_t sample_count, int channels);
+
 #ifdef __cplusplus
 }
 #endif

@@ -189,6 +189,47 @@ void smoothEqBandUpdate() {
         check(interleaved[i] == 0.0f, "Live EQ change leaked to silent channel");
 }
 
+// A second command during a fade must not throw away the audible old
+// bank. Compare the exact PCM before the first fade ends, then verify the
+// newest request really reaches steady state without allocating a third bank.
+void rapidEqRetargetKeepsContinuity() {
+    constexpr int rate = 48000;
+    AudioEngine reference(rate, 2), changed(rate, 2);
+    std::array<float, AudioEngine::BandCount> bands{};
+    bands[3] = 10.0f;
+    for (auto* engine : {&reference, &changed}) {
+        engine->setEqBandsDb(bands);
+        engine->setEqEnabled(true);
+    }
+    auto tone = [](int offset, int frames) {
+        std::vector<float> pcm(static_cast<size_t>(frames) * 2, 0.0f);
+        for (int f = 0; f < frames; ++f)
+            pcm[static_cast<size_t>(f) * 2] = 0.04f * static_cast<float>(
+                std::sin(2.0 * 3.14159265358979323846 * 1000.0 * (offset + f) / rate));
+        return pcm;
+    };
+    auto a = tone(0, 4800), b = a;
+    reference.process(a.data(), 4800); changed.process(b.data(), 4800);
+    bands[3] = -10.0f;
+    reference.setEqBandsDb(bands); changed.setEqBandsDb(bands);
+    a = tone(4800, 60); b = a;
+    reference.process(a.data(), 60); changed.process(b.data(), 60);
+    bands[3] = 2.0f; changed.setEqBandsDb(bands);
+    bands[3] = 8.0f; changed.setEqBandsDb(bands);
+    a = tone(4860, 100); b = a;
+    reference.process(a.data(), 100); changed.process(b.data(), 100);
+    check(a == b, "Rapid EQ retarget discarded audible filter bank during fade");
+    a = tone(4960, rate); b = a;
+    changed.process(b.data(), rate);
+    double inputPower = 0.0, outputPower = 0.0;
+    for (size_t i = b.size() / 2; i < b.size(); i += 2) {
+        inputPower += a[i] * a[i]; outputPower += b[i] * b[i];
+        check(b[i+1] == 0.0f, "Coalesced EQ leaked to another channel");
+    }
+    const double gain = std::sqrt(outputPower / inputPower);
+    check(gain > 2.35 && gain < 2.65, "Latest 8 dB EQ command did not settle");
+}
+
 // A user may toggle EQ off then on faster than one PCM callback. With no
 // processed audio between those commands the result must be identical to
 // uninterrupted EQ (filter history must not be reset).
@@ -365,6 +406,7 @@ int main() {
         smoothEqBypassTransition();
         smoothEqBandUpdate();
         rapidEqTogglePreservesHistory();
+        rapidEqRetargetKeepsContinuity();
         transparentFullScaleBypass();
         limiterEngagementAndSafeBoundaries();
         limiterPacketBoundaryParity();

@@ -270,114 +270,23 @@ class DirectUpdateController(
             )
         }
 
+        require(manifest.versionCode > BuildConfig.VERSION_CODE.toLong()) { "Update is not newer." }
         val file = cachedApk()
-        file.parentFile?.mkdirs()
+        requireNotNull(file.parentFile).mkdirs()
 
-        val connection =
-            (
-                URL(
-                    manifest.apkUrl
-                ).openConnection()
-                    as HttpURLConnection
-                ).apply {
-                    requestMethod = "GET"
-                    connectTimeout =
-                        DirectUpdateConfig
-                            .HTTP_CONNECT_TIMEOUT_MS
-                    readTimeout =
-                        DirectUpdateConfig
-                            .HTTP_READ_TIMEOUT_MS
-                    instanceFollowRedirects = true
-                    setRequestProperty(
-                        "User-Agent",
-                        "LouderMe/" +
-                            BuildConfig.VERSION_NAME,
-                    )
-                }
-
+        val connection = openAssetConnection(manifest.apkUrl)
         try {
-            val code = connection.responseCode
-
-            if (code !in 200..299) {
-                error(
-                    "APK download returned HTTP " +
-                        code
-                )
-            }
-
-            val contentLength =
-                connection.contentLengthLong
-            var copied = 0L
-            var lastProgress = -1
-
+            require(connection.responseCode == 200) { "APK download returned HTTP ${connection.responseCode}" }
             connection.inputStream.use { input ->
-                file.outputStream()
-                    .buffered()
-                    .use { output ->
-                        val buffer =
-                            ByteArray(
-                                DEFAULT_BUFFER_SIZE
-                            )
-
-                        while (true) {
-                            val read =
-                                input.read(buffer)
-
-                            if (read <= 0) {
-                                break
-                            }
-
-                            output.write(
-                                buffer,
-                                0,
-                                read,
-                            )
-
-                            copied += read
-
-                            if (contentLength > 0L) {
-                                val progress =
-                                    (
-                                        copied * 100L /
-                                            contentLength
-                                        )
-                                        .toInt()
-                                        .coerceIn(
-                                            0,
-                                            100,
-                                        )
-
-                                if (
-                                    progress !=
-                                    lastProgress
-                                ) {
-                                    lastProgress =
-                                        progress
-
-                                    postStatus(
-                                        UpdateStatus
-                                            .Downloading(
-                                                versionName =
-                                                    manifest
-                                                        .versionName,
-                                                progressPercent =
-                                                    progress,
-                                            )
-                                    )
-                                }
-                            }
-                        }
-                    }
+                VerifiedApkTransfer.save(input, file, connection.contentLengthLong,
+                    manifest.sha256, ::requireActive,
+                    { percent -> postStatus(UpdateStatus.Downloading(manifest.versionName, percent)) },
+                    { candidate -> verifyCandidate(manifest, candidate) })
             }
+            saveCachedManifest(manifest)
         } finally {
             connection.disconnect()
         }
-
-        verifyCandidate(
-            manifest,
-            file,
-        )
-        saveCachedManifest(manifest)
 
         postStatus(
             UpdateStatus.ReadyToInstall(
@@ -391,6 +300,39 @@ class DirectUpdateController(
                 file,
             )
         }
+    }
+
+    private fun requireActive() {
+        check(!Thread.currentThread().isInterrupted) { "Update operation cancelled." }
+    }
+
+    private fun openAssetConnection(initial: String): HttpURLConnection {
+        var current = initial
+        repeat(6) {
+            requireActive()
+            val url = URL(current)
+            require(url.protocol == "https" && url.port == -1 && url.userInfo == null &&
+                (current == initial || url.host in setOf("release-assets.githubusercontent.com", "objects.githubusercontent.com"))) {
+                "APK redirect left the official GitHub asset hosts."
+            }
+            val connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                instanceFollowRedirects = false
+                connectTimeout = DirectUpdateConfig.HTTP_CONNECT_TIMEOUT_MS
+                readTimeout = DirectUpdateConfig.HTTP_READ_TIMEOUT_MS
+                setRequestProperty("User-Agent", "LouderMe/" + BuildConfig.VERSION_NAME)
+            }
+            try {
+                if (connection.responseCode !in listOf(301, 302, 303, 307, 308)) return connection
+                val next = connection.getHeaderField("Location") ?: error("APK redirect missing location.")
+                current = URL(url, next).toString()
+            } catch (error: Exception) {
+                connection.disconnect()
+                throw error
+            }
+            connection.disconnect()
+        }
+        error("APK redirect limit exceeded.")
     }
 
     private fun verifyAndInstall(
@@ -453,8 +395,8 @@ class DirectUpdateController(
         }
 
         if (
-            archiveInfo.longVersionCode !=
-            manifest.versionCode
+            archiveInfo.longVersionCode != manifest.versionCode ||
+            archiveInfo.versionName != manifest.versionName
         ) {
             file.delete()
             error(
@@ -493,9 +435,7 @@ class DirectUpdateController(
             )
 
         if (
-            ownSigners
-                .intersect(candidateSigners)
-                .isEmpty()
+            !VerifiedApkTransfer.sameCurrentSigners(ownSigners, candidateSigners)
         ) {
             file.delete()
             error(
@@ -509,6 +449,8 @@ class DirectUpdateController(
         manifest: DirectUpdateManifest,
         file: File,
     ) {
+        requireActive()
+        verifyCandidate(manifest, file)
         if (
             Build.VERSION.SDK_INT >= 26 &&
             !activity.packageManager
@@ -546,6 +488,9 @@ class DirectUpdateController(
             activity.packageManager
                 .packageInstaller
 
+        require(packageInstaller.mySessions.none { it.appPackageName == activity.packageName }) {
+            "An installation session already exists. Finish or cancel it before retrying."
+        }
         val params =
             PackageInstaller.SessionParams(
                 PackageInstaller
@@ -558,6 +503,9 @@ class DirectUpdateController(
                 setOriginatingUri(
                     Uri.parse(manifest.apkUrl)
                 )
+                if (Build.VERSION.SDK_INT >= 31) {
+                    setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
+                }
 
                 if (
                     Build.VERSION.SDK_INT >= 33
@@ -573,6 +521,8 @@ class DirectUpdateController(
             packageInstaller
                 .createSession(params)
 
+        var committed = false
+        try {
         packageInstaller
             .openSession(sessionId)
             .use { session ->
@@ -581,10 +531,10 @@ class DirectUpdateController(
                     0,
                     file.length(),
                 ).use { output ->
-                    file.inputStream()
-                        .use { input ->
-                            input.copyTo(output)
-                        }
+                    file.inputStream().use { input ->
+                        VerifiedApkTransfer.copyChecked(input, output, file.length(),
+                            manifest.sha256, ::requireActive, {})
+                    }
 
                     session.fsync(output)
                 }
@@ -617,10 +567,13 @@ class DirectUpdateController(
                         pendingFlags,
                     )
 
-                session.commit(
-                    statusReceiver.intentSender
-                )
+                requireActive()
+                session.commit(statusReceiver.intentSender)
+                committed = true
             }
+        } finally {
+            if (!committed) runCatching { packageInstaller.abandonSession(sessionId) }
+        }
     }
 
     private fun signerFingerprints(
@@ -631,16 +584,7 @@ class DirectUpdateController(
             return emptySet()
         }
 
-        val certificates =
-            if (
-                signingInfo.hasMultipleSigners()
-            ) {
-                signingInfo
-                    .apkContentsSigners
-            } else {
-                signingInfo
-                    .signingCertificateHistory
-            }
+        val certificates = signingInfo.apkContentsSigners ?: return emptySet()
 
         return certificates
             .map { certificate ->

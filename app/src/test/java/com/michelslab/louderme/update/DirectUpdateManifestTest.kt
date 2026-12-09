@@ -35,6 +35,11 @@ class DirectUpdateManifestTest {
             good.copy(sha256 = "not-a-sha"),
             good.copy(versionCode = -1),
             good.copy(versionName = "../other-app"),
+            good.copy(versionName = "0.1.12"),
+            good.copy(apkUrl = officialUrl.replace("sideload.apk", "play.apk")),
+            good.copy(apkUrl = officialUrl.replace("android-v0.1.11", "android-v0.1.12")),
+            good.copy(apkUrl = officialUrl.replace("github.com", "github.com:8443")),
+            good.copy(apkUrl = officialUrl.replace("LouderMe-v0.1.11", "OtherApp-v0.1.11")),
         )
         invalid.forEachIndexed { index, entry ->
             var rejected = false

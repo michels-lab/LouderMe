@@ -3,6 +3,11 @@ on:
   pull_request:
     paths:
       - 'native/virtual-driver/**'
+      # The full VM kit also owns these exact-source components. A bridge
+      # change cannot reuse an older kit that omits its transport guards.
+      - 'native/windows-bridge/**'
+      - 'native/audio-engine/**'
+      - 'native/independent-tone/**'
       - '.github/workflows/native-virtual-device-ci.yml'
   workflow_dispatch:
 
@@ -380,7 +385,9 @@ jobs:
           $bridge = Join-Path $stage 'bridge/LouderMeAudioBridge.dll'
           $tone = Join-Path $stage 'source/LouderMeIndependentTone.dll'
           foreach ($args in @(
-            @('--check-native'), @('--check-pipeline'), @('--check-controls')
+            @('--check-native'), @('--check-pipeline'), @('--check-controls'),
+            @('--check-route-preflight'), @('--check-recovery'), @('--check-formats'),
+            @('--check-scratch')
           )) {
             & dotnet $bridge @args
             if ($LASTEXITCODE -ne 0) { throw "Packaged own bridge DSP check failed: $($args -join ' ')" }

@@ -1,3 +1,14 @@
+## 2026-12-09 — Granada Windows independent bridge continuity candidate (#48)
+
+- Baseline main `10510a601fdaf89891f1de387959ed6f62c19be8`, previous #194 integrated. Windows-first master contract v2026-12-09.3 remains current; Android feature work parked, distribution standby. #48 is tracked in product issues but not assigned a current master action-queue task ID; issue-level scope reservation recorded, no fabricated agent/claim. No independent analyst log located in tracked master/child trees; no separate live agent claimed.
+- Root causes in existing bridge: periodic role/format polling can miss A→B→A; stdin EOF leaves an interactive child alive; setter receipt precedes successful PCM admission; render/capture shutdown may be unconfirmed and former GUI released ownership even after denied kill; pre-flush occupancy snapshot is racy with render reads. Source-level reproduction of polling blind spot plus deterministic negative fixtures, not a physical incident.
+- Implemented supported NAudio event subscription across all attempts, sticky selected device/default/format fault, no new route without explicit consent; callbacks only set atomic latch. PCM gate suppresses stale output before/after queue reads and closes on stop/fault/EOF. Already handed-off hardware buffers cannot be recalled; polling remains as independent cross-check.
+- Real control path now confirms tagged DSP only after successful processing and render-queue admission; repeated IDs rejected. Interactive handshake protocol=2 rejects old kits. Terminal accounting reconciles submitted/suppressed/retained/flushed after acknowledged capture/render stop; observer uses fixed scratch. No raw PCM persisted.
+- GUI serializes start/stop, retains exact child until verified exit, bounds write/stop/kill/wait; stale command/epoch cannot kill or update a replacement. Unknown termination blocks new route/controls, close retries, and clean exit requires valid final PCM receipt plus zero exit code. Explicit experimental mode remains separate from stable APO path. Do not interpret queue acceptance as audibility.
+- Verification planned through existing native C++/managed device-free contracts and Windows installed/MSIX gates; no success claimed until exact-head results. Physical signed VM, external app PCM and rollback remain #48 open. No new release, version, certificate, device action or new Android feature.
+
+---
+
 ## 2026-12-09 — Windows durable storage inventory and portable restore
 
 | Data | Writer/reader and location | Retention/recovery |

@@ -37,27 +37,32 @@ internal static class Program
         // invalidates their bounded four-second physical-route evidence.
         bool retry = args.Contains("--auto-reconnect") &&
                      args.Contains("--confirm-experimental") &&
-                     !args.Contains("--probe-route") &&
-                     !args.Contains("--probe-app-route") &&
-                     !args.Contains("--probe-virtual");
+                     !args.Any(arg => arg.StartsWith("--probe-", StringComparison.Ordinal));
         int attempts = retry ? 3 : 1;
         // Do not re-pin the Windows default route on an automatic retry.
         // A user/device-initiated role change requires NEW explicit consent.
         var defaultRouteFence = new DefaultRenderRouteFence();
-        for (int attempt = 1; attempt <= attempts; attempt++)
+        // Keep the notification epoch alive through every reconnect delay.
+        RouteContinuityGuard? continuity = null;
+        try
         {
-            int exit = RunSingleSession(args, defaultRouteFence);
-            if (exit != 75 || attempt == attempts) return exit;
-            Console.Error.WriteLine(
-                $"Experimental route interrupted. Same endpoint IDs only; " +
-                $"retry {attempt}/{attempts - 1} after 2 seconds.");
-            Thread.Sleep(TimeSpan.FromSeconds(2));
+            for (int attempt = 1; attempt <= attempts; attempt++)
+            {
+                int exit = RunSingleSession(args, defaultRouteFence, ref continuity);
+                if (exit != 75 || attempt == attempts) return exit;
+                Console.Error.WriteLine(
+                    $"Experimental route interrupted. Same endpoint IDs only; " +
+                    $"retry {attempt}/{attempts - 1} after 2 seconds.");
+                Thread.Sleep(TimeSpan.FromSeconds(2));
+            }
+            return 75;
         }
-        return 75;
+        finally { continuity?.Dispose(); }
     }
 
     private static int RunSingleSession(
-        string[] args, DefaultRenderRouteFence defaultRouteFence)
+        string[] args, DefaultRenderRouteFence defaultRouteFence,
+        ref RouteContinuityGuard? continuity)
     {
         try
         {
@@ -103,12 +108,14 @@ internal static class Program
                 RoutePreflight.RunSelfTests();
                 RouteFormatEpoch.RunSelfTests();
                 DefaultRenderRouteFence.RunSelfTests();
+                RouteContinuityGuard.RunSelfTests();
                 CaptureStopReceipt.RunSelfTests();
                 return 0;
             }
             if (args.Contains("--check-recovery"))
             {
                 AudioQueueRecovery.RunSelfTests();
+                PcmTransportReceipt.RunSelfTests();
                 RenderProgressWatchdog.RunSelfTests();
                 return 0;
             }
@@ -298,6 +305,12 @@ internal static class Program
                     "Live stdin controls cannot safely survive experimental reconnect; " +
                     "start a new confirmed session after a route interruption.");
 
+            continuity ??= new RouteContinuityGuard(sourceId, outputId);
+            continuity.Attach(); // fail closed if registration cannot be established
+            var routeGuard = continuity;
+            routeGuard.RequireSafe();
+            var pcmGate = new RoutePcmGate(routeGuard);
+
             // Never fall back to the new Windows default device after a
             // Bluetooth/USB/HDMI hot-swap. Retry ONLY the exact supplied IDs.
             var sources = devices.Where(x => x.ID == sourceId).Take(2).ToArray();
@@ -322,6 +335,7 @@ internal static class Program
             // Capture the baseline BEFORE opening any stream, then pin it
             // across every bounded reconnect; never change Windows defaults.
             defaultRouteFence.VerifyOrPin(enumerator);
+            routeGuard.RequireSafe();
             using var capture = new WasapiLoopbackCapture(source);
             var inputFormat = capture.WaveFormat;
             var outputFormat = physical.AudioClient.MixFormat;
@@ -386,7 +400,7 @@ internal static class Program
                 DiscardOnBufferOverflow = false,
                 ReadFully = false
             };
-            var playbackReader = new MonitoredRenderBuffer(buffer);
+            var playbackReader = new MonitoredRenderBuffer(buffer, () => pcmGate.IsOpen);
             var queueRecovery = new AudioQueueRecovery();
             // Console-only watchdog: detect a nominally Playing render path
             // that stopped consuming real, already buffered PCM.
@@ -407,6 +421,15 @@ internal static class Program
             var monitorGate = new object();
             var monitorStop = new CaptureStopReceipt();
             var captureStop = new CaptureStopReceipt();
+            var renderStop = new CaptureStopReceipt();
+            var toneStop = new CaptureStopReceipt();
+            playback.PlaybackStopped += (_, e) =>
+            {
+                pcmGate.Close();
+                renderStop.MarkStopped(e.Exception);
+            };
+            if (sourceToneOutput is not null)
+                sourceToneOutput.PlaybackStopped += (_, e) => toneStop.MarkStopped(e.Exception);
             bool captureStarted = false, monitorStarted = false, playbackStarted = false, toneStarted = false;
             LoopbackToneVerifier? monitorVerifier = null;
             PcmFormatAdapter? monitorDecoder = null;
@@ -425,10 +448,14 @@ internal static class Program
                     recordedFormat.SampleRate, recordedFormat.Channels);
                 monitorDecoder = new PcmFormatAdapter(recordedFormat, floatMonitor);
                 monitorVerifier = new LoopbackToneVerifier(floatMonitor);
+                int maxMonitorFrames = checked(recordedFormat.SampleRate / 2 + 16);
+                var monitorScratch = new byte[checked(maxMonitorFrames *
+                    recordedFormat.Channels * sizeof(float))];
                 monitor.RecordingStopped += (_, e) =>
                 {
                     if (e.Exception is not null)
                         Interlocked.CompareExchange(ref monitorError, e.Exception, null);
+                    pcmGate.Close();
                     monitorStop.MarkStopped(e.Exception);
                 };
                 monitor.DataAvailable += (_, e) =>
@@ -439,13 +466,16 @@ internal static class Program
                         {
                             if (e.BytesRecorded > 0)
                             {
-                                byte[] samples = monitorDecoder.Decode(e.Buffer, e.BytesRecorded);
-                                monitorVerifier.Add(samples);
+                                if (e.BytesRecorded / recordedFormat.BlockAlign > maxMonitorFrames)
+                                    throw new InvalidDataException("Physical observer packet exceeds fixed scratch capacity.");
+                                int decoded = monitorDecoder.DecodeInto(e.Buffer, e.BytesRecorded, monitorScratch);
+                                monitorVerifier.Add(monitorScratch.AsSpan(0, decoded));
                             }
                         }
                         catch (Exception ex)
                         {
                             Interlocked.CompareExchange(ref monitorError, ex, null);
+                            pcmGate.Close();
                         }
                     }
                 };
@@ -470,10 +500,14 @@ internal static class Program
             long queueResets = 0;
             long overflowPackets = 0;
             Exception? callbackError = null;
-            capture.RecordingStopped += (_, e) => captureStop.MarkStopped(e.Exception);
+            capture.RecordingStopped += (_, e) =>
+            {
+                pcmGate.Close();
+                captureStop.MarkStopped(e.Exception);
+            };
             capture.DataAvailable += (_, e) =>
             {
-                if (captureStop.IsStopped || Volatile.Read(ref callbackError) is not null) return;
+                if (!pcmGate.IsOpen || captureStop.IsStopped || Volatile.Read(ref callbackError) is not null) return;
                 long processingStart = Stopwatch.GetTimestamp();
                 try
                 {
@@ -519,16 +553,19 @@ internal static class Program
                                     "Output queue overflow persisted despite bounded resets.");
                         }
                     }
+                    if (!pcmGate.IsOpen) return;
                     buffer.AddSamples(outputScratch, 0, convertedLength);
                     queueRecovery.OnHealthyWrite();
                     Interlocked.Add(ref processedFrames, sourceFrames);
                     Interlocked.Add(ref outputFrames, convertedLength / outputFormat.BlockAlign);
+                    if (pcmGate.IsOpen) liveControlQueue.ConfirmPacketQueued();
                 }
                 catch (Exception error)
                 {
                     // Managed exceptions must not escape a WASAPI callback;
                     // fail closed on the console thread and release endpoints.
                     Interlocked.CompareExchange(ref callbackError, error, null);
+                    pcmGate.Close();
                     // This is a processing fault, NOT the RecordingStopped event.
                 }
                 finally
@@ -543,10 +580,15 @@ internal static class Program
             };
 
             using var shutdown = new ManualResetEventSlim(false);
+            void RequestStop()
+            {
+                pcmGate.Close();
+                try { shutdown.Set(); } catch (ObjectDisposedException) { }
+            }
             ConsoleCancelEventHandler cancel = (_, e) =>
             {
                 e.Cancel = true;
-                shutdown.Set();
+                RequestStop();
             };
             Console.CancelKeyPress += cancel;
             try
@@ -579,7 +621,7 @@ internal static class Program
                                 if (DspLiveConsoleControls.IsStopCommand(command))
                                 {
                                     Console.WriteLine("NATIVE_ROUTE_STOP_REQUESTED");
-                                    shutdown.Set();
+                                    RequestStop();
                                     break;
                                 }
                                 if (DspLiveConsoleControls.TryParseTaggedCommand(
@@ -598,11 +640,17 @@ internal static class Program
                                 }
                             }
                         }
-                        catch (IOException) { /* unavailable stdin: lab controls disabled */ }
+                        catch (IOException) { /* parent control channel lost */ }
+                        finally
+                        {
+                            // Interactive bridge is owned by its control
+                            // channel; EOF must not leave orphaned audio.
+                            RequestStop();
+                        }
                     }) { IsBackground = true, Name = "LouderMe-Lab-Controls" };
                     controlReader.Start();
                     Console.WriteLine("LAB live controls: boost 100..300 | eq off | eq seven comma-separated dB values | reset");
-                    Console.WriteLine("Tagged GUI controls report applied only after the native PCM callback has used their command.");
+                    Console.WriteLine("Tagged GUI controls report applied only after processed PCM is admitted to the render queue.");
                     Console.WriteLine("Changes are applied on the next capture callback; no UI/console thread touches DSP.");
                 }
                 if (provePhysicalRoute)
@@ -616,19 +664,27 @@ internal static class Program
                 // pinned default-role tuple immediately before playback so
                 // a mid-initialization switch never starts bridge audio.
                 defaultRouteFence.VerifyOrPin(enumerator);
-                formatEpoch.EnsureUnchanged(source.AudioClient.MixFormat, physical.AudioClient.MixFormat);
-                playback.Play();
+                routeGuard.CheckFormat(formatEpoch, source.AudioClient.MixFormat, physical.AudioClient.MixFormat);
+                routeGuard.RequireSafe();
+                if (!pcmGate.IsOpen) throw new IOException("Control channel closed before activation.");
+                // Even partially started clients require owned cleanup.
                 playbackStarted = true;
-                capture.StartRecording();
+                playback.Play();
+                routeGuard.RequireSafe();
                 captureStarted = true;
-                if (monitor is not null) { monitor.StartRecording(); monitorStarted = true; }
-                if (sourceToneOutput is not null) { sourceToneOutput.Play(); toneStarted = true; }
+                capture.StartRecording();
+                if (monitor is not null) { monitorStarted = true; monitor.StartRecording(); }
+                routeGuard.RequireSafe();
+                if (sourceToneOutput is not null) { toneStarted = true; sourceToneOutput.Play(); }
+                routeGuard.RequireSafe();
+                if (!pcmGate.IsOpen) throw new IOException("Stream stopped during route activation.");
                 // Stream activation ONLY. Does not claim third-party audio
                 // entered the virtual endpoint, native gain reached speakers,
                 // signed-driver readiness or acoustically measured output.
                 if (!provePhysicalRoute)
                 {
-                    Console.WriteLine("NATIVE_PCM_ROUTE_STARTED");
+                    Console.WriteLine(args.Contains("--interactive-controls")
+                        ? "NATIVE_PCM_ROUTE_STARTED protocol=2" : "NATIVE_PCM_ROUTE_STARTED");
                     Console.Out.Flush();
                 }
                 // Flush readiness only AFTER both WASAPI captures are active.
@@ -643,11 +699,14 @@ internal static class Program
                 long lastFormatCheck = routeStarted;
                 while (!shutdown.Wait(250))
                 {
-                    // Only the audio callback publishes LastAppliedRequestId.
+                    routeGuard.RequireSafe();
+                    if (renderStop.IsStopped)
+                        throw new AudioRouteRecoverableException("Physical renderer stopped before requested shutdown.");
+                    // Only an accepted PCM packet publishes LastQueuedRequestId.
                     // The console thread performs all stdout writes; no I/O
                     // or managed allocations are added to the PCM callback.
-                    long appliedId = liveControlQueue.LastAppliedRequestId;
-                    if (appliedId > lastNotifiedControlId)
+                    long appliedId = liveControlQueue.LastQueuedRequestId;
+                    if (pcmGate.IsOpen && appliedId > lastNotifiedControlId)
                     {
                         Console.WriteLine($"NATIVE_CONTROL_APPLIED id={appliedId}");
                         lastNotifiedControlId = appliedId;
@@ -670,13 +729,11 @@ internal static class Program
                     {
                         if (source.State != DeviceState.Active ||
                             physical.State != DeviceState.Active)
-                            throw new AudioRouteRecoverableException(
-                                "Selected source or physical output was deactivated/hot-unplugged.");
+                            routeGuard.RejectObservedDeviceChange();
                     }
                     catch (System.Runtime.InteropServices.COMException)
                     {
-                        throw new AudioRouteRecoverableException(
-                            "Windows invalidated one of the selected audio endpoints.");
+                        routeGuard.RejectObservedDeviceChange();
                     }
                     // Endpoint State==Active alone is insufficient: USB /
                     // Bluetooth / Windows Sound may renegotiate its mix
@@ -691,19 +748,17 @@ internal static class Program
                         defaultRouteFence.VerifyOrPin(enumerator);
                         try
                         {
-                            formatEpoch.EnsureUnchanged(
+                            routeGuard.CheckFormat(formatEpoch,
                                 source.AudioClient.MixFormat,
                                 physical.AudioClient.MixFormat);
                         }
                         catch (System.Runtime.InteropServices.COMException)
                         {
-                            throw new AudioRouteRecoverableException(
-                                "Windows invalidated the selected endpoint format metadata.");
+                            routeGuard.RejectObservedDeviceChange();
                         }
                         catch (InvalidOperationException)
                         {
-                            throw new AudioRouteRecoverableException(
-                                "Selected WASAPI mix format became unavailable.");
+                            routeGuard.RejectObservedDeviceChange();
                         }
                         lastFormatCheck = Stopwatch.GetTimestamp();
                     }
@@ -756,7 +811,7 @@ internal static class Program
                             $"starvedRenderReads={playbackReader.ReadsWithInsufficientPcm} " +
                             $"overflows={Interlocked.Read(ref overflowPackets)} " +
                             $"queueResets={currentResets} " +
-                            $"flushedOutputFrames={Interlocked.Read(ref flushedOutputFrames)} " +
+                            $"flushSnapshotEstimate={Interlocked.Read(ref flushedOutputFrames)} " +
                             $"liveCommandsPublished={liveControlQueue.Published} " +
                             $"liveCommandsApplied={liveControlQueue.Applied} " +
                             $"liveCommandsSuperseded={liveControlQueue.Superseded}");
@@ -771,6 +826,7 @@ internal static class Program
             finally
             {
                 Console.CancelKeyPress -= cancel;
+                pcmGate.Close();
                 // Always attempt all owned stops, even if an earlier stop fails.
                 // Stop render output first; a late capture callback cannot
                 // keep playing PCM during a failed teardown.
@@ -779,14 +835,27 @@ internal static class Program
                     toneStarted ? () => sourceToneOutput!.Stop() : null,
                     captureStarted ? () => capture.StopRecording() : null,
                     monitorStarted ? () => monitor!.StopRecording() : null,
+                    playbackStarted ? () => renderStop.RequireStopped(TimeSpan.FromSeconds(5)) : null,
+                    toneStarted ? () => toneStop.RequireStopped(TimeSpan.FromSeconds(5)) : null,
                     captureStarted ? () => captureStop.RequireStopped(TimeSpan.FromSeconds(5)) : null,
                     monitorStarted ? () => monitorStop.RequireStopped(TimeSpan.FromSeconds(5)) : null);
             }
             // The bounded 4/5-second physical lab window may end between
             // periodic polls. A final live role check is mandatory before
             // claiming any virtual->physical proof, including no-source.
+            routeGuard.RequireSafe();
             defaultRouteFence.VerifyOrPin(enumerator);
-            formatEpoch.EnsureUnchanged(source.AudioClient.MixFormat, physical.AudioClient.MixFormat);
+            routeGuard.CheckFormat(formatEpoch, source.AudioClient.MixFormat, physical.AudioClient.MixFormat);
+            int remainingBytes = buffer.BufferedBytes;
+            if (remainingBytes % outputFormat.BlockAlign != 0)
+                throw new InvalidDataException("Stopped render queue has a partial PCM frame.");
+            var transport = PcmTransportReceipt.Validate(
+                Interlocked.Read(ref outputFrames), playbackReader.PayloadFramesRead,
+                playbackReader.SuppressedPayloadFrames, remainingBytes / outputFormat.BlockAlign,
+                Interlocked.Read(ref queueResets));
+            Console.WriteLine($"NATIVE_PCM_TRANSPORT_RECEIPT queued={transport.Enqueued} " +
+                $"submitted={transport.Submitted} suppressed={transport.Suppressed} " +
+                $"retained={transport.Retained} flushed={transport.Flushed}");
             if (Volatile.Read(ref callbackError) is Exception lateFault)
                 throw new IOException("PCM callback failed before teardown completed.", lateFault);
             if (provePhysicalRoute && shutdown.IsSet)
@@ -830,17 +899,23 @@ internal static class Program
                       "This does NOT certify sound pressure, end-user audibility, " +
                       "other apps' routing, gain calibration or driver installation.");
             }
+            routeGuard.RequireSafe();
             Console.WriteLine("Audio bridge stopped and endpoints released.");
             return 0;
         }
         catch (DefaultRenderRouteChangedException ex)
         {
             Console.Error.WriteLine(
-                "Unsafe Windows default playback change: " + ex.Message);
+                "Unsafe Windows route change: " + ex.Message);
             return 76; // terminal: fresh user approval required, NO retry
         }
         catch (AudioRouteRecoverableException ex)
         {
+            if (continuity is { IsSafe: false })
+            {
+                Console.Error.WriteLine("Unsafe Windows route change during interruption; no retry.");
+                return 76;
+            }
             Console.Error.WriteLine("Recoverable LAB route interruption: " + ex.Message);
             return 75; // outer loop may retry, strictly bounded/opt-in
         }

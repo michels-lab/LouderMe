@@ -24,6 +24,7 @@ internal sealed class NativeRouteLabForm : Form
     private bool _closing;
     private bool _changingBoost;
     private bool _busy;
+    private bool _allowClose;
     private bool _commandBusy;
     private int _lastAcceptedBoost = 100;
 
@@ -122,18 +123,19 @@ internal sealed class NativeRouteLabForm : Form
             "clip or damage hearing: increase only after checking the actual volume."));
         Controls.Add(root);
 
-        _session.StatusChanged += message =>
+        _session.StatusChanged += (message, epoch) =>
         {
             if (IsDisposed || !IsHandleCreated) return;
             try
             {
                 BeginInvoke((Action)(() =>
                 {
-                    if (IsDisposed) return;
+                    if (IsDisposed || epoch != _session.SessionEpoch) return;
                     _status.Text = message;
                     if (!_session.IsRunning)
                     {
-                        _transport.Text = "Bridge stopped; previous PCM counts are historical, not live.";
+                        _transport.Text = _session.LastTransportReceipt?.DisplayText ??
+                            "Bridge stopped; previous PCM counts are historical, not live.";
                         _transport.ForeColor = BrandColors.Muted;
                     }
                     UpdateControls();
@@ -172,13 +174,22 @@ internal sealed class NativeRouteLabForm : Form
 
         FormClosing += async (_, e) =>
         {
-            if (_closing) return;
+            if (_allowClose) return;
             e.Cancel = true;
+            if (_closing) return;
             _closing = true;
-            try { await _session.DisposeAsync(); }
-            finally
+            UpdateControls();
+            try
             {
+                await _session.DisposeAsync();
+                _allowClose = true;
                 if (!IsDisposed) Close();
+            }
+            catch
+            {
+                _closing = false;
+                _status.Text = "Native process exit NOT confirmed. Retry Stop before closing.";
+                UpdateControls();
             }
         };
         RefreshDevices();
@@ -238,6 +249,7 @@ internal sealed class NativeRouteLabForm : Form
         if (IsDisposed) return;
         var running = _session.IsRunning;
         var idle = !_busy && !_closing;
+        var canControl = _session.CanControl;
         var pairSelected = _virtual.SelectedItem is NativeRouteEndpoint &&
             _physical.SelectedItem is NativeRouteEndpoint;
         _refresh.Enabled = idle && !running;
@@ -246,11 +258,11 @@ internal sealed class NativeRouteLabForm : Form
         _diagnose.Enabled = idle && !running && pairSelected;
         _start.Enabled = idle && !running && pairSelected;
         _stop.Enabled = idle && running;
-        _boost.Enabled = idle && running && !_commandBusy;
-        _eqOn.Enabled = idle && running && !_commandBusy;
-        _applyEq.Enabled = idle && running && !_commandBusy;
-        _resetDsp.Enabled = idle && running && !_commandBusy;
-        foreach (var b in _bands) b.Enabled = idle && running && !_commandBusy;
+        _boost.Enabled = idle && canControl && !_commandBusy;
+        _eqOn.Enabled = idle && canControl && !_commandBusy;
+        _applyEq.Enabled = idle && canControl && !_commandBusy;
+        _resetDsp.Enabled = idle && canControl && !_commandBusy;
+        foreach (var b in _bands) b.Enabled = idle && canControl && !_commandBusy;
     }
 
     private async Task DiagnoseSelectedRouteAsync()
@@ -313,8 +325,9 @@ internal sealed class NativeRouteLabForm : Form
         }
         catch (Exception)
         {
-            _status.Text = "Native session could not start safely. " +
-                           "Check installed virtual driver, selected endpoints and signed-driver requirements.";
+            _status.Text = _session.ShutdownUnconfirmed
+                ? "Native startup failed and process exit NOT confirmed. Retry Stop."
+                : "Native session could not start safely. Check installed virtual driver, selected endpoints and signed-driver requirements.";
             _transport.Text = "No active PCM counters: route startup failed.";
             _transport.ForeColor = BrandColors.Muted;
         }
@@ -333,8 +346,11 @@ internal sealed class NativeRouteLabForm : Form
         try
         {
             await _session.StopAsync();
-            _status.Text = "Stopped the native route. No default-device reassignment.";
-            _transport.Text = "Stopped. Old PCM counters do not describe a new session.";
+            _status.Text = _session.CleanStopConfirmed
+                ? "Bridge exited with confirmed PCM accounting. No default-device reassignment."
+                : "Owned bridge process exited. Graceful stream teardown not established.";
+            _transport.Text = _session.LastTransportReceipt?.DisplayText ??
+                "Stopped. Old PCM counters do not describe a new session.";
             _transport.ForeColor = BrandColors.Muted;
         }
         catch (Exception)
@@ -359,7 +375,7 @@ internal sealed class NativeRouteLabForm : Form
 
     private async Task ApplyBoostAsync()
     {
-        if (_changingBoost || _busy || _commandBusy || !_session.IsRunning ||
+        if (_changingBoost || _busy || _commandBusy || !_session.CanControl ||
             _boost.SelectedItem is not int percent)
             return;
         if (percent > 150 &&
@@ -384,7 +400,9 @@ internal sealed class NativeRouteLabForm : Form
         catch (Exception)
         {
             RestoreBoostSelection();
-            _status.Text = "DSP application NOT confirmed. Route stopped; restart explicitly at 100%.";
+            _status.Text = _session.ShutdownUnconfirmed
+                ? "DSP receipt and process exit NOT confirmed. Retry Stop."
+                : "DSP application NOT confirmed. Owned process exited; restart explicitly at 100%.";
         }
         finally
         {
@@ -395,7 +413,7 @@ internal sealed class NativeRouteLabForm : Form
 
     private async Task ResetDspAsync()
     {
-        if (_busy || _commandBusy || !_session.IsRunning) return;
+        if (_busy || _commandBusy || !_session.CanControl) return;
         _commandBusy = true;
         UpdateControls();
         try
@@ -409,7 +427,9 @@ internal sealed class NativeRouteLabForm : Form
         }
         catch (Exception)
         {
-            _status.Text = "Native DSP reset NOT confirmed. Route stopped; restart explicitly.";
+            _status.Text = _session.ShutdownUnconfirmed
+                ? "DSP reset and process exit NOT confirmed. Retry Stop."
+                : "Native DSP reset NOT confirmed. Owned process exited; restart explicitly.";
         }
         finally
         {
@@ -420,7 +440,7 @@ internal sealed class NativeRouteLabForm : Form
 
     private async Task ApplyEqAsync()
     {
-        if (_busy || _commandBusy || !_session.IsRunning) return;
+        if (_busy || _commandBusy || !_session.CanControl) return;
         _commandBusy = true;
         UpdateControls();
         try
@@ -433,7 +453,9 @@ internal sealed class NativeRouteLabForm : Form
         }
         catch (Exception)
         {
-            _status.Text = "Native EQ application NOT confirmed. Route stopped; restart explicitly.";
+            _status.Text = _session.ShutdownUnconfirmed
+                ? "Native EQ receipt and process exit NOT confirmed. Retry Stop."
+                : "Native EQ application NOT confirmed. Owned process exited; restart explicitly.";
         }
         finally
         {

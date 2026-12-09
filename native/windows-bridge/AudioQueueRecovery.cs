@@ -124,7 +124,21 @@ internal sealed class AudioQueueRecovery
             throw new InvalidOperationException("Queue race producer did not finish.");
         if (monitor.PayloadFramesRead - initialFrames != observedBytes / format.BlockAlign)
             throw new InvalidOperationException("Concurrent flush produced false payload evidence.");
-        Console.WriteLine("PASS: bounded queue flush, exact unpadded payload counting and concurrent flush/write evidence.");
+        var fencedQueue = new BufferedWaveProvider(format, TimeSpan.FromMilliseconds(250)) { ReadFully = false };
+        fencedQueue.AddSamples(input, 0, input.Length);
+        var closed = new MonitoredRenderBuffer(fencedQueue, () => false);
+        Array.Fill(read, (byte)0x77);
+        closed.Read(read.AsSpan());
+        if (read.Any(x => x != 0) || closed.PayloadFramesRead != 0 ||
+            fencedQueue.BufferedBytes != input.Length)
+            throw new InvalidOperationException("Closed route emitted or consumed stale payload.");
+        int checks = 0;
+        var raced = new MonitoredRenderBuffer(fencedQueue, () => ++checks == 1);
+        raced.Read(read.AsSpan());
+        if (read.Any(x => x != 0) || raced.PayloadFramesRead != 0 ||
+            raced.SuppressedPayloadFrames != 10 || fencedQueue.BufferedBytes != 0)
+            throw new InvalidOperationException("Route change during render leaked PCM or forged payload count.");
+        Console.WriteLine("PASS: bounded queue flush, exact payload counting, concurrent flush/write and PCM shutdown gate.");
     }
 }
 
@@ -139,10 +153,13 @@ internal sealed class MonitoredRenderBuffer : IWaveProvider
     private readonly BufferedWaveProvider _source;
     private long _readsWithInsufficientPcm;
     private long _realPayloadBytesRead;
+    private long _suppressedPayloadBytes;
+    private readonly Func<bool>? _canRender;
 
-    public MonitoredRenderBuffer(BufferedWaveProvider source)
+    public MonitoredRenderBuffer(BufferedWaveProvider source, Func<bool>? canRender = null)
     {
         _source = source ?? throw new ArgumentNullException(nameof(source));
+        _canRender = canRender;
         // Own padding at this boundary; never count NAudio's padded return.
         _source.ReadFully = false;
     }
@@ -151,6 +168,8 @@ internal sealed class MonitoredRenderBuffer : IWaveProvider
     public long ReadsWithInsufficientPcm => Interlocked.Read(ref _readsWithInsufficientPcm);
     public long PayloadFramesRead =>
         Interlocked.Read(ref _realPayloadBytesRead) / WaveFormat.BlockAlign;
+    public long SuppressedPayloadFrames =>
+        Interlocked.Read(ref _suppressedPayloadBytes) / WaveFormat.BlockAlign;
 
     public int Read(byte[] data, int offset, int count) =>
         Read(data.AsSpan(offset, count));
@@ -162,9 +181,20 @@ internal sealed class MonitoredRenderBuffer : IWaveProvider
             throw new ArgumentException("Render request contains a partial PCM frame.");
         if (_source.ReadFully)
             throw new InvalidOperationException("Only the monitor may pad render underflow.");
+        if (_canRender?.Invoke() == false)
+        {
+            data.Clear();
+            return data.Length;
+        }
         int read = _source.Read(data);
         if (read < 0 || read > data.Length || read % WaveFormat.BlockAlign != 0)
             throw new InvalidDataException("Invalid unpadded PCM count.");
+        if (_canRender?.Invoke() == false)
+        {
+            Interlocked.Add(ref _suppressedPayloadBytes, read);
+            data.Clear();
+            return data.Length;
+        }
         if (read > 0)
             Interlocked.Add(ref _realPayloadBytesRead, read);
         if (read < data.Length)

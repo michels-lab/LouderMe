@@ -37,9 +37,7 @@ internal static class Program
         // invalidates their bounded four-second physical-route evidence.
         bool retry = args.Contains("--auto-reconnect") &&
                      args.Contains("--confirm-experimental") &&
-                     !args.Contains("--probe-route") &&
-                     !args.Contains("--probe-app-route") &&
-                     !args.Contains("--probe-virtual");
+                     !args.Any(arg => arg.StartsWith("--probe-", StringComparison.Ordinal));
         int attempts = retry ? 3 : 1;
         // Do not re-pin the Windows default route on an automatic retry.
         // A user/device-initiated role change requires NEW explicit consent.
@@ -666,7 +664,7 @@ internal static class Program
                 // pinned default-role tuple immediately before playback so
                 // a mid-initialization switch never starts bridge audio.
                 defaultRouteFence.VerifyOrPin(enumerator);
-                formatEpoch.EnsureUnchanged(source.AudioClient.MixFormat, physical.AudioClient.MixFormat);
+                routeGuard.CheckFormat(formatEpoch, source.AudioClient.MixFormat, physical.AudioClient.MixFormat);
                 routeGuard.RequireSafe();
                 if (!pcmGate.IsOpen) throw new IOException("Control channel closed before activation.");
                 // Even partially started clients require owned cleanup.
@@ -731,13 +729,11 @@ internal static class Program
                     {
                         if (source.State != DeviceState.Active ||
                             physical.State != DeviceState.Active)
-                            throw new AudioRouteRecoverableException(
-                                "Selected source or physical output was deactivated/hot-unplugged.");
+                            routeGuard.RejectObservedDeviceChange();
                     }
                     catch (System.Runtime.InteropServices.COMException)
                     {
-                        throw new AudioRouteRecoverableException(
-                            "Windows invalidated one of the selected audio endpoints.");
+                        routeGuard.RejectObservedDeviceChange();
                     }
                     // Endpoint State==Active alone is insufficient: USB /
                     // Bluetooth / Windows Sound may renegotiate its mix
@@ -752,19 +748,17 @@ internal static class Program
                         defaultRouteFence.VerifyOrPin(enumerator);
                         try
                         {
-                            formatEpoch.EnsureUnchanged(
+                            routeGuard.CheckFormat(formatEpoch,
                                 source.AudioClient.MixFormat,
                                 physical.AudioClient.MixFormat);
                         }
                         catch (System.Runtime.InteropServices.COMException)
                         {
-                            throw new AudioRouteRecoverableException(
-                                "Windows invalidated the selected endpoint format metadata.");
+                            routeGuard.RejectObservedDeviceChange();
                         }
                         catch (InvalidOperationException)
                         {
-                            throw new AudioRouteRecoverableException(
-                                "Selected WASAPI mix format became unavailable.");
+                            routeGuard.RejectObservedDeviceChange();
                         }
                         lastFormatCheck = Stopwatch.GetTimestamp();
                     }
@@ -851,7 +845,7 @@ internal static class Program
             // claiming any virtual->physical proof, including no-source.
             routeGuard.RequireSafe();
             defaultRouteFence.VerifyOrPin(enumerator);
-            formatEpoch.EnsureUnchanged(source.AudioClient.MixFormat, physical.AudioClient.MixFormat);
+            routeGuard.CheckFormat(formatEpoch, source.AudioClient.MixFormat, physical.AudioClient.MixFormat);
             int remainingBytes = buffer.BufferedBytes;
             if (remainingBytes % outputFormat.BlockAlign != 0)
                 throw new InvalidDataException("Stopped render queue has a partial PCM frame.");

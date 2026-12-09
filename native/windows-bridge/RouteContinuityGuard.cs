@@ -74,6 +74,25 @@ internal sealed class RouteContinuityGuard : IDisposable
         catch { enumerator.Dispose(); throw; }
     }
 
+    // Polling remains an independent safety fence, even if a Windows
+    // notification was delayed or missed. Never retry an observed change.
+    internal void RejectObservedDeviceChange()
+    {
+        Invalidate(Fault.SelectedDeviceChanged);
+        RequireSafe();
+    }
+    internal void CheckFormat(RouteFormatEpoch epoch, NAudio.Wave.WaveFormat source,
+        NAudio.Wave.WaveFormat sink)
+    {
+        try { epoch.EnsureUnchanged(source, sink); }
+        catch (AudioRouteRecoverableException)
+        {
+            Invalidate(Fault.SelectedFormatChanged);
+            RequireSafe();
+        }
+        RequireSafe();
+    }
+
     internal void RequireSafe()
     {
         if (!IsSafe)
@@ -126,6 +145,19 @@ internal sealed class RouteContinuityGuard : IDisposable
             format.OnProperty("physical", key, pid);
             Check(format.Reason == Fault.SelectedFormatChanged, "Format event escaped latch.");
         }
+        using var missedNotification = new RouteContinuityGuard("virtual", "physical");
+        var stereo = NAudio.Wave.WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);
+        var epoch = new RouteFormatEpoch(stereo, stereo);
+        missedNotification.CheckFormat(epoch, stereo, stereo);
+        try
+        {
+            missedNotification.CheckFormat(epoch, stereo,
+                NAudio.Wave.WaveFormat.CreateIeeeFloatWaveFormat(44100, 2));
+            throw new Exception("Polled format drift allowed reconnect.");
+        }
+        catch (DefaultRenderRouteChangedException) { }
+        Check(missedNotification.Reason == Fault.SelectedFormatChanged,
+            "Polled format drift did not invalidate continuity.");
         using var racing = new RouteContinuityGuard("virtual", "physical");
         Parallel.Invoke(() => racing.OnDefaultChanged(DataFlow.Render),
             () => racing.OnDeviceChanged("virtual"),

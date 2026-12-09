@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 405,
+  "tracked_files_total": 406,
   "classified_files_total": 401,
   "docs_content_inspected": 131,
   "large_docs_skipped": 1,
-  "excluded_reports": 4,
+  "excluded_reports": 5,
   "roles": {
     "agent": 9,
     "asset": 10,
@@ -26,7 +26,7 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 7,
-  "inventory_fingerprint": "5bb5d5753a5e0ce190539c8336c99b17d9359e1dbd98c1e93bdeb92bdba10fc9",
+  "inventory_fingerprint": "f7472928c99cf835cc7ccc3bf0d5de1e0d03b7f1379cbf6633328839b6b64f05",
   "evidence_fingerprint": "3b7a3f3c97108b73decd3a80ba7a019695aa8ef3d878ac1a7759fb9f5fbffc9a",
   "untracked_audited": false,
   "ignored_audited": false,

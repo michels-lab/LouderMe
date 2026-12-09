@@ -89,3 +89,17 @@ Assert-Rejected -Reason 'RMS higher than peak' -BridgeOutput ($goodOut.Replace('
 Assert-Rejected -Reason 'clipped peak' -BridgeOutput ($goodOut.Replace('peak=0.03400','peak=1.10000'))
 Assert-Rejected -Reason 'silence despite PASS' -BridgeOutput ($goodOut.Replace('RMS=0.01200','RMS=0.00000'))
 Write-Host "PASS: valid source+physical evidence and $script:rejected adversarial false positives rejected (no hardware)."
+
+$expected = ('a' * 64)
+$marker = "EXTERNAL_APP_DEFAULT_MULTIMEDIA_SHA256=$expected"
+$selected = "$marker`r`n$goodSource"
+[void](Test-LouderMePositiveSourceRoute -ExitCode 0 -StdOut $goodOut -StdErr '' -SourceExitCode 0 -SourceStdOut $selected -SourceStdErr '' -ExpectedDefaultSourceHash $expected)
+foreach ($bad in @($goodSource, $selected.Replace($expected, ('b' * 64)), "$marker`n$selected",
+                   $selected.Replace($expected, $expected.ToUpperInvariant()))) {
+  $rejected = $false
+  try { [void](Test-LouderMePositiveSourceRoute -ExitCode 0 -StdOut $goodOut -StdErr '' -SourceExitCode 0 -SourceStdOut $bad -SourceStdErr '' -ExpectedDefaultSourceHash $expected) }
+  catch { $rejected = $true }
+  if (-not $rejected) { throw 'False default-selected source receipt accepted.' }
+}
+Assert-Rejected -Reason 'default receipt cannot masquerade as explicit source' -ToneOutput $selected
+Write-Host 'PASS: independent OS-default source marker required; five adversarial scope/identity cases rejected.'

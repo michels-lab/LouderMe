@@ -87,11 +87,13 @@ $bridge = $null
 $source = $null
 $bridgeLines = [Collections.Generic.List[string]]::new()
 try {
-  $bridge = Start-LouderMeLabChild -Executable 'dotnet' -DeferStdOutDrain -Arguments @(
+  $bridgeArgs = @(
     $BridgeDll, '--probe-app-route', '--source-id', $VirtualEndpointId,
     '--output-id', $PhysicalEndpointId, '--boost', "$BoostPercent",
     '--confirm-experimental'
   )
+  if ($ExpectedDefaultRoles) { $bridgeArgs += @('--expected-default-roles', $ExpectedDefaultRoles) }
+  $bridge = Start-LouderMeLabChild -Executable 'dotnet' -DeferStdOutDrain -Arguments $bridgeArgs
   # These are real lines from the separately running bridge; do not infer
   # readiness from a PID or from the presence of a Windows sound icon.
   $ready = $false
@@ -139,7 +141,8 @@ try {
     Write-Host "PASS: $ControlPhase negative control proved virtual and physical listeners reject missing source PCM."
     return
   }
-  Assert-RequestedDefaultRoles
+  # Bridge pins the approved tuple before opening audio and latches route
+  # changes. Avoid another process startup in the five-second audio window.
   $sourceSelection = if ($ExpectedDefaultRoles) { '--expected-default-id' } else { '--device-id' }
   $source = Start-LouderMeLabChild -Executable 'dotnet' -Arguments @(
     $IndependentToneDll, $sourceSelection, $VirtualEndpointId, '--external-app-source',

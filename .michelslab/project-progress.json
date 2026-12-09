@@ -8,9 +8,9 @@
   "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 33,
-  "current_phase": "#206 and P0 #207 integrated after 3/3 exact CI SUCCESS each; Windows revision-safe settings, guarded neutral import and ordinary managed audio apply verified in hosted Windows. Signed VM/physical audio/EQ/rollback and actual stable updates pending.",
+  "current_phase": "#208 native seven-band selective direct EQ and stricter independent PCM evidence candidate; first candidate native Windows/Linux and 21 actual managed/native numeric cases PASS, follow-up WDK stale fixture count corrected; final exact CI 48382885173 in_progress; 48382884936 in_progress; 48382884991 in_progress; 48382884993 in_progress. Signed VM/external-app EQ/physical audio and stable updates pending.",
   "source_merge_sha": "a10be517519b625d6aad5093c5ff33ee1a5afbde",
-  "candidate_source_sha": "2e8f45cd6b14b3886709f3beb810355f7445d342",
+  "candidate_source_sha": "063c8e817e0493168b071fb49e7eef475fc0076b",
   "owner_acceptance": false,
   "milestones": [
     {
@@ -268,9 +268,20 @@
         "https://github.com/michels-lab/LouderMe/actions/runs/48366978981",
         "https://github.com/michels-lab/LouderMe/actions/runs/48366979025",
         "https://github.com/michels-lab/LouderMe/actions/runs/48366978995",
-        "https://github.com/michels-lab/LouderMe/commit/fabca5618a31104bb6142aba7b28163409764ceb"
+        "https://github.com/michels-lab/LouderMe/commit/fabca5618a31104bb6142aba7b28163409764ceb",
+        "https://github.com/michels-lab/LouderMe/pull/208",
+        "https://github.com/michels-lab/LouderMe/commit/063c8e817e0493168b071fb49e7eef475fc0076b",
+        "https://github.com/michels-lab/LouderMe/commit/d2a8bc13448bbf16b7e6fbf8af46931fc95b794d",
+        "https://github.com/michels-lab/LouderMe/commit/1a024b696d2b4fdeff47727f3925303cda1b609a",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48381466152/job/148580314239",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48381409609",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48382642373/job/148584648738",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48382885173",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48382884936",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48382884991",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48382884993"
       ],
-      "pending": "#205 and #206 integrated with 5/5 and 3/3 exact CI SUCCESS respectively. Native diagnostic bounded, close-safe and explicit selection; signed VM/physical PCM/EQ/rollback still pending."
+      "pending": "#208 native seven-band selective direct EQ and stricter independent PCM evidence candidate; first candidate native Windows/Linux and 21 actual managed/native numeric cases PASS, follow-up WDK stale fixture count corrected; final exact CI 48382885173 in_progress; 48382884936 in_progress; 48382884991 in_progress; 48382884993 in_progress. Signed VM/external-app EQ/physical audio and stable updates pending."
     },
     {
       "id": "M12",
@@ -280,7 +291,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "synchronized",
-  "master_sync_reason": "Verified live master ef8c4e6cec62bfe8904964a5da89f9c180b36800; matching final integrated phase, merge, exact candidate and 4/12 progress.",
-  "next_action": "Windows-first: re-evaluate ready non-overlapping master tasks at fresh claim; native signed disposable VM and physical PCM/EQ/rollback, target update acceptance remain separate. Android feature/distribution hold."
+  "master_sync_status": "MASTER_SYNC_BLOCKED",
+  "master_sync_reason": "Child receipt committed; verify central row before declaring sync.",
+  "next_action": "Converge immutable #208 exact CI; inspect failure if any and merge only applicable green checks. Signed disposable VM and independent external-app EQ/physical gain/rollback and real stable updates remain separate. Android feature/distribution held."
 }

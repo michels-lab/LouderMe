@@ -25,6 +25,6 @@ internal object AudioRuntimeState {
         if (observedBoost.isRunning && live != null) live else saved.copy(
             status = if (saved.enabled) EqualizerStatus.READY else EqualizerStatus.DISABLED,
             implementation = "Waiting for audio engine",
-            message = if (saved.enabled) "EQ will apply when Global Boost is active." else "EQ is disabled.",
+            message = if (saved.enabled) "EQ will apply when Global Boost is active." else saved.message,
         )
 }

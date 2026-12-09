@@ -8,7 +8,7 @@ internal sealed class MainForm : Form
 {
     private readonly AudioDeviceController _audio = new();
     private readonly EqualizerApoEngine _apo = new();
-    private readonly DesktopAudioSettings _settings = DesktopSettingsStore.Load();
+    private DesktopAudioSettings _settings = DesktopSettingsStore.Load();
     private readonly DesktopUpdateService _updates = new();
 
     private readonly Label _deviceValue = new();
@@ -109,7 +109,8 @@ internal sealed class MainForm : Form
         if (_startupProbeRecoveryNotice is not null)
         {
             _engineStatus.ForeColor = Gold;
-            _engineStatus.Text = _startupProbeRecoveryNotice;
+            _engineStatus.Text = (_settings.RecoveryNotice is { } recovery
+                ? recovery + " " : "") + _startupProbeRecoveryNotice;
         }
         _deviceVolumeSyncTimer.Tick += (_, _) => SyncDeviceVolume();
         _deviceVolumeSyncTimer.Start();
@@ -1359,7 +1360,17 @@ internal sealed class MainForm : Form
         _boostApplyPending = false;
         _eqApplyTimer.Stop();
         _eqApplyPending = false;
-        DesktopSettingsStore.Save(_settings);
+        try { DesktopSettingsStore.Save(_settings); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A denied or failed save is not permission to apply the unsaved gain.
+            _settings = DesktopSettingsStore.Load();
+            LoadState();
+            _engineStatus.ForeColor = Gold;
+            _engineStatus.Text = "NOT APPLIED · Preferences could not be saved safely. " +
+                "Last readable settings restored to the controls; audio is not verified.";
+            return;
+        }
         if (_diagnosticRunning) return;
         var status = _apo.GetStatus(_settings);
 
@@ -1607,6 +1618,19 @@ internal sealed class MainForm : Form
     }
 
     private void RefreshEngineStatus()
+    {
+        try { RefreshEngineStatusCore(); }
+        finally
+        {
+            if (_settings.RecoveryNotice is { } notice)
+            {
+                _engineStatus.ForeColor = Gold;
+                _engineStatus.Text = notice + " " + _engineStatus.Text;
+            }
+        }
+    }
+
+    private void RefreshEngineStatusCore()
     {
         _outputPicker.Enabled = !_diagnosticRunning;
         _followDefaultOutput.Enabled = !_diagnosticRunning;

@@ -15,7 +15,19 @@ object EqualizerStateStore {
         val preset = (values["preset"] as? String)?.let {
             runCatching { EqualizerPreset.valueOf(it) }.getOrNull()
         }
-        val malformed = (values.containsKey("preset") && preset == null) ||
+        val rawGains = values["gains_db"] as? String
+        // The legacy parser is intentionally tolerant for display, but corrupt
+        // saved bands must not automatically enable an effect after restoration.
+        val malformedGains = rawGains?.let { raw ->
+            val tokens = raw.split(",")
+            tokens.size != EqualizerPresets.frequenciesHz.size ||
+                tokens.any { token ->
+                    val value = token.trim().toFloatOrNull()
+                    value == null || !value.isFinite() || value !in -10f..10f
+                }
+        } ?: (preset == EqualizerPreset.CUSTOM)
+        val malformed = malformedGains ||
+            (values.containsKey("preset") && preset == null) ||
             (values.containsKey("enabled") && values["enabled"] !is Boolean) ||
             (values.containsKey("gains_db") && values["gains_db"] !is String)
         val enabled = !malformed && (values["enabled"] as? Boolean ?: true)

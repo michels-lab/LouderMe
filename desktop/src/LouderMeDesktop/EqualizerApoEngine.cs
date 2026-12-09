@@ -66,7 +66,6 @@ internal sealed class EqualizerApoEngine
     // result when a read error could have hidden an active managed include.
     internal bool ManagedRouteIsNeutralForRestore()
     {
-        if (!Directory.Exists(InstallDirectory)) return true;
         string main;
         try { main = File.ReadAllText(MainConfigPath); }
         catch (FileNotFoundException) { return true; }

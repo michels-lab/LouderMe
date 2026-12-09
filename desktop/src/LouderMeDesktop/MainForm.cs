@@ -1019,7 +1019,12 @@ internal sealed class MainForm : Form
 
     private void ExportAudioPreferences()
     {
-        if (_diagnosticRunning || _boostApplyPending || _eqApplyPending) return;
+        if (_diagnosticRunning || _boostApplyPending || _eqApplyPending)
+        {
+            MessageBox.Show(this, "Finish the current audio edit or test before exporting.",
+                "LouderMe preferences", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
         using var dialog = new SaveFileDialog
         {
             Title = "Export audio preferences to a new file",
@@ -1044,7 +1049,12 @@ internal sealed class MainForm : Form
 
     private void ImportAudioPreferences()
     {
-        if (_diagnosticRunning || _boostApplyPending || _eqApplyPending) return;
+        if (_diagnosticRunning || _boostApplyPending || _eqApplyPending)
+        {
+            MessageBox.Show(this, "Finish the current audio edit or test before importing.",
+                "LouderMe preferences", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
         using var dialog = new OpenFileDialog
         {
             Title = "Open LouderMe audio preferences",

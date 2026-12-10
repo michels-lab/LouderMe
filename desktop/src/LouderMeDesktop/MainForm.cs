@@ -1964,7 +1964,9 @@ internal sealed class MainForm : Form
             "LouderMe needs one-time administrator permission to add its own " +
             "include to Equalizer APO's configuration and grant your Windows " +
             "account write access to LouderMe.txt ONLY. Existing APO settings " +
-            "are backed up; other audio settings are not replaced.\\n\\n" +
+            "are backed up; other audio settings are not replaced. If a disconnected " +
+            "LouderMe-generated gain file exists, it is archived and neutralized " +
+            "before linking. Your selected Boost/EQ is applied only after connection succeeds.\n\n" +
             "Windows will ask for approval. Continue?",
             "Connect LouderMe audio processing",
             MessageBoxButtons.YesNo, MessageBoxIcon.Question);

@@ -33,9 +33,10 @@ internal sealed class EqualizerApoEngine
 
         try
         {
-            var mainConfig = File.Exists(MainConfigPath)
-                ? File.ReadAllText(MainConfigPath)
-                : string.Empty;
+            if (!File.Exists(MainConfigPath))
+                return new(true, false, false, "NOT ACTIVE: use Connect Boost/EQ to link the audio configuration.");
+            using var main = new FileStream(MainConfigPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var mainConfig = Text(ReadConfig(main, MaxProbeMainBytes));
             int includes = EqualizerApoConfigBuilder.CountActiveIncludes(mainConfig);
             if (includes > 1)
                 return new(true, false, false,
@@ -46,10 +47,11 @@ internal sealed class EqualizerApoEngine
                     "NOT ACTIVE: LouderMe has no active Equalizer APO include. " +
                     "Use Connect Boost/EQ for one-time Windows permission setup.");
 
+            using var managed = new FileStream(LouderMeConfigPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var actual = Text(ReadBounded(managed, MaxProbeManagedBytes));
             if (settings is not null)
             {
                 var expected = EqualizerApoConfigBuilder.Build(settings);
-                var actual = File.ReadAllText(LouderMeConfigPath);
                 if (!NormalizeNewlines(actual).Equals(
                     NormalizeNewlines(expected), StringComparison.Ordinal))
                     return new(true, true, false,
@@ -312,6 +314,7 @@ internal sealed class EqualizerApoEngine
                 throw new IOException("Neutral APO configuration creation failed.");
         }
         byte[] baseline;
+        bool neutralize = false;
         using (var read = new FileStream(LouderMeConfigPath, FileMode.Open,
                    FileAccess.Read, FileShare.Read))
         {
@@ -319,16 +322,36 @@ internal sealed class EqualizerApoEngine
             string managed = Text(baseline);
             if (managed.Contains(DiagnosticMarker, StringComparison.Ordinal))
                 throw new InvalidOperationException("Recover the pending LouderMe audio test before connecting.");
-            if (includes == 0 && NormalizeNewlines(managed) != NormalizeNewlines(Text(neutral)))
-                throw new InvalidOperationException("Disconnected LouderMe.txt is not neutral. Preserve it and resolve the old configuration before reconnecting.");
+            neutralize = includes == 0 && NormalizeNewlines(managed) != NormalizeNewlines(Text(neutral));
+            if (neutralize && !EqualizerApoConfigBuilder.IsGeneratedConfiguration(managed))
+                throw new InvalidOperationException("Disconnected LouderMe.txt contains unrecognized filters. Inspect it manually; no existing audio file was overwritten.");
         }
         // Do not link a stale amplified file or link before permissions succeed.
         grantManagedWrite();
         using var verified = new FileStream(LouderMeConfigPath, FileMode.Open,
-            FileAccess.Read, FileShare.Read);
+            neutralize ? FileAccess.ReadWrite : FileAccess.Read, FileShare.Read);
         if (!ReadBounded(verified, MaxProbeManagedBytes).AsSpan().SequenceEqual(baseline))
             throw new IOException("Managed APO configuration changed during connection.");
         if (includes == 1) return;
+        if (neutralize)
+        {
+            // Archive only an exact generated profile after connection consent.
+            string archive = LouderMeConfigPath + ".disconnected-" +
+                Convert.ToHexString(SHA256.HashData(baseline)).ToLowerInvariant() + ".bak";
+            if (!File.Exists(archive))
+            {
+                using var saved = new FileStream(archive, FileMode.CreateNew,
+                    FileAccess.ReadWrite, FileShare.Read);
+                saved.Write(baseline);
+                saved.Flush(flushToDisk: true);
+            }
+            using var savedRead = new FileStream(archive, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (!ReadBounded(savedRead, MaxProbeManagedBytes).AsSpan().SequenceEqual(baseline))
+                throw new IOException("Previous disconnected profile backup did not verify.");
+            ReplaceConfig(verified, baseline, neutral, MaxProbeManagedBytes);
+            // If linking later fails, stay neutral/disconnected with the exact
+            // old content archived; never reactivate it automatically.
+        }
 
         string updated = EqualizerApoConfigBuilder.EnsureInclude(existing);
         if (!updated.StartsWith(existing, StringComparison.Ordinal))
@@ -456,8 +479,9 @@ internal sealed class EqualizerApoEngine
             if (engine.GetStatus(settings).Installed)
                 throw new InvalidOperationException("Missing APO was reported installed.");
             Directory.CreateDirectory(engine.ConfigDirectory);
-            File.WriteAllText(engine.MainConfigPath,
-                "# Existing third-party filters\n# Include: LouderMe.txt\n");
+            File.WriteAllBytes(engine.MainConfigPath,
+                new UTF8Encoding(true).GetPreamble().Concat(
+                    StrictUtf8.GetBytes("# Existing third-party filters\n# Include: LouderMe.txt\n")).ToArray());
             var initial = engine.GetStatus(settings);
             if (!initial.Installed || initial.Configured ||
                 EqualizerApoConfigBuilder.HasActiveInclude(
@@ -694,18 +718,37 @@ internal sealed class EqualizerApoEngine
             if (File.ReadAllText(engine.MainConfigPath) != duplicate ||
                 !File.ReadAllBytes(engine.LouderMeConfigPath).AsSpan().SequenceEqual(lastManaged))
                 throw new InvalidOperationException("Duplicate rejection modified files.");
-            // Unlinked old high-gain config must remain unlinked, not be
-            // reactivated by an otherwise successful permission grant.
+            // Permission failure preserves disconnected gain; foreign filters
+            // remain untouched. Exact generated gain can be archived and reset.
             File.WriteAllBytes(engine.MainConfigPath, disconnected);
             try
             {
-                engine.ConnectConfig(() => throw new Exception("Grant called for unsafe old gain"));
-                throw new Exception("Disconnected high-gain file was linked.");
+                engine.ConnectConfig(() => throw new IOException("Denied reconnect"));
+                throw new Exception("Denied reconnect reported success.");
             }
-            catch (InvalidOperationException) { }
+            catch (IOException) { }
             if (!File.ReadAllBytes(engine.MainConfigPath).AsSpan().SequenceEqual(disconnected) ||
                 !File.ReadAllBytes(engine.LouderMeConfigPath).AsSpan().SequenceEqual(lastManaged))
-                throw new InvalidOperationException("Unsafe reconnect changed prior files.");
+                throw new InvalidOperationException("Denied reconnect changed prior files.");
+            File.AppendAllText(engine.LouderMeConfigPath, "# foreign filter\n");
+            byte[] foreign = File.ReadAllBytes(engine.LouderMeConfigPath);
+            try
+            {
+                engine.ConnectConfig(() => throw new Exception("Grant called for foreign config"));
+                throw new Exception("Foreign disconnected file was linked.");
+            }
+            catch (InvalidOperationException) { }
+            if (!File.ReadAllBytes(engine.LouderMeConfigPath).AsSpan().SequenceEqual(foreign))
+                throw new InvalidOperationException("Foreign filter was overwritten.");
+            File.WriteAllBytes(engine.LouderMeConfigPath, lastManaged);
+            engine.ConnectConfig(() => { });
+            string archive = engine.LouderMeConfigPath + ".disconnected-" +
+                Convert.ToHexString(SHA256.HashData(lastManaged)).ToLowerInvariant() + ".bak";
+            if (!File.ReadAllBytes(archive).AsSpan().SequenceEqual(lastManaged) ||
+                !engine.ManagedRouteIsNeutralForRestore() ||
+                !engine.GetStatus(neutral).MatchesSettings)
+                throw new InvalidOperationException("Explicit reconnect did not preserve and neutralize the old gain.");
+
             Console.WriteLine("PASS: consent-only APO linking, ACL failure, byte-preserving rollback, duplicate refusal and disconnected gain safety.");
         }
         finally

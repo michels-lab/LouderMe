@@ -17,6 +17,9 @@ internal sealed class DesktopAudioSettings
     internal string? RecoveryNotice { get; set; }
     // Exact on-disk snapshot, not a portable field or an activation flag.
     internal string? PersistedRevision { get; set; }
+    // Repair previews bind ALL three generations, including a healthy
+    // primary whose backups are damaged. Ordinary edits remain primary-based.
+    internal string? RecoveryRevision { get; set; }
 }
 
 internal static class DesktopSettingsStore
@@ -124,16 +127,21 @@ internal static class DesktopSettingsStore
         return candidate.State.ToString() + ":" + hash;
     }
 
+    private static string AllGenerationsRevision(Candidate primary, Candidate latest, Candidate older) =>
+        RevisionOf(primary) + "|" + RevisionOf(latest) + "|" + RevisionOf(older);
+
     private static string SnapshotRevision(Candidate primary, Candidate latest, Candidate older) =>
         primary.State == ReadState.Valid ? RevisionOf(primary) :
-            RevisionOf(primary) + "|" + RevisionOf(latest) + "|" + RevisionOf(older);
+            AllGenerationsRevision(primary, latest, older);
 
     private static void RequireCurrent(DesktopAudioSettings settings, Candidate primary,
         Candidate latest, Candidate older)
     {
         if (settings.PersistedRevision is null ||
             !string.Equals(settings.PersistedRevision, SnapshotRevision(primary, latest, older),
-                StringComparison.Ordinal))
+                StringComparison.Ordinal) ||
+            (settings.RecoveryRevision is { } repair &&
+                !string.Equals(repair, AllGenerationsRevision(primary, latest, older), StringComparison.Ordinal)))
             throw new SettingsRevisionConflictException();
     }
 
@@ -172,6 +180,9 @@ internal static class DesktopSettingsStore
                 // recovery copies even if the owner never changes a slider.
                 TrySeedMissingGenerations(path, primary);
                 primary.Settings!.PersistedRevision = RevisionOf(primary);
+                if (primary.Settings.RecoveryNotice is not null)
+                    primary.Settings.RecoveryRevision = AllGenerationsRevision(primary,
+                        ReadCandidate(RecoveryPath(path, 1)), ReadCandidate(RecoveryPath(path, 2)));
                 return primary.Settings;
             }
             var latest = ReadCandidate(RecoveryPath(path, 1));
@@ -189,6 +200,7 @@ internal static class DesktopSettingsStore
                     ? "Preferences damaged or missing; no valid recovery copy. Original preserved."
                     : "Preferences recovered from a validated local copy; original preserved.");
             result.PersistedRevision = SnapshotRevision(primary, latest, older);
+            result.RecoveryRevision = AllGenerationsRevision(primary, latest, older);
             return result;
         }
     }
@@ -246,12 +258,14 @@ internal static class DesktopSettingsStore
     internal static DesktopAudioSettings PrepareLocalRepair(DesktopAudioSettings observed)
     {
         ArgumentNullException.ThrowIfNull(observed);
-        if (observed.RecoveryNotice is null || observed.PersistedRevision is null)
+        if (observed.RecoveryNotice is null || observed.PersistedRevision is null ||
+            observed.RecoveryRevision is null)
             throw new InvalidOperationException("No inspected preference recovery requires repair.");
         var safe = Normalize(observed);
         safe.BoostEnabled = false;
         safe.EqualizerEnabled = false;
         safe.PersistedRevision = observed.PersistedRevision;
+        safe.RecoveryRevision = observed.RecoveryRevision;
         safe.RecoveryNotice = observed.RecoveryNotice;
         return safe;
     }
@@ -452,6 +466,7 @@ internal static class DesktopSettingsStore
             {
                 if (requireRevision) settings.PersistedRevision = RevisionOf(current);
                 settings.RecoveryNotice = null; // all three live generations verified
+                settings.RecoveryRevision = null;
                 return;
             }
 
@@ -509,6 +524,7 @@ internal static class DesktopSettingsStore
                     throw new IOException("Preferences publication could not be verified.");
                 if (requireRevision) settings.PersistedRevision = RevisionOf(committed);
                 settings.RecoveryNotice = null; // do not display a stale recovery failure after repair
+                settings.RecoveryRevision = null;
             }
             finally { CleanupStage(primaryStage); }
         }
@@ -776,6 +792,36 @@ internal static class DesktopSettingsStore
             catch (SettingsRevisionConflictException) { staleRejected = true; }
             if (!staleRejected || !File.ReadAllBytes(repeated).AsSpan().SequenceEqual(firstDamage))
                 throw new InvalidOperationException("Stale local repair overwrote a newer disk snapshot.");
+
+            // With a valid primary, normal revisions intentionally ignore
+            // backup rotation. Repair consent must still bind the *damaged*
+            // generations, or a newer backup could be overwritten.
+            string backupOnly = Path.Combine(root, "backup-only-repair", "desktop-settings.json");
+            SaveToPath(backupOnly, old);
+            SaveToPath(backupOnly, next);
+            SaveToPath(backupOnly, third);
+            var backupPath = RecoveryPath(backupOnly, 1);
+            File.WriteAllBytes(backupPath, firstBackupDamage);
+            var backupPreview = LoadFromPath(backupOnly);
+            var backupRepair = PrepareLocalRepair(backupPreview);
+            byte[] primaryBefore = File.ReadAllBytes(backupOnly);
+            File.WriteAllBytes(backupPath, secondBackupDamage);
+            bool staleBackupRejected = false;
+            try { SaveImportedAtPath(backupOnly, backupRepair, () => true); }
+            catch (SettingsRevisionConflictException) { staleBackupRejected = true; }
+            if (!staleBackupRejected ||
+                !File.ReadAllBytes(backupOnly).AsSpan().SequenceEqual(primaryBefore) ||
+                !File.ReadAllBytes(backupPath).AsSpan().SequenceEqual(secondBackupDamage) ||
+                File.Exists(backupPath + ".unreadable"))
+                throw new InvalidOperationException("Valid-primary repair consent ignored a changed backup.");
+            backupRepair = PrepareLocalRepair(LoadFromPath(backupOnly));
+            SaveImportedAtPath(backupOnly, backupRepair, () => true);
+            if (backupRepair.RecoveryRevision is not null ||
+                backupRepair.RecoveryNotice is not null ||
+                LoadFromPath(backupOnly).BoostEnabled ||
+                LoadFromPath(backupOnly).EqualizerEnabled ||
+                !File.ReadAllBytes(backupPath + ".unreadable").AsSpan().SequenceEqual(secondBackupDamage))
+                throw new InvalidOperationException("Fresh backup-only repair failed.");
 
             // Repeated identical corruption is deduplicated, even when an
             // interruption occurs after archiving but before primary commit.

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 420,
-  "classified_files_total": 415,
-  "docs_content_inspected": 141,
+  "tracked_files_total": 421,
+  "classified_files_total": 416,
+  "docs_content_inspected": 142,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 7,
     "config": 23,
-    "document": 133,
+    "document": 134,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
@@ -21,10 +21,12 @@
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {},
-  "finding_total": 0,
-  "inventory_fingerprint": "0dcfedfb6f6e08a0c8c75319d639f0b33dd24a7dda8e2fd624d833a240369baf",
-  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1
+  },
+  "finding_total": 1,
+  "inventory_fingerprint": "df82cd18d261d982d4471da912a9994c7d980eb63ce9d2aa23f28c86388016a2",
+  "evidence_fingerprint": "40344c80e67fa82a2e426ba4a7428dad91efcbbb11bc4812d75b84cdeb8fa12b",
   "files": [
     {
       "path": ".gitattributes",
@@ -234,7 +236,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "c3adad58e38a46415448ded782023c743755b8f9"
+      "blob": "63ae6dc9ba0f3986d7aeb5a410dd14f04f8db079"
     },
     {
       "path": ".michelslab/project.yml",
@@ -1039,7 +1041,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "4e0abbd0d9ac51c60f9788226ab90fc9835a87e9"
+      "blob": "9dfadf5d66aaa83a4a0b28832818a60b637cd71f"
     },
     {
       "path": "desktop/src/LouderMeDesktop/Assets/MichelDuarte.jpg",
@@ -1179,14 +1181,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b1767065ff48eb3882152565c3c8bdb8659d0af1"
+      "blob": "c8862a565a6adbfd764cac477e413a962a392b8a"
     },
     {
       "path": "desktop/src/LouderMeDesktop/EqualizerApoEngine.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "579a76504fad3b4cfe7ab1f6acb9dc1c5e544550"
+      "blob": "f9630672e1f44bd9dc26b03fdcf3abf177f0c0c8"
     },
     {
       "path": "desktop/src/LouderMeDesktop/EqualizerCommitPolicy.cs",
@@ -1214,7 +1216,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "303a4403975cbf3928f129c36381f09882be7666"
+      "blob": "7cabe9de8c8854a776fdcc8ec6d12b665b020fd6"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteControlProtocol.cs",
@@ -2034,6 +2036,13 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "75b8de105ea64fb17e251a98f2b482ebb45eb3a3"
+    },
+    {
+      "path": "docs/audits/GRANADA_2026-12-09_WINDOWS_APO_CONSENT_TRANSACTION.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "53cf6b1274c85d1a991b2721b90c1e570e25f906"
     },
     {
       "path": "docs/audits/GRANADA_2026-12-09_WINDOWS_LISTENING_SAFETY.md",
@@ -2932,7 +2941,17 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [],
+  "findings": [
+    {
+      "id": "f05af7a92161bbca",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "PROJECT_LOG.md",
+      "observation": "5 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, desktop/src/LouderMeDesktop/ApoListeningProbe.cs, desktop/src/LouderMeDesktop/EqualizerApoConfigBuilder.cs, desktop/src/LouderMeDesktop/EqualizerApoEngine.cs, desktop/src/LouderMeDesktop/MainForm.cs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    }
+  ],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

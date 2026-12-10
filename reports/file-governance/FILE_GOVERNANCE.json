@@ -21,10 +21,12 @@
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {},
-  "finding_total": 0,
-  "inventory_fingerprint": "141ca1e9524f60168e8833ddd87d313fa90c2f1734da66598ea89504e6cc7e58",
-  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1
+  },
+  "finding_total": 1,
+  "inventory_fingerprint": "228fe9165d77a4fbc86deb454d36ce8230120989d5828a79728393764470d78b",
+  "evidence_fingerprint": "a498722674fc86b434f57a751930214fd43c61cd096cbf1336a6064af326495a",
   "files": [
     {
       "path": ".gitattributes",
@@ -234,7 +236,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "9a62ebef02c110a7347d45e9f768ba088b9ceef6"
+      "blob": "a9145d3edc76315acb97ce89e8b61febe45b6503"
     },
     {
       "path": ".michelslab/project.yml",
@@ -276,14 +278,14 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "80a6a7454293be0f8cb1c57f2e83774fa74522aa"
+      "blob": "f8c4a4356128ddac0d134b7169e7535e94f21ddd"
     },
     {
       "path": "README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "3a3fff391f74116856b29b10da648ca25e0abd93"
+      "blob": "1c9d00852f3b64057a186263247ae8199a504ddf"
     },
     {
       "path": "app/build.gradle.kts",
@@ -1130,7 +1132,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "9e2ab3c5a1352f2a4012ee2ef3cf328d8866d808"
+      "blob": "93f63bed54fbad631f26eef2d9ad1674098c4779"
     },
     {
       "path": "desktop/src/LouderMeDesktop/DesktopUpdateService.cs",
@@ -1144,7 +1146,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "43a2fdc887a41aa4f85b329f42e727cdd9546eb4"
+      "blob": "97fdca86b6e8a6ae2d3b1298b4be558ee7ce76dc"
     },
     {
       "path": "desktop/src/LouderMeDesktop/DeveloperAudit.cs",
@@ -1312,7 +1314,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "5d8ce03bb56aa06fc595656f12f4680e7ee963b1"
+      "blob": "54aa606d0844300a50dc901b6b06e0ed3f6a42fe"
     },
     {
       "path": "desktop/src/LouderMeDesktop/SplashForm.cs",
@@ -1473,7 +1475,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "a8a62f904993ae078b1517d66c5d8c5721b7951c"
+      "blob": "5bc0004dc19b389710049055055fae640c39e9bd"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -2988,7 +2990,17 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [],
+  "findings": [
+    {
+      "id": "0d186d8da9ecc13a",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "PROJECT_LOG.md",
+      "observation": "3 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs, desktop/src/LouderMeDesktop/DesktopUpdateSession.cs, desktop/src/LouderMeDesktop/Program.cs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    }
+  ],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

@@ -1,5 +1,19 @@
 # LouderMe — project progress (2026-12-10 Monterrey)
 
+**33% → 33% (4/12).** Windows first; stable Windows 0.1.22 / Android 0.1.15 unchanged. #227 integrated aa31b0a3 (5/5 CI); combined #229/#230 integrated c85d55b9 after 4/4 exact CI, including native DSP, WDK, MSIX and Android. #231 491c98ef repeatable local repair with all-generation consent and read-only inspection on integrated DSP base; #232 f6d65857 shared updater state across Home/About. #231 0/3 exact-head workflows SUCCESS; #232 1/3 exact-head workflows SUCCESS. Physical signed VM, external-app gain/EQ/rollback, owner direct A/B and actual target preference/upgrade acceptance remain open.
+
+## 2026-12-10 Monterrey — combined DSP integration checkpoint
+
+**33% → 33% (4/12).** Windows first; stable Windows 0.1.22 / Android 0.1.15 unchanged. #227 integrated aa31b0a3 (5/5 CI); combined #229/#230 integrated c85d55b9 after 4/4 exact CI, including native DSP, WDK, MSIX and Android. #231 491c98ef repeatable local repair with all-generation consent and read-only inspection on integrated DSP base; #232 f6d65857 shared updater state across Home/About. #231 0/3 exact-head workflows SUCCESS; #232 1/3 exact-head workflows SUCCESS. Physical signed VM, external-app gain/EQ/rollback, owner direct A/B and actual target preference/upgrade acceptance remain open.
+
+- Combined #229 head `84a9c6d463df63cf3302aa979ed2b12bb5ba6675` passed all four exact workflows, including WDK 48658214734. Merged as `c85d55b96d5e8a3c2e8867ae2d70f4e40e21aa6c`. Tested merge b8404a0 differs from integrated merge only by progress/docs/file-governance. #230 closed as merged through ancestry (behind 0). No signed driver installation or physical acceptance.
+- #231 refreshed without force to `491c98ef2468f9dc645fa0113aeb1e8744618532` before queued CI started, copying the exact two preference-repair blobs onto the integrated DSP tree; #232 already has active CI and is not reset. #231 0/3 exact-head workflows SUCCESS; #232 1/3 exact-head workflows SUCCESS. No release or new Android features. Converge #231/#232 exact CI and current product tree; verify Windows installed/portable, signed authorized VM and physical audio/upgrade acceptance. Distribution remains standby.
+- Central dashboard consistency recheck now permits a targeted LouderMe row reconciliation; master write not yet claimed.
+
+Evidence: [1](https://github.com/michels-lab/LouderMe/commit/c85d55b96d5e8a3c2e8867ae2d70f4e40e21aa6c) · [2](https://github.com/michels-lab/LouderMe/commit/491c98ef2468f9dc645fa0113aeb1e8744618532) · [3](https://github.com/michels-lab/LouderMe/actions/runs/48658214734) · [4](https://github.com/michels-lab/LouderMe/actions/runs/48661815201) · [5](https://github.com/michels-lab/LouderMe/actions/runs/48661815057) · [6](https://github.com/michels-lab/LouderMe/actions/runs/48661815085) · [7](https://github.com/michels-lab/LouderMe/actions/runs/48660856117) · [8](https://github.com/michels-lab/LouderMe/actions/runs/48660856089) · [9](https://github.com/michels-lab/LouderMe/actions/runs/48660856200)
+
+---
+
 **33% → 33% (4/12).** Windows first; stable Windows 0.1.22 / Android 0.1.15 unchanged. #227 integrated aa31b0a3 (5/5 CI). Combined DSP #229 84a9c6d4 includes #230 19ea90d6 and integrated ring; native C++/C# Windows CI PASS, MSIX/Android PASS. #231 939bca24 repeatable preference repair with all-generation consent fence and read-only locked preview. #232 f6d65857 shared updater session drives both Home/About views. #229 4/4 exact-head workflows SUCCESS; #230 4/4 exact-head workflows SUCCESS; #231 0/3 exact-head workflows SUCCESS; #232 0/3 exact-head workflows SUCCESS. Signed disposable VM, physical independent external-app gain/EQ/rollback, owner direct A/B and actual target preference/upgrade acceptance remain open.
 
 ## 2026-12-10 Monterrey — Granada: combined DSP proof, immutable repair preview and shared Windows updater view state

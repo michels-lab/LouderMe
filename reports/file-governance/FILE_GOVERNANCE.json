@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 419,
-  "classified_files_total": 414,
-  "docs_content_inspected": 140,
+  "tracked_files_total": 420,
+  "classified_files_total": 415,
+  "docs_content_inspected": 141,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 7,
     "config": 23,
-    "document": 132,
+    "document": 133,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
@@ -21,10 +21,12 @@
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {},
-  "finding_total": 0,
-  "inventory_fingerprint": "4e8127b28f5cc52a7613f0359420bdfd6e3ca8da65396eb0438c8ada9b96901f",
-  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1
+  },
+  "finding_total": 1,
+  "inventory_fingerprint": "5ddf8f91bf28d95a48a36857b5a250584e603f83dc8f137f4e0d837c8ba81717",
+  "evidence_fingerprint": "e3649373f26c8ca88b0bf72c97d842a49bdc7f8aa6728a211716092be703fb65",
   "files": [
     {
       "path": ".gitattributes",
@@ -234,7 +236,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "197217652d594d33befdf5972bec1722471504c1"
+      "blob": "2188229573c9aa2bfdc02495d25ecdbc8a4798c6"
     },
     {
       "path": ".michelslab/project.yml",
@@ -1417,7 +1419,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "55e0984f91d7647c87ad8c8b40c891ac128c857d"
+      "blob": "0f106a27fc7ae747cfba043157d3db4a71e9b722"
     },
     {
       "path": "docs/PLAY_STORE_READINESS.md",
@@ -2015,6 +2017,13 @@
       "blob": "ce5a9830d532e020d6ed5dd3ffcc3ab978e933f7"
     },
     {
+      "path": "docs/audits/GRANADA_2026-12-09_NATIVE_LINKED_LIMITER.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "dbcdf35b80761750355423030c3d781e336d4e42"
+    },
+    {
       "path": "docs/audits/GRANADA_2026-12-09_NATIVE_PCM_RECEIPT_INTEGRITY.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -2180,7 +2189,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "972187044c59009abcf56b88712b6e4dbe8505c7"
+      "blob": "f62cd0a2baf1ffcc7b7bb1a5d4b92a2430cddc12"
     },
     {
       "path": "native/audio-engine/include/louderme/AudioEngineC.h",
@@ -2194,7 +2203,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "769271db326cbc5f466a4939afa3713f273eba3f"
+      "blob": "4a5384799255b3c2f85da932c1709bdeed031fba"
     },
     {
       "path": "native/audio-engine/src/AudioEngineC.cpp",
@@ -2208,14 +2217,14 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "db404d32da3234a87e4300b3df681b0515ce97cd"
+      "blob": "85e98725a5253307ef834dbf5f1ceafaf6a73100"
     },
     {
       "path": "native/audio-engine/tests/AudioEngineTests.cpp",
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a5c161eefefb13ab7ff05cde24d6cc2d2ada9869"
+      "blob": "84cb383b53eaba3ec3af5dae2b5179737284b9c2"
     },
     {
       "path": "native/independent-tone/LouderMeIndependentTone.csproj",
@@ -2925,7 +2934,17 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [],
+  "findings": [
+    {
+      "id": "4cb084d370456879",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "PROJECT_LOG.md",
+      "observation": "5 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, native/audio-engine/include/louderme/AudioEngine.hpp, native/audio-engine/src/AudioEngine.cpp, native/audio-engine/tests/AudioEngineCAbiTests.cpp, native/audio-engine/tests/AudioEngineTests.cpp",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    }
+  ],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

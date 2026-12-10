@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 419,
-  "classified_files_total": 414,
-  "docs_content_inspected": 140,
+  "tracked_files_total": 420,
+  "classified_files_total": 415,
+  "docs_content_inspected": 141,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 7,
     "config": 23,
-    "document": 132,
+    "document": 133,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
@@ -21,10 +21,12 @@
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {},
-  "finding_total": 0,
-  "inventory_fingerprint": "4e8127b28f5cc52a7613f0359420bdfd6e3ca8da65396eb0438c8ada9b96901f",
-  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1
+  },
+  "finding_total": 1,
+  "inventory_fingerprint": "5ddf8f91bf28d95a48a36857b5a250584e603f83dc8f137f4e0d837c8ba81717",
+  "evidence_fingerprint": "e3649373f26c8ca88b0bf72c97d842a49bdc7f8aa6728a211716092be703fb65",
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

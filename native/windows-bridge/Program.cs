@@ -28,7 +28,7 @@ internal static class Program
         }
         return new RoutePreflight.Endpoint(
             device.ID, device.FriendlyName, mixFormat,
-            device.State == DeviceState.Active);
+            device.State == DeviceState.Active, OwnedVirtualEndpoint.Inspect(device));
     }
 
     private static int Main(string[] args) => Run(args);
@@ -115,6 +115,7 @@ internal static class Program
             }
             if (args.Contains("--check-route-preflight"))
             {
+                OwnedVirtualEndpoint.RunSelfTests();
                 RoutePreflight.RunSelfTests();
                 RouteFormatEpoch.RunSelfTests();
                 DefaultRenderRouteFence.RunSelfTests();
@@ -183,6 +184,21 @@ internal static class Program
                 return 0;
             }
             var devices = enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active);
+            if (args.Contains("--resolve-owned-lab-endpoint"))
+            {
+                if (args.Length != 2 || args[0] != "--resolve-owned-lab-endpoint" ||
+                    args[1].Length != 64 || args[1].Any(c => !(c is >= '0' and <= '9' or >= 'a' and <= 'f')))
+                    throw new ArgumentException("Expected exact owned LAB root instance hash.");
+                var matches = devices.Where(x => x.State == DeviceState.Active &&
+                    OwnedVirtualEndpoint.Inspect(x) is { Type: OwnedVirtualEndpoint.Kind.OwnedLab } identity &&
+                    identity.RootHash == args[1]).Take(2).ToArray();
+                if (matches.Length != 1)
+                    throw new InvalidOperationException("Exact owned LAB render endpoint missing or ambiguous.");
+                // Only the private VM runner consumes this opaque endpoint ID.
+                Console.WriteLine(matches[0].ID);
+                return 0;
+            }
+
             if (args.Contains("--list-devices"))
             {
                 foreach (var device in devices)
@@ -376,6 +392,17 @@ internal static class Program
                 throw new NotSupportedException(
                     "Experimental route preflight " + routePreflight.Code + ": " +
                     routePreflight.Explanation);
+            var sourceIdentity = OwnedVirtualEndpoint.RequireSource(source);
+            var sinkIdentity = OwnedVirtualEndpoint.Inspect(physical);
+            if (sinkIdentity.Type != OwnedVirtualEndpoint.Kind.Other)
+                throw new IOException("Selected output PnP identity is unavailable or owned virtual.");
+            void VerifyPnpRoute()
+            {
+                OwnedVirtualEndpoint.RequireSameSource(source, sourceIdentity);
+                if (OwnedVirtualEndpoint.Inspect(physical) != sinkIdentity)
+                    throw new IOException("Selected output PnP identity is unavailable or owned virtual.");
+            }
+            VerifyPnpRoute();
 
             // A default-role switch while this bridge routes virtual PCM
             // can bypass DSP or produce direct + processed audio at once.
@@ -738,6 +765,7 @@ internal static class Program
                 // pinned default-role tuple immediately before playback so
                 // a mid-initialization switch never starts bridge audio.
                 defaultRouteFence.VerifyOrPin(enumerator);
+                VerifyPnpRoute();
                 routeGuard.CheckFormat(formatEpoch, source.AudioClient.MixFormat, physical.AudioClient.MixFormat);
                 routeGuard.RequireSafe();
                 if (!pcmGate.IsOpen) throw new IOException("Control channel closed before activation.");
@@ -822,6 +850,7 @@ internal static class Program
                         // immutable format epoch. If any role changes, stop
                         // both streams and forbid auto-reconnect (exit 76).
                         defaultRouteFence.VerifyOrPin(enumerator);
+                        VerifyPnpRoute();
                         try
                         {
                             routeGuard.CheckFormat(formatEpoch,
@@ -921,6 +950,7 @@ internal static class Program
             // claiming any virtual->physical proof, including no-source.
             routeGuard.RequireSafe();
             defaultRouteFence.VerifyOrPin(enumerator);
+            VerifyPnpRoute();
             routeGuard.CheckFormat(formatEpoch, source.AudioClient.MixFormat, physical.AudioClient.MixFormat);
             eqRouteFence?.Verify();
             int remainingBytes = buffer.BufferedBytes;
@@ -1033,11 +1063,31 @@ internal static class Program
         if (endpoints.Length != 1)
             throw new InvalidOperationException("Selected virtual endpoint missing or ambiguous.");
         var endpoint = endpoints[0];
-        if (!endpoint.FriendlyName.Contains("LouderMe Virtual", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Probe refuses non-LouderME source endpoints.");
+        var ownedIdentity = OwnedVirtualEndpoint.RequireSource(endpoint);
 
         using var capture = new WasapiLoopbackCapture(endpoint);
         var format = capture.WaveFormat;
+        var epoch = new RouteFormatEpoch(format, format);
+        // Poll exact source identity/state/mix format during the bounded
+        // virtual proof; the independent source also has sticky notifications.
+        void VerifyVirtual()
+        {
+            OwnedVirtualEndpoint.RequireSameSource(endpoint, ownedIdentity);
+            if (endpoint.State != DeviceState.Active)
+                throw new IOException("Virtual LAB endpoint no longer active.");
+            var live = endpoint.AudioClient.MixFormat;
+            epoch.EnsureUnchanged(live, live);
+        }
+        void MeasureFor(TimeSpan interval)
+        {
+            var stop = Stopwatch.GetTimestamp() + (long)(interval.TotalSeconds * Stopwatch.Frequency);
+            while (Stopwatch.GetTimestamp() < stop)
+            {
+                VerifyVirtual();
+                Thread.Sleep(50);
+            }
+            VerifyVirtual();
+        }
         // WASAPI endpoints may expose PCM16, packed PCM24 or float32
         // virtual mix formats. Verify both via the same float32 tone evidence
         // without ever changing OS defaults or constructing a physical sink.
@@ -1099,17 +1149,18 @@ internal static class Program
         }
         try
         {
+            VerifyVirtual();
             capture.StartRecording();
             if (externalSource)
             {
                 Console.WriteLine("EXTERNAL_VIRTUAL_READY");
                 Console.Out.Flush();
-                Thread.Sleep(TimeSpan.FromSeconds(5));
+                MeasureFor(TimeSpan.FromSeconds(5));
             }
             else
             {
                 playback!.Play();
-                Thread.Sleep(TimeSpan.FromSeconds(3));
+                MeasureFor(TimeSpan.FromSeconds(3));
             }
         }
         finally
@@ -1124,6 +1175,7 @@ internal static class Program
         if (callbackError is not null)
             throw new IOException("Invalid virtual endpoint PCM packet.", callbackError);
 
+        VerifyVirtual();
         if (mapVerifier is not null)
         {
             VirtualSpeakerMapVerifier.SpeakerMapEvidence positional;

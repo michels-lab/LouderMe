@@ -39,7 +39,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $hardwareId = 'Root\LouderMe_VirtualRender_Lab'
-$instancePattern = 'ROOT\LOUDERME_VIRTUALRENDER_LAB\*'
+$driverService = 'louderme_virtualrender_lab'
 $createdInstance = $null
 $installAttempted = $false
 $cleanupFailure = $null
@@ -54,6 +54,7 @@ $eqDigests = $null
 $eqProof = $null
 $eqNames = @()
 . (Join-Path $PSScriptRoot 'LabProcessGuard.ps1')
+. (Join-Path $PSScriptRoot 'LabInputIntegrity.ps1')
 
 # Run only from a separately trusted source checkout. The full kit digest,
 # SHA and run ID are externally approved inputs, not inferred from its manifest.
@@ -73,8 +74,28 @@ function Assert-LouderMeKitRuntime([string]$Phase) {
   }
 }
 function Get-LabDevices {
-  return @(Get-PnpDevice -ErrorAction Stop |
-    Where-Object { $_.InstanceId -like $script:instancePattern })
+  # Generated PnP instance IDs are class-based; select actual properties.
+  try {
+    $devices = @(Get-CimInstance -ClassName Win32_PnPEntity -ErrorAction Stop)
+    $matches = @(Select-LouderMeLabDevices -Devices $devices -HardwareId $script:hardwareId -Service $script:driverService -PreviouslyConfirmedInstance $script:createdInstance)
+    # CIM and PnP views can differ for a removed/nonpresent device. Never
+    # accept a false cleanup when an exact previously owned instance still
+    # exists in the independent Windows PnP inventory.
+    if ($script:createdInstance -and
+        @($matches | Where-Object { $_.InstanceId -ieq $script:createdInstance }).Count -eq 0) {
+      $pnp = @(Get-PnpDevice -ErrorAction Stop | Where-Object { $_.InstanceId -ieq $script:createdInstance })
+      if ($pnp.Count -gt 0) {
+        $matches += [pscustomobject]@{
+          InstanceId = $script:createdInstance
+          Confirmed = $false
+          Healthy = $false
+        }
+      }
+    }
+    return $matches
+  } catch {
+    throw 'Unable to enumerate LAB PnP ownership safely; restore VM snapshot if installation was attempted.'
+  }
 }
 function Require-File([string]$file) {
   if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
@@ -236,7 +257,7 @@ try {
   }
   for ($tries = 0; $tries -lt 30; $tries++) {
     $newDevices = @(Get-LabDevices)
-    if ($newDevices.Count -eq 1 -and $newDevices[0].Status -eq 'OK') {
+    if ($newDevices.Count -eq 1 -and $newDevices[0].Confirmed -and $newDevices[0].Healthy) {
       $createdInstance = $newDevices[0].InstanceId
       break
     }
@@ -254,26 +275,26 @@ try {
   Assert-LouderMeKitRuntime 'before WASAPI endpoint discovery'
   Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase 'before WASAPI endpoint discovery'
   $list = @(Invoke-Bridge -BridgeArgs @('--list-devices') -Label 'list-devices')
-  $virtualIds = @()
-  $physicalFound = $false
-  foreach ($line in $list) {
-    if ("$line" -match '^\[(?<friendly>.+)\] (?<deviceid>.+)$') {
-      $friendly = $Matches.friendly
-      $deviceId = $Matches.deviceid.Trim()
-      if ($friendly -match '(?i)LouderMe Virtual') {
-        $virtualIds += $deviceId
-      } elseif ($deviceId -eq $PhysicalEndpointId) {
-        $physicalFound = $true
-      }
-    }
+  # Resolve the newly installed PnP instance, not a friendly name.
+  $instanceHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
+    [Text.Encoding]::UTF8.GetBytes($createdInstance.ToUpperInvariant()))).ToLowerInvariant()
+  $ownedEndpoint = Invoke-LouderMeLabFiniteProcess -Executable 'dotnet' -Arguments @(
+    $BridgeDll, '--resolve-owned-lab-endpoint', $instanceHash
+  ) -TimeoutMs 15000 -MaximumCharacters 4096
+  $virtualId = $ownedEndpoint.StdOut.Trim()
+  if ($ownedEndpoint.ExitCode -ne 0 -or -not [string]::IsNullOrWhiteSpace($ownedEndpoint.StdErr) -or
+      [string]::IsNullOrWhiteSpace($virtualId) -or $virtualId.Length -gt 1024 -or
+      $virtualId -match '[\r\n]' -or $virtualId -ceq $PhysicalEndpointId) {
+    throw 'Exact newly installed PnP instance did not resolve to one distinct active render endpoint.'
   }
-  if ($virtualIds.Count -ne 1) {
-    throw "Expected exactly one active LouderME LAB virtual render endpoint, found $($virtualIds.Count)."
+  $listed = @($list | ForEach-Object {
+    if ($_ -match '^\[.+\] (?<deviceid>.+)$') { $Matches.deviceid.Trim() }
+  })
+  if (@($listed | Where-Object { $_ -ceq $virtualId }).Count -ne 1 -or
+      @($listed | Where-Object { $_ -ceq $PhysicalEndpointId }).Count -ne 1) {
+    throw 'Exact selected endpoint identities were not listed once by WASAPI.'
   }
-  if (-not $physicalFound -or $virtualIds[0] -eq $PhysicalEndpointId) {
-    throw 'Selected separate PHYSICAL playback endpoint was not listed by WASAPI.'
-  }
-  $virtualId = $virtualIds[0]
+  Write-Host 'Exact owned LAB PnP-to-render identity resolved (private IDs withheld).'
   Assert-LouderMeKitRuntime 'before virtual tone'
   Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase 'before virtual tone'
   [void](Invoke-Bridge -BridgeArgs @('--probe-virtual', '--source-id',
@@ -438,7 +459,11 @@ try {
   $plan = Get-LouderMeLabCleanupPlan -InstallAttempted $installAttempted `
     -ConfirmedInstance $createdInstance -ObservedIds @($allLabDevices | ForEach-Object { $_.InstanceId })
   if ($plan.Failure) { $cleanupFailure = $plan.Failure }
-  $toRemove = @($allLabDevices | Where-Object { $_.InstanceId -ceq $createdInstance -and $plan.RemoveConfirmed })
+  $toRemove = @($allLabDevices | Where-Object { $_.InstanceId -ceq $createdInstance -and $_.Confirmed -and $plan.RemoveConfirmed })
+  if ($plan.RemoveConfirmed -and $toRemove.Count -ne 1) {
+    $cleanupFailure = 'Owned PnP properties changed; no guessed removal. Restore VM snapshot.'
+    $toRemove = @()
+  }
   foreach ($device in $toRemove) {
     $id = $device.InstanceId
     Write-Warning 'Removing only LouderME LAB-owned device instance (private ID withheld).'

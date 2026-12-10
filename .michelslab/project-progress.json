@@ -8,9 +8,9 @@
   "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 33,
-  "current_phase": "Windows first; stable Windows 0.1.22 and Android 0.1.15 unchanged. #224 integrated 3fb2624a (3/3 combined CI), #225 integrated a798738e (3/3 combined CI; tested merge tree identical). #226 5194e88d unifies GUI PnP selection, identity-safe refresh, driver property binding, consented source/output hashes in child, and direct output fence; 0/5 exact-head observed workflows SUCCESS. Signed disposable VM, physical independent external-app gain/EQ/rollback and direct A/B owner listening remain open.",
-  "source_merge_sha": "a798738ebedfbe41a22187e46b4ac2a9b666e715",
-  "candidate_source_sha": "5194e88d66d3f3701f35670d67836c84fc01cbb5",
+  "current_phase": "Windows first; stable Windows 0.1.22 / Android 0.1.15 unchanged. #228 integrated bb542788 after 3/3 exact CI; tested product files unchanged at merge. #227 da3d30e3 measured PCM ring/rolling loss recovery; #229 7b74dbe0 ratio-scaled FIR and final linked peaks, combined with #228; #230 c2b5bcf8 unchanged EQ band state and exact settled Boost bypass. #227 4/5 exact-head workflows SUCCESS; #229 0/4 exact-head workflows SUCCESS; #230 0/4 exact-head workflows SUCCESS. Signed disposable VM, physical independent external-app gain/EQ/rollback and owner direct A/B listening remain open.",
+  "source_merge_sha": "bb542788af4d3ce27d59a86cf053cdd58bfc8d4f",
+  "candidate_source_sha": "7b74dbe0c8629628381d80ae231d3a81b033fe5b",
   "owner_acceptance": false,
   "milestones": [
     {
@@ -416,9 +416,40 @@
         "https://github.com/michels-lab/LouderMe/actions/runs/48615938250",
         "https://github.com/michels-lab/LouderMe/actions/runs/48615938182",
         "https://github.com/michels-lab/LouderMe/actions/runs/48615938210",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48615938209"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48615938209",
+        "https://github.com/michels-lab/LouderMe/pull/227",
+        "https://github.com/michels-lab/LouderMe/pull/228",
+        "https://github.com/michels-lab/LouderMe/commit/dd941588093a970ec412fa78fa60f7d6f5edffc7",
+        "https://github.com/michels-lab/LouderMe/commit/d5c56e07818df67bfd92f193f9e666221bb0dcec",
+        "https://github.com/michels-lab/LouderMe/commit/da3d30e38f94cc4b7cd20305979455b121af7a82",
+        "https://github.com/michels-lab/LouderMe/commit/0b920dda6d8144b358f783568716d598fd770abb",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48630017450",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48630017154",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48630017001",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48630745495",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48630746964",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48630746980",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48630745801",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48630745543",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48630474810",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48630474846",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48630475036",
+        "https://github.com/michels-lab/LouderMe/pull/229",
+        "https://github.com/michels-lab/LouderMe/pull/230",
+        "https://github.com/michels-lab/LouderMe/commit/bb542788af4d3ce27d59a86cf053cdd58bfc8d4f",
+        "https://github.com/michels-lab/LouderMe/commit/8d30afb277cd3f0eb348ee65e96de96a976ccfc9",
+        "https://github.com/michels-lab/LouderMe/commit/7b74dbe0c8629628381d80ae231d3a81b033fe5b",
+        "https://github.com/michels-lab/LouderMe/commit/c2b5bcf8ef68b33e3bbf97c3277c4e472f66c528",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48633620232",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48633620115",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48633620114",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48633620224",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48633282949",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48633282932",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48633282878",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48633283179"
       ],
-      "pending": "Windows first; stable Windows 0.1.22 and Android 0.1.15 unchanged. #224 integrated 3fb2624a (3/3 combined CI), #225 integrated a798738e (3/3 combined CI; tested merge tree identical). #226 5194e88d unifies GUI PnP selection, identity-safe refresh, driver property binding, consented source/output hashes in child, and direct output fence; 0/5 exact-head observed workflows SUCCESS. Signed disposable VM, physical independent external-app gain/EQ/rollback and direct A/B owner listening remain open. Finish #226 exact current-base CI and integrate only after passing; signed authorized disposable VM for native global routing, external-app audio/gain/EQ and rollback; owner low-volume direct A/B. Keep legacy fallback and stable distribution unchanged until gates."
+      "pending": "Windows first; stable Windows 0.1.22 / Android 0.1.15 unchanged. #228 integrated bb542788 after 3/3 exact CI; tested product files unchanged at merge. #227 da3d30e3 measured PCM ring/rolling loss recovery; #229 7b74dbe0 ratio-scaled FIR and final linked peaks, combined with #228; #230 c2b5bcf8 unchanged EQ band state and exact settled Boost bypass. #227 4/5 exact-head workflows SUCCESS; #229 0/4 exact-head workflows SUCCESS; #230 0/4 exact-head workflows SUCCESS. Signed disposable VM, physical independent external-app gain/EQ/rollback and owner direct A/B listening remain open. Finish exact #227 CI then converge current product base without force; finish #229/#230 CI and combined installed/portable verification; physical signed authorized disposable VM, independent source PCM/gain/EQ and rollback plus owner low-volume direct A/B. No distribution reactivation."
     },
     {
       "id": "M12",
@@ -428,7 +459,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "synchronized",
-  "master_sync_reason": "Verified exact LouderMe row and generated Markdown table on master main commit fcea26a3dc6f136760bce4c49f0b802e26d03401, source checkpoint 677a036f33892987e246ad8ae6ef40fc60e30159.",
-  "next_action": "Finish #226 exact current-base CI and integrate only after passing; signed authorized disposable VM for native global routing, external-app audio/gain/EQ and rollback; owner low-volume direct A/B. Keep legacy fallback and stable distribution unchanged until gates."
+  "master_sync_status": "MASTER_SYNC_BLOCKED",
+  "master_sync_reason": "Master bc1d51d50a676b49442e5ee145d064baeeb03d3a generated dashboard pre-existing drift in Michel's Life and IG Cleaner Pro rows; central LouderMe row stale. Preserve concurrent work; no central update claimed.",
+  "next_action": "Finish exact #227 CI then converge current product base without force; finish #229/#230 CI and combined installed/portable verification; physical signed authorized disposable VM, independent source PCM/gain/EQ and rollback plus owner low-volume direct A/B. No distribution reactivation."
 }

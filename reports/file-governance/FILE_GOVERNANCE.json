@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "53651a71e01630802216e95bc947d0c2cda7c4fa161740ee934a32bcdb4cca62",
-  "evidence_fingerprint": "cc1286c8f650da61d54f35edaa1a9ead22835059c2f98b509619bc794c5471f9",
+  "inventory_fingerprint": "25294f3306d442e8573ea94127085bbecd0f1d48f6edf85c8995eaeca2d3ef2f",
+  "evidence_fingerprint": "33d812bc656c0dfe21f34370c07edacde660b70c5c212679e6c25dcbcc7a208e",
   "files": [
     {
       "path": ".gitattributes",
@@ -1258,7 +1258,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "85aa562a8414fb1dd0cff4eb562d5a0f5cf67737"
+      "blob": "db1f5a9257ca366aea175ebcd696343282feb8e4"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteReadiness.cs",
@@ -1272,7 +1272,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "215141b4061ecdb3df7911a0d04590a6b805f964"
+      "blob": "f2c8e45673aa9079291909d67641db9818c409be"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteTelemetry.cs",
@@ -2644,7 +2644,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "3b9fa18675f27937915f402ba50aae83c1806076"
+      "blob": "160d3953059b0a63353f40b67eeed3b6571b509a"
     },
     {
       "path": "native/windows-bridge/DspLiveControls.cs",
@@ -2679,7 +2679,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ec230440ece145e5de108906feceaf668bd013e2"
+      "blob": "d679ebed9a54ae9a795d6929b4e3b5d1ea61b0bf"
     },
     {
       "path": "native/windows-bridge/PcmFormatAdapter.cs",
@@ -2714,7 +2714,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a6c8c61f7d9f156dcfd9f940bbef60c5bf840928"
+      "blob": "3b4cf6e58753efb055fa10e302a482b060adcaa2"
     },
     {
       "path": "native/windows-bridge/README.md",
@@ -2749,7 +2749,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "bda5e3d152b2aebaea569b5d19eaf8dba037e9e9"
+      "blob": "c3d444d9a0d554b83ab24d8ef8d5187ff78b4508"
     },
     {
       "path": "native/windows-bridge/StreamingDownsampleLowPass.cs",
@@ -3006,11 +3006,11 @@
   ],
   "findings": [
     {
-      "id": "882c5f9a5b9b640c",
+      "id": "03d70622ea407c56",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "1 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json",
+      "observation": "7 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, desktop/src/LouderMeDesktop/NativeRouteLabForm.cs, desktop/src/LouderMeDesktop/NativeRouteSession.cs, native/windows-bridge/DirectPhysicalRouteFence.cs, native/windows-bridge/OwnedVirtualEndpoint.cs, native/windows-bridge/Program.cs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

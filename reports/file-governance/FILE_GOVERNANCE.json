@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 428,
-  "classified_files_total": 423,
+  "tracked_files_total": 429,
+  "classified_files_total": 424,
   "docs_content_inspected": 145,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
@@ -16,7 +16,7 @@
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
-    "source": 152,
+    "source": 153,
     "test": 57,
     "text_metadata": 2,
     "workflow": 15
@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "ed780660b5d7736e2a8192ad087275da7dcf1ff53729d4a5b49314c72f6d316b",
-  "evidence_fingerprint": "6b1bf339a4d4c7779cecd8cc3c39c05510a312da605d643c429f182bc0c77757",
+  "inventory_fingerprint": "19d5f8bc6b127dc2f3d8d2d1b9ec54b0cb142e8b7d269c3b9cd407ae51238550",
+  "evidence_fingerprint": "6864aa98cd1624623f1a80f60c1fb7be0d0e3852b136983337a00f88984f6804",
   "files": [
     {
       "path": ".gitattributes",
@@ -1184,6 +1184,13 @@
       "blob": "c2a66d35517f7be21f0133dd03493d293153d787"
     },
     {
+      "path": "desktop/src/LouderMeDesktop/EmbeddedNativeBridge.cs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "ea4202f44a8ff2d4ac7ca285bf65777d6da0f562"
+    },
+    {
       "path": "desktop/src/LouderMeDesktop/EqualizerApoConfigBuilder.cs",
       "role": "source",
       "purpose": "code/test implementation",
@@ -1216,14 +1223,14 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "3243e1e60466bed83fee6ea831233f6f3c7e7889"
+      "blob": "219c1e72480d6bca68345d7a375aea80e3152477"
     },
     {
       "path": "desktop/src/LouderMeDesktop/MainForm.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "c734544ba4812de5abc4f54a9ab919e1d8951330"
+      "blob": "c89e11c80b8b99058cc9bc466c4433383492b7a7"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeDirectAudio.cs",
@@ -1251,14 +1258,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "60cdb6a246163656a41116429519775aca0f236f"
+      "blob": "578cba0e9323a9eccc752aeea840c6979c7b1b0d"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteReadiness.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "70e1ce68da4a737f8ca49375fb6b83b2b8e1afc8"
+      "blob": "23ed5e3e69e7ccc87540fbcaebe6af0078ca5b00"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteSession.cs",
@@ -1314,7 +1321,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "54aa606d0844300a50dc901b6b06e0ed3f6a42fe"
+      "blob": "62539b20a550cacdd31227d6503ddbb7b74d15aa"
     },
     {
       "path": "desktop/src/LouderMeDesktop/SplashForm.cs",
@@ -1363,7 +1370,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f7782279d74c006ef3ff20025dc57470939fba38"
+      "blob": "95d55f99a0e6ba1afa1cb43ee10b7aa0a122c849"
     },
     {
       "path": "desktop/tools/check_windows_settings_upgrade.ps1",
@@ -2700,7 +2707,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "77af8bb1a38f752f989a2baa88d50530a37109e1"
+      "blob": "e39fd97b595039a9fc1fadfdc3afc3f26e49d963"
     },
     {
       "path": "native/windows-bridge/README.md",
@@ -2992,11 +2999,11 @@
   ],
   "findings": [
     {
-      "id": "21b75b45ddd1c09b",
+      "id": "6ebd2fc19ade8d4b",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "10 implementation/config paths changed since this log's last commit; examples: .github/workflows/native-physical-lab-manual.yml, desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs, desktop/src/LouderMeDesktop/DesktopUpdateSession.cs, desktop/src/LouderMeDesktop/Program.cs, native/independent-tone/Program.cs, native/virtual-driver/PositiveSourceCheck.ps1",
+      "observation": "16 implementation/config paths changed since this log's last commit; examples: .github/workflows/native-physical-lab-manual.yml, desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs, desktop/src/LouderMeDesktop/DesktopUpdateSession.cs, desktop/src/LouderMeDesktop/EmbeddedNativeBridge.cs, desktop/src/LouderMeDesktop/LouderMeDesktop.csproj, desktop/src/LouderMeDesktop/MainForm.cs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

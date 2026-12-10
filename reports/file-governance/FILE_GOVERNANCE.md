@@ -5,7 +5,7 @@ No file is auto-deleted or declared unused.
 
 ## Coverage
 
-Tracked: 428; classified: 423; readable documents: 145; above read cap: 1; findings: 1.
+Tracked: 429; classified: 424; readable documents: 145; above read cap: 1; findings: 1.
 
 ## File roles
 
@@ -20,14 +20,14 @@ Tracked: 428; classified: 423; readable documents: 145; above read cap: 1; findi
 | index | 7 |
 | installer_metadata | 1 |
 | license | 1 |
-| source | 152 |
+| source | 153 |
 | test | 57 |
 | text_metadata | 2 |
 | workflow | 15 |
 
 ## Findings (human review required)
 
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 10 implementation/config paths changed since this log's last commit; examples: .github/workflows/native-physical-lab-manual.yml, desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs, desktop/src/LouderMeDesktop/DesktopUpdateSession.cs, desktop/src/LouderMeDesktop/Program.cs, native/independent-tone/Program.cs, native/virtual-driver/PositiveSourceCheck.ps1. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 21b75b45ddd1c09b)
+- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 16 implementation/config paths changed since this log's last commit; examples: .github/workflows/native-physical-lab-manual.yml, desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs, desktop/src/LouderMeDesktop/DesktopUpdateSession.cs, desktop/src/LouderMeDesktop/EmbeddedNativeBridge.cs, desktop/src/LouderMeDesktop/LouderMeDesktop.csproj, desktop/src/LouderMeDesktop/MainForm.cs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 6ebd2fc19ade8d4b)
 
 Complete path → purpose/role/certainty list lives in FILE_GOVERNANCE.json. SUMMARY.json has counts only for master polling.
 A dated file, duplicate, or suspicious name is an **investigation candidate**, not unwanted material.

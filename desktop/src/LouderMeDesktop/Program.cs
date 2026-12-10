@@ -207,6 +207,9 @@ internal static class Program
         {
             WriteStartupCrash(ex);
 
+            // Test-only diagnostics are surfaced to the build log. A red
+            // contract must identify the failing assertion, not just exit 1.
+            if (updaterContractTest) Console.Error.WriteLine(ex.ToString());
             if (!smokeTest)
             {
                 MessageBox.Show(

@@ -31,6 +31,9 @@ def check_gates(build: str, release: str, about: str, project: str) -> None:
             "desktop/tools/check_windows_settings_upgrade.ps1 -Phase Prepare",
             "desktop/tools/check_windows_settings_upgrade.ps1 -Phase Candidate",
             "desktop/tools/check_windows_settings_upgrade.ps1 -Phase AfterUninstall",
+            "desktop/tools/build_native_direct_dsp.ps1",
+            "desktop/tools/check_packaged_native_direct.ps1",
+            "windows-desktop --surfaces home,about,equalizer,splash,native-direct",
         ):
             if required not in script:
                 raise AssertionError(f"{label} omits approved logo/About check: {required}")

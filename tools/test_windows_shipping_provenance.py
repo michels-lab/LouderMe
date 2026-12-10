@@ -39,8 +39,8 @@ class WindowsShippingBinaryProvenanceTests(unittest.TestCase):
                 {"platform": "windows-desktop", "viewport": viewport, "surface": surface,
                  "capture_method": "running-desktop-app",
                  "candidate_artifact_sha256": digest}
-                for viewport, surfaces in (("compact", ("home", "about", "equalizer")),
-                                           ("wide", ("home", "about", "equalizer")),
+                for viewport, surfaces in (("compact", ("home", "about", "equalizer", "native-direct")),
+                                           ("wide", ("home", "about", "equalizer", "native-direct")),
                                            ("startup", ("splash",)))
                 for surface in surfaces
             ],
@@ -81,9 +81,9 @@ class WindowsShippingBinaryProvenanceTests(unittest.TestCase):
         self.assertEqual(result["installed_executable_sha256"], result["shipped_portable_sha256"])
         self.assertEqual(result["tested_installer_sha256"], provenance.hash_file(self.setup))
         self.assertEqual(result["source_commit"], self.SOURCE)
-        self.assertEqual(result["screenshots"], 7)
+        self.assertEqual(result["screenshots"], 9)
         self.assertTrue(result["rendered_screenshot_files_verified"])
-        self.assertEqual(len(result["rendered_screenshot_sha256"]), 7)
+        self.assertEqual(len(result["rendered_screenshot_sha256"]), 9)
         self.assertEqual(result["rendered_screenshot_sha256"]["home-wide.png"],
                          provenance.hash_file(self.base / "home-wide.png"))
         self.assertEqual(result["post_release_owner_visual_review"], "PENDING")

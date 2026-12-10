@@ -486,7 +486,7 @@ internal sealed class MainForm : Form
                 _aboutAction.RectangleToScreen(_aboutAction.ClientRectangle)))
             throw new InvalidOperationException("About disappeared while workspace scrolled.");
 
-        foreach (string name in new[] { "export-audio-preferences", "import-audio-preferences", "native-direct-audio" })
+        foreach (string name in new[] { "export-audio-preferences", "import-audio-preferences", "repair-audio-preferences", "native-direct-audio" })
         {
             var button = Controls.Find(name, true).OfType<Button>().SingleOrDefault()
                 ?? throw new InvalidOperationException("Preference backup action is missing.");
@@ -1171,14 +1171,74 @@ internal sealed class MainForm : Form
         var import = Button("Import audio preferences", Cyan);
         import.Name = "import-audio-preferences";
         import.Click += (_, _) => ImportAudioPreferences();
+        var repair = Button("Recover local preferences", Cyan);
+        repair.Name = "repair-audio-preferences";
+        repair.Click += (_, _) => RepairLocalAudioPreferences();
         backupActions.Controls.Add(export);
         backupActions.Controls.Add(import);
+        backupActions.Controls.Add(repair);
         card.ClientSizeChanged += (_, _) =>
             backupActions.MaximumSize = new Size(
                 Math.Max(210, card.ClientSize.Width - card.Padding.Horizontal - 22), 0);
         layout.SetColumnSpan(backupActions, 2);
         layout.Controls.Add(backupActions, 0, 3);
         root.Controls.Add(card);
+    }
+
+    private bool CanRepairLocalPreferences() =>
+        !_closingForProbe && !IsDisposed && !Disposing && !AudioEditBlocked &&
+        !_boostApplyPending && !_eqApplyPending && !_volume.Capture &&
+        !_boost.Capture && !_eqWave.IsDragging;
+
+    private void RepairLocalAudioPreferences()
+    {
+        if (!CanRepairLocalPreferences())
+        {
+            MessageBox.Show(this, "Finish the current audio edit or test before recovering preferences.",
+                "LouderMe preferences", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        try
+        {
+            // Inspect the actual local generations afresh; never silently
+            // commit the stale UI state after another process made edits.
+            var observed = DesktopSettingsStore.InspectLocalRepair();
+            if (observed is null)
+            {
+                MessageBox.Show(this, "No damaged preference generation requires repair.",
+                    "LouderMe preferences", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            var repair = DesktopSettingsStore.PrepareLocalRepair(observed);
+            var choice = MessageBox.Show(this,
+                observed.RecoveryNotice + "\n\nSelections to keep:\n" +
+                PortableAudioPreferences.Describe(repair) +
+                "\n\nRepair the local files with Boost and EQ disabled. " +
+                "Damaged originals are preserved. No device volume, startup setting or live audio configuration is changed. " +
+                "If Global Boost/EQ is still active, turn it off before repairing.",
+                "Recover local LouderMe preferences?", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning);
+            if (choice != DialogResult.OK || !CanRepairLocalPreferences()) return;
+            // SaveImported verifies the original snapshot again inside the
+            // writer gate and refuses a nonneutral managed audio route.
+            DesktopSettingsStore.SaveImported(repair, () =>
+                StorePackageContext.IsPackaged || _apo.ManagedRouteIsNeutralForRestore());
+            _settings = repair;
+            _lastAudioTestEvidence = null;
+            LoadState();
+            MessageBox.Show(this, "Local preferences repaired and verified. Boost and EQ selections remain disabled; live audio was not changed.",
+                "LouderMe preferences", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (SettingsRevisionConflictException)
+        {
+            ReloadAfterPreferenceConflict();
+            MessageBox.Show(this, "Local repair canceled because preferences changed on disk. Review the new state and try again.",
+                "LouderMe preferences", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
+        {
+            MessageBox.Show(this, "Local repair not completed. " + ex.Message,
+                "LouderMe preferences", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private void ExportAudioPreferences()

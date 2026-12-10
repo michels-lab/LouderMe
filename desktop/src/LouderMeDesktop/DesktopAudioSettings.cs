@@ -240,6 +240,22 @@ internal static class DesktopSettingsStore
     public static void Save(DesktopAudioSettings settings) =>
         SaveToPath(SettingsPath, settings, requireRevision: true);
 
+    // A local repair reuses the same revision-bound neutral commit as
+    // portable import. Unlike importing, it only uses the inspected local
+    // generations. Neither path grants permission to write live audio.
+    internal static DesktopAudioSettings PrepareLocalRepair(DesktopAudioSettings observed)
+    {
+        ArgumentNullException.ThrowIfNull(observed);
+        if (observed.RecoveryNotice is null || observed.PersistedRevision is null)
+            throw new InvalidOperationException("No inspected preference recovery requires repair.");
+        var safe = Normalize(observed);
+        safe.BoostEnabled = false;
+        safe.EqualizerEnabled = false;
+        safe.PersistedRevision = observed.PersistedRevision;
+        safe.RecoveryNotice = observed.RecoveryNotice;
+        return safe;
+    }
+
     // Import validation belongs inside the commit lock: a cooperating
     // ordinary APO apply must not run between the neutral check and save.
     internal static void SaveImported(DesktopAudioSettings settings, Func<bool> isNeutral) =>
@@ -720,7 +736,19 @@ internal static class DesktopSettingsStore
                 if (restored.BoostEnabled || restored.EqualizerEnabled ||
                     restored.RecoveryNotice is null || restored.BoostPercent != 200)
                     throw new InvalidOperationException("Repeated damage recovery lost last good selections or enabled effects.");
-                SaveToPath(repeated, restored, requireRevision: true);
+                var repair = PrepareLocalRepair(restored);
+                if (repair.PersistedRevision != restored.PersistedRevision ||
+                    repair.OutputDeviceId != restored.OutputDeviceId ||
+                    !repair.EqualizerGainsDb.SequenceEqual(restored.EqualizerGainsDb))
+                    throw new InvalidOperationException("Local repair lost inspected preferences.");
+                bool neutralRejected = false;
+                try { SaveImportedAtPath(repeated, repair, () => false); }
+                catch (IOException) { neutralRejected = true; }
+                if (!neutralRejected || !File.ReadAllBytes(repeated).AsSpan().SequenceEqual(badPrimary) ||
+                    !File.ReadAllBytes(latestPath).AsSpan().SequenceEqual(badBackup))
+                    throw new InvalidOperationException("Local repair mutated files while managed route was not neutral.");
+                SaveImportedAtPath(repeated, repair, () => true);
+                restored = repair;
                 if (restored.RecoveryNotice is not null ||
                     LoadFromPath(repeated).BoostEnabled || LoadFromPath(repeated).EqualizerEnabled ||
                     ReadCandidate(latestPath).State != ReadState.Valid ||
@@ -732,6 +760,22 @@ internal static class DesktopSettingsStore
                 !File.ReadAllBytes(DamageArchivePath(repeated, secondDamage)).AsSpan().SequenceEqual(secondDamage) ||
                 !File.ReadAllBytes(DamageArchivePath(latestPath, secondBackupDamage)).AsSpan().SequenceEqual(secondBackupDamage))
                 throw new InvalidOperationException("Repeated repair destroyed damaged originals.");
+
+            bool healthyRejected = false;
+            try { _ = PrepareLocalRepair(LoadFromPath(repeated)); }
+            catch (InvalidOperationException) { healthyRejected = true; }
+            if (!healthyRejected)
+                throw new InvalidOperationException("Healthy settings offered a destructive recovery.");
+            // A consented repair must not follow a newer on-disk generation
+            // after a modal preview. No archive or APO write is permitted.
+            File.WriteAllBytes(repeated, secondDamage);
+            var staleRepair = PrepareLocalRepair(LoadFromPath(repeated));
+            File.WriteAllBytes(repeated, firstDamage);
+            bool staleRejected = false;
+            try { SaveImportedAtPath(repeated, staleRepair, () => true); }
+            catch (SettingsRevisionConflictException) { staleRejected = true; }
+            if (!staleRejected || !File.ReadAllBytes(repeated).AsSpan().SequenceEqual(firstDamage))
+                throw new InvalidOperationException("Stale local repair overwrote a newer disk snapshot.");
 
             // Repeated identical corruption is deduplicated, even when an
             // interruption occurs after archiving but before primary commit.

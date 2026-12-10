@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "3602d76624e54e605a36f16b3ccb2f5ebf019e4a9624d7b65e80c8e297e3f9a9",
-  "evidence_fingerprint": "cc1286c8f650da61d54f35edaa1a9ead22835059c2f98b509619bc794c5471f9",
+  "inventory_fingerprint": "154f16a8ce8aa4618a6ac768537cc96ea67d17c19577f7ec1af12e92eaa5b47e",
+  "evidence_fingerprint": "614495223affce7605e185d545d0010ce7d0999665d02a701138acd93176fbd1",
   "files": [
     {
       "path": ".gitattributes",
@@ -2294,7 +2294,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "c0217140b55921025d43606c4d59e38f82b7e700"
+      "blob": "0f42144b97ec566d348fc23e5b71c1e3be6ace2f"
     },
     {
       "path": "native/virtual-driver/LouderMeLabFrameClock.h",
@@ -2406,7 +2406,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "d19520592f21f6fd044e755d56b18051bc44b43d"
+      "blob": "94fbe73617ed2598709e42dfca6037c60686a65c"
     },
     {
       "path": "native/virtual-driver/test_DefaultRenderGuard.ps1",
@@ -2434,14 +2434,14 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "d51374c4ad75ca7faeb7655f5c41a340e05f442b"
+      "blob": "d3a6a2b0ebf4d5bf27b096a6d4bd142a374f94d8"
     },
     {
       "path": "native/virtual-driver/test_LabProcessGuard.ps1",
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "69692b11f18813f1a7dcf06e32515b180d60acaa"
+      "blob": "b885e4a30497b524021f6d0b9e9736f056b5a5d2"
     },
     {
       "path": "native/virtual-driver/test_NoSourceControlCheck.ps1",
@@ -2957,11 +2957,11 @@
   ],
   "findings": [
     {
-      "id": "882c5f9a5b9b640c",
+      "id": "c1b4b3d50fcc81c4",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "1 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json",
+      "observation": "5 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, native/virtual-driver/LabProcessGuard.ps1, native/virtual-driver/run_disposable_lab.ps1, native/virtual-driver/test_LabInputIntegrity.ps1, native/virtual-driver/test_LabProcessGuard.ps1",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

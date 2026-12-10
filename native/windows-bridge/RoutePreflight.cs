@@ -56,7 +56,7 @@ internal static class RoutePreflight
         if (source.Identity.Type != OwnedVirtualEndpoint.Kind.OwnedLab)
             return Reject("SOURCE_NOT_VIRTUAL",
                 "Capture source must be the selected LouderMe Virtual render endpoint.");
-        if (sink.Identity.Type != OwnedVirtualEndpoint.Kind.Other ||
+        if (!OwnedVirtualEndpoint.IsOutputCandidate(sink.Identity) ||
             sink.Name.Contains("LouderMe Virtual", StringComparison.OrdinalIgnoreCase))
             return Reject("SINK_NOT_PHYSICAL",
                 "The sink must be a distinct physical render endpoint, never another LouderMe Virtual endpoint.");
@@ -89,7 +89,7 @@ internal static class RoutePreflight
         var stereo = WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);
         var mono = new WaveFormat(44100, 16, 1);
         var owned = new OwnedVirtualEndpoint.Identity(OwnedVirtualEndpoint.Kind.OwnedLab, new string('a', 64));
-        var other = new OwnedVirtualEndpoint.Identity(OwnedVirtualEndpoint.Kind.Other, null);
+        var other = new OwnedVirtualEndpoint.Identity(OwnedVirtualEndpoint.Kind.Other, null, new string('b', 64));
         var unknown = new OwnedVirtualEndpoint.Identity(OwnedVirtualEndpoint.Kind.Unknown, null);
         var virtualSource = new Endpoint("virtual-A", "LouderMe Virtual (Lab)", stereo, true, owned);
         var physical = new Endpoint("physical-B", "Speakers", mono, true, other);
@@ -110,6 +110,7 @@ internal static class RoutePreflight
         Expect("VIRTUAL_ENDPOINT_NOT_FOUND", [virtualSource with { Identity = other }, physical], "virtual-A", "physical-B");
         Expect("VIRTUAL_ENDPOINT_NOT_FOUND", [virtualSource with { Identity = unknown }, physical], "virtual-A", "physical-B");
         Expect("SINK_NOT_PHYSICAL", [virtualSource, physical with { Identity = unknown }], "virtual-A", "physical-B");
+        Expect("SINK_NOT_PHYSICAL", [virtualSource, physical with { Identity = new(OwnedVirtualEndpoint.Kind.Other, null) }], "virtual-A", "physical-B");
         Expect("SOURCE_NOT_VIRTUAL", [virtualSource, physical with { Name = "LouderMe Virtual clone" }],
             "physical-B", "virtual-A");
         Expect("SINK_NOT_PHYSICAL", [virtualSource, physical with { Name = "Renamed virtual", Identity = owned }],

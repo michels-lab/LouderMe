@@ -1,13 +1,20 @@
 using System.Diagnostics;
 using System.Globalization;
 using NAudio.CoreAudioApi;
+using LouderMeAudioBridge;
 
 namespace LouderMeDesktop;
 
 // The user chooses BOTH endpoints. No installer, kernel operation, APO access,
 // silent default-device assignment or automatic reconnect occurs in this class.
-internal sealed record NativeRouteEndpoint(string Id, string Name, bool IsVirtual)
+internal sealed record NativeRouteEndpoint(string Id, string Name, OwnedVirtualEndpoint.Identity Identity)
 {
+    internal bool IsVirtual => Identity.Type == OwnedVirtualEndpoint.Kind.OwnedLab &&
+        OwnedVirtualEndpoint.IsPathHash(Identity.RootHash) && OwnedVirtualEndpoint.IsPathHash(Identity.PathHash);
+    internal bool IsOutputCandidate => OwnedVirtualEndpoint.IsOutputCandidate(Identity) &&
+        !Name.Contains("LouderMe Virtual", StringComparison.OrdinalIgnoreCase);
+    internal bool SameEndpoint(NativeRouteEndpoint other) =>
+        string.Equals(Id, other.Id, StringComparison.Ordinal) && Identity == other.Identity;
     public override string ToString() => Name;
 }
 
@@ -62,9 +69,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
         using var enumerator = new MMDeviceEnumerator();
         return enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active)
             .Select(x => new NativeRouteEndpoint(
-                x.ID, x.FriendlyName,
-                x.FriendlyName.Contains("LouderMe Virtual",
-                    StringComparison.OrdinalIgnoreCase)))
+                x.ID, x.FriendlyName, OwnedVirtualEndpoint.Inspect(x)))
             .OrderByDescending(x => x.IsVirtual).ThenBy(x => x.Name)
             .ToArray();
     }
@@ -73,17 +78,17 @@ internal sealed class NativeRouteSession : IAsyncDisposable
     // once. Never replace an unplugged Bluetooth/USB/HDMI speaker with some
     // other endpoint just because it became the only available device.
     internal static int PreferredIndex(
-        IReadOnlyList<NativeRouteEndpoint> options, string? previousId)
+        IReadOnlyList<NativeRouteEndpoint> options, NativeRouteEndpoint? previous)
     {
         ArgumentNullException.ThrowIfNull(options);
-        if (previousId is not null)
+        if (previous is not null)
         {
             var selectedIndex = -1;
             for (int i = 0; i < options.Count; ++i)
             {
-                if (!string.Equals(options[i].Id, previousId, StringComparison.Ordinal))
+                if (!string.Equals(options[i].Id, previous.Id, StringComparison.Ordinal))
                     continue;
-                if (selectedIndex != -1) return -1; // ambiguous snapshot
+                if (selectedIndex != -1 || !options[i].SameEndpoint(previous)) return -1;
                 selectedIndex = i;
             }
             return selectedIndex; // absent previous device -> explicit reselection
@@ -101,27 +106,47 @@ internal sealed class NativeRouteSession : IAsyncDisposable
         var sources = endpoints.Where(x => x.Id == sourceId).Take(2).ToArray();
         var sinks = endpoints.Where(x => x.Id == outputId).Take(2).ToArray();
         if (sources.Length != 1 || !sources[0].IsVirtual ||
-            sinks.Length != 1 || sinks[0].IsVirtual)
+            sinks.Length != 1 || !sinks[0].IsOutputCandidate)
             throw new InvalidOperationException(
                 "Select exactly one installed LouderMe Virtual source and a different physical output.");
     }
 
+    internal static (NativeRouteEndpoint Source, NativeRouteEndpoint Output) RequireSamePair(
+        IReadOnlyCollection<NativeRouteEndpoint> selected, IReadOnlyCollection<NativeRouteEndpoint> live,
+        string sourceId, string outputId)
+    {
+        ValidatePair(selected, sourceId, outputId);
+        ValidatePair(live, sourceId, outputId);
+        var source = selected.Single(x => x.Id == sourceId);
+        var output = selected.Single(x => x.Id == outputId);
+        if (!source.SameEndpoint(live.Single(x => x.Id == sourceId)) ||
+            !output.SameEndpoint(live.Single(x => x.Id == outputId)))
+            throw new IOException("The selected audio-device identity changed. Refresh and select again.");
+        return (source, output);
+    }
+
     internal static void RunContractSelfTests()
     {
+        var owned = new OwnedVirtualEndpoint.Identity(OwnedVirtualEndpoint.Kind.OwnedLab,
+            new string('a', 64), new string('b', 64));
+        var physical = new OwnedVirtualEndpoint.Identity(OwnedVirtualEndpoint.Kind.Other,
+            null, new string('c', 64));
         NativeRouteEndpoint[] endpoints =
         [
-            new("virtual-id", "LouderMe Virtual Speakers", true),
-            new("physical-id", "Speakers", false),
-            new("other-id", "USB Headset", false)
+            new("virtual-id", "Renamed virtual source", owned),
+            new("physical-id", "Speakers", physical),
+            new("other-id", "USB Headset", physical with { PathHash = new string('d', 64) })
         ];
         ValidatePair(endpoints, "virtual-id", "physical-id");
         if (PreferredIndex(endpoints, null) != -1 ||
             PreferredIndex([endpoints[1]], null) != -1 ||
             PreferredIndex([], null) != -1 ||
-            PreferredIndex(endpoints, "physical-id") != 1 ||
-            PreferredIndex([endpoints[0], endpoints[1]], "other-id") != -1 ||
-            PreferredIndex([endpoints[1]], "other-id") != -1 ||
-            PreferredIndex([endpoints[1], endpoints[1]], "physical-id") != -1)
+            PreferredIndex(endpoints, endpoints[1]) != 1 ||
+            PreferredIndex([endpoints[0], endpoints[1]], endpoints[2]) != -1 ||
+            PreferredIndex([endpoints[1]], endpoints[2]) != -1 ||
+            PreferredIndex([endpoints[1], endpoints[1]], endpoints[1]) != -1 ||
+            PreferredIndex([endpoints[1] with { Identity = endpoints[2].Identity }], endpoints[1]) != -1 ||
+            PreferredIndex([endpoints[1] with { Name = "Renamed speakers" }], endpoints[1]) != 0)
             throw new InvalidOperationException(
                 "Native endpoint refresh silently changed or ambiguously selected a device.");
 
@@ -149,6 +174,21 @@ internal sealed class NativeRouteSession : IAsyncDisposable
         }
         catch (InvalidOperationException ex) when
             (ex.Message.StartsWith("Select exactly one", StringComparison.Ordinal)) { }
+        var renamed = endpoints[0] with { Name = "New display label" };
+        RequireSamePair(endpoints, [renamed, endpoints[1]], "virtual-id", "physical-id");
+        foreach (var replacement in new[] {
+            endpoints[1] with { Identity = endpoints[2].Identity },
+            endpoints[1] with { Identity = new(OwnedVirtualEndpoint.Kind.Unknown, null) },
+            endpoints[1] with { Identity = owned },
+            endpoints[1] with { Name = "LouderMe Virtual imitation" }
+        })
+        {
+            bool rejected = false;
+            try { RequireSamePair(endpoints, [endpoints[0], replacement], "virtual-id", "physical-id"); }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException) { rejected = true; }
+            if (!rejected) throw new InvalidOperationException("Stale or unsafe consented output accepted.");
+        }
+        Console.WriteLine("PASS: GUI route selection uses PnP ancestry, retains renamed devices and rejects replacement/unknown outputs.");
         if (BuildBoostCommand(100) != "boost 100" ||
             BuildBoostCommand(300) != "boost 300" ||
             BuildEqCommand([0, 0, 0, 0, 0, 0, 0]) != "eq 0,0,0,0,0,0,0")
@@ -182,12 +222,16 @@ internal sealed class NativeRouteSession : IAsyncDisposable
             x.ToString("0.###", CultureInfo.InvariantCulture)));
     }
 
-    internal Task<NativeRouteStatus> InspectPairAsync(
+    internal async Task<NativeRouteStatus> InspectPairAsync(
         IReadOnlyCollection<NativeRouteEndpoint> snapshot,
         string sourceId, string outputId, CancellationToken cancellationToken = default)
     {
-        ValidatePair(snapshot, sourceId, outputId);
-        return NativeRouteReadiness.RunAsync(sourceId, outputId, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        RequireSamePair(snapshot, Discover(), sourceId, outputId);
+        var result = await NativeRouteReadiness.RunAsync(sourceId, outputId, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        RequireSamePair(snapshot, Discover(), sourceId, outputId);
+        return result;
     }
 
     internal async Task StartAsync(
@@ -210,10 +254,13 @@ internal sealed class NativeRouteSession : IAsyncDisposable
                 throw new InvalidOperationException(inspection.Message);
             cancellationToken.ThrowIfCancellationRequested();
 
+            var consented = RequireSamePair(snapshot, Discover(), sourceId, outputId);
             var child = NewChild();
             child.StartInfo.RedirectStandardInput = true;
             foreach (var arg in new[] {
                 "--source-id", sourceId, "--output-id", outputId, "--boost", "100",
+                "--expected-source-path", consented.Source.Identity.PathHash!,
+                "--expected-output-path", consented.Output.Identity.PathHash!,
                 "--interactive-controls", "--confirm-experimental"
             }) child.StartInfo.ArgumentList.Add(arg);
             var started = new TaskCompletionSource<bool>(

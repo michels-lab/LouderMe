@@ -44,7 +44,10 @@ internal static class OwnedVirtualEndpoint
             return Unknown;
         var matching = ancestry.Where(n => HasHardware(n) || HasService(n)).ToArray();
         if (matching.Length > 1) return Unknown;
-        var pathHash = HashRoot(string.Join("\0", ancestry.Select(n => n.Id)));
+        // The same device-instance IDs can survive a driver/service change.
+        // Bind the observed hardware and service properties too, independent
+        // of their case or ordering. Length framing avoids delimiter aliases.
+        var pathHash = HashAncestry(ancestry);
         if (matching.Length == 1)
         {
             var n = matching[0];
@@ -53,6 +56,29 @@ internal static class OwnedVirtualEndpoint
             return new(Kind.OwnedLab, HashRoot(n.Id), pathHash);
         }
         return new(Kind.Other, null, pathHash);
+    }
+
+    private static string HashAncestry(IReadOnlyList<Node> ancestry)
+    {
+        var canonical = new StringBuilder();
+        void Field(string? value)
+        {
+            if (value is null) { canonical.Append("-1:"); return; }
+            string normalized = value.ToUpperInvariant();
+            canonical.Append(normalized.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Append(':').Append(normalized);
+        }
+        foreach (var node in ancestry)
+        {
+            Field(node.Id);
+            Field(node.ServiceName);
+            if (node.HardwareIds is null) { Field(null); continue; }
+            var ids = node.HardwareIds.Select(x => x.ToUpperInvariant())
+                .Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+            Field(ids.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            foreach (var hardware in ids) Field(hardware);
+        }
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical.ToString())));
     }
 
     internal static Identity Inspect(MMDevice endpoint)
@@ -131,6 +157,50 @@ internal static class OwnedVirtualEndpoint
             throw new IOException("Selected virtual PnP identity changed.");
     }
 
+    // Other means proven non-owned PnP ancestry, NOT proof of a physical
+    // transducer or the absence of an unrelated third-party virtual device.
+    internal static bool IsOutputCandidate(Identity identity) =>
+        identity.Type == Kind.Other && identity.RootHash is null && IsPathHash(identity.PathHash);
+
+    internal static bool IsPathHash(string? hash) =>
+        hash is { Length: 64 } && hash.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
+
+    internal static Identity RequireOutput(MMDevice endpoint)
+    {
+        var identity = Inspect(endpoint);
+        if (!IsOutputCandidate(identity))
+            throw new IOException("Selected output PnP ancestry is unavailable or belongs to the LouderMe virtual driver.");
+        return identity;
+    }
+
+    internal static void RequireSameOutput(MMDevice endpoint, Identity expected)
+    {
+        if (RequireOutput(endpoint) != expected)
+            throw new IOException("Selected output PnP ancestry changed.");
+    }
+
+    // Bind the GUI's explicit consent to the exact PnP paths in the child.
+    // No change to the standalone noninteractive synthetic/proof commands.
+    internal static void RequireInteractiveConsent(string[] args, Identity source, Identity output)
+    {
+        const string sourceFlag = "--expected-source-path";
+        const string outputFlag = "--expected-output-path";
+        bool interactive = args.Contains("--interactive-controls");
+        if (!interactive && !args.Contains(sourceFlag) && !args.Contains(outputFlag)) return;
+        static string Read(string[] a, string flag)
+        {
+            int index = Array.IndexOf(a, flag);
+            if (index < 0 || index + 1 >= a.Length || a.Count(x => x == flag) != 1 ||
+                !IsPathHash(a[index + 1]))
+                throw new ArgumentException("Expected one exact consented PnP path hash.");
+            return a[index + 1];
+        }
+        if (!interactive || source.Type != Kind.OwnedLab || !IsPathHash(source.RootHash) ||
+            !IsOutputCandidate(output) || Read(args, sourceFlag) != source.PathHash ||
+            Read(args, outputFlag) != output.PathHash)
+            throw new IOException("The consented native route identity is missing or changed.");
+    }
+
     internal static void RunSelfTests()
     {
         static void Check(bool ok)
@@ -157,7 +227,35 @@ internal static class OwnedVirtualEndpoint
         Check(Classify([endpoint, root with { HardwareIds = null, ServiceName = null }], true).Type == Kind.Other);
         Check(Classify([endpoint, new(@"PCI\A\0", null, null)], true) !=
             Classify([endpoint, new(@"PCI\B\0", null, null)], true));
+        var foreign = new Node(@"PCI\FOREIGN\0", ["PCI_A", "PCI_B"], "audio-service");
+        var other = Classify([endpoint, foreign], true);
+        Check(Classify([endpoint, foreign with { HardwareIds = ["pci_b", "pci_a"], ServiceName = "AUDIO-SERVICE" }], true) == other);
+        Check(Classify([endpoint, foreign with { HardwareIds = ["PCI_C"] }], true) != other);
+        Check(Classify([endpoint, foreign with { ServiceName = "replacement-service" }], true) != other);
+        Check(IsOutputCandidate(other) && !IsOutputCandidate(Unknown) && !IsOutputCandidate(own));
+        Check(!IsOutputCandidate(new(Kind.Other, null)) &&
+            !IsOutputCandidate(new(Kind.Other, null, new string('Z', 64))));
+        string[] consent = ["--interactive-controls", "--expected-source-path", own.PathHash!,
+            "--expected-output-path", other.PathHash!];
+        RequireInteractiveConsent(consent, own, other);
+        RequireInteractiveConsent(["--probe-app-route"], own, other);
+        foreach (var invalid in new string[][] {
+            ["--interactive-controls"], consent[..^1], [..consent, "--expected-output-path", other.PathHash!],
+            consent[1..], ["--interactive-controls", "--expected-source-path", other.PathHash!,
+                "--expected-output-path", own.PathHash!]
+        })
+        {
+            bool rejected = false;
+            try { RequireInteractiveConsent(invalid, own, other); }
+            catch (Exception ex) when (ex is IOException or ArgumentException) { rejected = true; }
+            Check(rejected);
+        }
+        bool changedRejected = false;
+        try { RequireInteractiveConsent(consent, own, other with { PathHash = new string('b', 64) }); }
+        catch (IOException) { changedRejected = true; }
+        Check(changedRejected);
         Console.WriteLine("PASS: PnP identity uses exact hardware ID, service, root-instance hash and rejects incomplete, foreign or changed ancestry; no devices.");
+        Console.WriteLine("PASS: native interactive consent is bound to both exact PnP paths; missing, duplicate, swapped and changed hashes rejected; no devices.");
     }
 
     [StructLayout(LayoutKind.Sequential)]

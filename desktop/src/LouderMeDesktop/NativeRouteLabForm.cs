@@ -226,8 +226,8 @@ internal sealed class NativeRouteLabForm : Form
         if (_busy || _session.IsRunning) return;
         // Retain only EXACT previously selected device IDs. Never silently
         // re-route to a different speaker after a USB/Bluetooth hot-swap.
-        var previousVirtual = (_virtual.SelectedItem as NativeRouteEndpoint)?.Id;
-        var previousPhysical = (_physical.SelectedItem as NativeRouteEndpoint)?.Id;
+        var previousVirtual = _virtual.SelectedItem as NativeRouteEndpoint;
+        var previousPhysical = _physical.SelectedItem as NativeRouteEndpoint;
         _virtual.Items.Clear();
         _physical.Items.Clear();
         try
@@ -236,7 +236,7 @@ internal sealed class NativeRouteLabForm : Form
             foreach (var item in _snapshot)
             {
                 if (item.IsVirtual) _virtual.Items.Add(item);
-                else _physical.Items.Add(item);
+                else if (item.IsOutputCandidate) _physical.Items.Add(item);
             }
             _virtual.SelectedIndex = NativeRouteSession.PreferredIndex(
                 _virtual.Items.Cast<NativeRouteEndpoint>().ToArray(), previousVirtual);
@@ -244,7 +244,9 @@ internal sealed class NativeRouteLabForm : Form
                 _physical.Items.Cast<NativeRouteEndpoint>().ToArray(), previousPhysical);
             _status.Text = _virtual.Items.Count == 0
                 ? "Own LouderMe Virtual render device not installed. No native bridge session can start."
-                : "Select the exact virtual source and a distinct physical output.";
+                : _physical.Items.Count == 0
+                    ? "No distinct output with readable non-LouderMe PnP ancestry. Refresh after checking devices."
+                    : "Select the exact virtual source and a distinct physical output.";
         }
         catch (Exception ex) when (ex is InvalidOperationException or
                                    System.Runtime.InteropServices.COMException)
@@ -325,7 +327,7 @@ internal sealed class NativeRouteLabForm : Form
             _session.IsRunning || _session.ShutdownUnconfirmed ||
             _virtual.SelectedItem is not NativeRouteEndpoint currentSource ||
             _physical.SelectedItem is not NativeRouteEndpoint currentSink ||
-            currentSource.Id != source.Id || currentSink.Id != sink.Id)
+            !currentSource.SameEndpoint(source) || !currentSink.SameEndpoint(sink))
             return;
         _busy = true;
         UpdateControls();

@@ -71,3 +71,7 @@ No new version is authorized by this architecture document.
 ### Granada EQ band index parity (2026-10-21)
 
 Android and stable Windows already exposed the same 60/150/400/1000/2500/6000/12000 Hz seven-band order, but the experimental native C++ DSP previously used different center frequencies. That mapping has been corrected **only in the experimental DSP source**. Product gain arrays remain ordered, with 1 kHz at zero-based band index 3. C++ frequency-response tests check each real band, and a source contract test guards Android/Windows/native array equality. This does not claim equivalence of Android session-0 device hardware equalizer curves, Equalizer APO GraphicEQ interpolation, and the native Q=1.2 peaking filter shapes; it only aligns nominal centers and slider indices. No app binaries were published.
+
+### Linked multichannel peak protection (2026-12-09 candidate)
+
+The owned native PCM engine applies one instantaneous sample-peak reduction per frame across all lanes, using the existing soft knee and engagement fade. This preserves relative stereo/surround balance rather than independently saturating one speaker. Normalized dry PCM remains exact; finite out-of-range input is clamped before recursive EQ and NaN/Inf becomes zero. No lookahead, intersample true-peak, loudness, acoustic or signed-driver guarantee. Windows stable still uses its existing separately installed APO route. Candidate audit: [linked limiter](audits/GRANADA_2026-12-09_NATIVE_LINKED_LIMITER.md).

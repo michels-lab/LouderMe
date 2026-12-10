@@ -22,7 +22,9 @@ public:
     void setEqEnabled(bool enabled) noexcept;
     void setEqBandsDb(const std::array<float, BandCount>& gainsDb) noexcept;
     void reset() noexcept;
-    // In-place interleaved normalized float32 PCM. No allocations in process().
+    // In-place interleaved normalized float32 PCM. Invalid inputs are sanitized;
+    // shared per-frame sample-peak reduction preserves relative channel balance.
+    // No allocations in process(); no true-peak or acoustic guarantee.
     void process(float* samples, std::size_t frames) noexcept;
 
 private:

@@ -158,6 +158,9 @@ void AudioEngine::reset() noexcept {
 
 void AudioEngine::process(float* samples, std::size_t frames) noexcept {
     if (!samples || frames == 0) return;
+    // One fixed-size scratch frame, no callback allocation. Process all
+    // channels before selecting a single gain reduction from their peak.
+    std::array<double, 8> gainedFrame{};
     for (std::size_t frame = 0; frame < frames; ++frame) {
         currentGain_ += smoothingCoefficient_ * (targetGain_ - currentGain_);
         currentEqMix_ += smoothingCoefficient_ * (targetEqMix_ - currentEqMix_);
@@ -181,11 +184,15 @@ void AudioEngine::process(float* samples, std::size_t frames) noexcept {
                 configureLimiterTarget();
             }
         }
+        double framePeak = 0.0;
         for (int channel = 0; channel < channels_; ++channel) {
             const auto index = frame * static_cast<std::size_t>(channels_) +
                 static_cast<std::size_t>(channel);
+            // The ABI accepts normalized PCM. Do not feed malformed but
+            // finite huge values into recursive EQ histories: they can ring
+            // for many later frames even after the output clamp.
             const double dry = std::isfinite(samples[index])
-                ? static_cast<double>(samples[index]) : 0.0;
+                ? std::clamp(static_cast<double>(samples[index]), -1.0, 1.0) : 0.0;
             double value = dry;
             if (currentEqMix_ > 0.0 &&
                 (currentBandShaped_ || (currentBandTransition_ < 1.0 && previousBandShaped_))) {
@@ -203,14 +210,27 @@ void AudioEngine::process(float* samples, std::size_t frames) noexcept {
                 value = dry + currentEqMix_ * (wet - dry);
             }
             const double gained = value * currentGain_;
-            // At true unity/flat bypass preserve full-scale input EXACTLY;
-            // the previous always-on knee compressed valid 0.9..1.0 PCM.
-            // Fade in soft limiting with processing to avoid a knee jump
-            // when changing presets, while still respecting [-1, 1].
-            const double output = limiterMix_ == 0.0 ? gained :
-                gained + limiterMix_ * (limitOutput(gained) - gained);
+            const double safe = std::isfinite(gained) ? gained : 0.0;
+            gainedFrame[static_cast<std::size_t>(channel)] = safe;
+            framePeak = std::max(framePeak, std::abs(safe));
+        }
+        // Apply the same instantaneous attenuation to every channel. An
+        // independent knee per channel changes stereo balance and surround
+        // image at high Boost. Preserve the existing soft knee and its
+        // engagement fade, but enforce the hard sample ceiling collectively,
+        // even during the fade. True unity/flat bypass retains exact PCM.
+        double linkedGain = 1.0;
+        if (framePeak > KneeStart) {
+            const double knee = limitOutput(framePeak);
+            const double desired = framePeak + limiterMix_ * (knee - framePeak);
+            linkedGain = std::clamp(std::min(1.0, desired) / framePeak, 0.0, 1.0);
+        }
+        for (int channel = 0; channel < channels_; ++channel) {
+            const auto index = frame * static_cast<std::size_t>(channels_) +
+                static_cast<std::size_t>(channel);
+            // Final clamp covers rounding only. It is not a per-lane limiter.
             samples[index] = static_cast<float>(std::clamp(
-                std::isfinite(output) ? output : 0.0, -1.0, 1.0));
+                gainedFrame[static_cast<std::size_t>(channel)] * linkedGain, -1.0, 1.0));
         }
     }
 }

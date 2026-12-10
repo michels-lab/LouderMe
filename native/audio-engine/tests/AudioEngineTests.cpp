@@ -356,6 +356,96 @@ void limiterEngagementAndSafeBoundaries() {
               "invalid or out-of-range PCM escaped dry bypass");
 }
 
+// Saturation must preserve the relative amplitudes of a frame rather than
+// independently crushing only the louder speaker. All layouts use the same
+// shared sample-peak reduction; this is not look-ahead/true-peak limiting.
+void linkedLimiterPreservesSpatialBalance() {
+    constexpr float peak = 0.8f;
+    for (int rate : {8000, 44100, 48000, 96000, 192000, 384000}) {
+        for (int channels : {1, 2, 6, 8}) {
+            AudioEngine engine(rate, channels);
+            engine.setBoostPercent(300);
+            engine.setBoostEnabled(true);
+            const size_t n = static_cast<size_t>(rate / 4);
+            std::vector<float> pcm(n * static_cast<size_t>(channels));
+            const std::array<float, 8> input{peak, -0.2f, 0.4f, 0.0f, -0.1f, 0.05f, -0.6f, 0.3f};
+            for (size_t frame = 0; frame < n; ++frame)
+                for (int ch = 0; ch < channels; ++ch)
+                    pcm[frame * static_cast<size_t>(channels) + static_cast<size_t>(ch)] = input[ch];
+            engine.process(pcm.data(), n);
+            for (size_t frame = 0; frame < n; ++frame) {
+                const size_t offset = frame * static_cast<size_t>(channels);
+                const float loud = pcm[offset];
+                check(loud > 0.0f && loud <= 1.0f, "linked limiter exceeded sample ceiling");
+                for (int ch = 0; ch < channels; ++ch) {
+                    const auto actual = pcm[offset + static_cast<size_t>(ch)];
+                    check(std::isfinite(actual) && std::abs(actual) <= 1.0f,
+                          "linked limiter produced unsafe PCM");
+                    check(std::abs(actual - loud * (input[ch] / peak)) < 0.000002f,
+                          "linked limiter altered stereo/surround amplitude ratio");
+                }
+            }
+            // Low-level PCM remains a real 3x boost, no unnecessary gain reduction.
+            std::fill(pcm.begin(), pcm.end(), 0.05f);
+            engine.process(pcm.data(), n);
+            check(std::abs(pcm.back() - 0.15f) < 0.00001f, "linked limiter altered quiet gain");
+            engine.setBoostEnabled(false);
+            std::fill(pcm.begin(), pcm.end(), 0.8f);
+            engine.process(pcm.data(), n);
+            check(std::abs(pcm.back() - 0.8f) < 0.00001f, "linked limiter failed dry return");
+        }
+    }
+    // Combined EQ + Boost must not create inter-channel bleed or alter
+    // relative amplitude for identical-phase, proportional input lanes.
+    AudioEngine shaped(48000, 2);
+    std::array<float, AudioEngine::BandCount> bands{};
+    bands[3] = 10.0f;
+    shaped.setEqBandsDb(bands); shaped.setEqEnabled(true);
+    shaped.setBoostPercent(300); shaped.setBoostEnabled(true);
+    std::vector<float> audio(96000);
+    for (size_t i = 0; i < audio.size()/2; ++i) {
+        const float sample = 0.8f * static_cast<float>(std::sin(
+            2.0 * 3.14159265358979323846 * 1000.0 * i / 48000));
+        audio[2*i] = sample; audio[2*i+1] = -sample / 4;
+    }
+    shaped.process(audio.data(), audio.size()/2);
+    for (size_t i = 0; i < audio.size()/2; ++i)
+        check(std::abs(audio[2*i+1] + audio[2*i]/4) < 0.000002f,
+              "combined EQ + linked limiter broke proportional channels");
+    std::cout << "PASS: linked sample ceiling, stereo/surround balance, quiet gain and combined EQ (24 rate/layout pairs)\n";
+}
+
+// A finite but non-normalized float must not poison recursive filter state.
+// Match a deliberately normalized reference, including subsequent quiet PCM.
+void malformedPcmDoesNotPoisonEq() {
+    for (int rate : {8000, 48000, 192000}) {
+        AudioEngine actual(rate, 2), reference(rate, 2);
+        std::array<float, AudioEngine::BandCount> bands{};
+        bands[0] = 10.0f; bands[3] = -4.0f;
+        for (auto* e : {&actual, &reference}) {
+            e->setEqBandsDb(bands); e->setEqEnabled(true);
+            e->setBoostPercent(300); e->setBoostEnabled(true);
+        }
+        std::vector<float> warm(static_cast<size_t>(rate), 0.0f);
+        for (size_t i = 0; i < warm.size(); i += 2) warm[i] = 0.01f;
+        auto copy = warm;
+        actual.process(warm.data(), warm.size()/2);
+        reference.process(copy.data(), copy.size()/2);
+        std::array<float, 6> bad{std::numeric_limits<float>::max(), 0.0f,
+            -std::numeric_limits<float>::max(), 0.0f,
+            std::numeric_limits<float>::quiet_NaN(), 0.0f};
+        std::array<float, 6> normalized{1.0f, 0.0f, -1.0f, 0.0f, 0.0f, 0.0f};
+        actual.process(bad.data(), 3); reference.process(normalized.data(), 3);
+        check(bad == normalized, "malformed PCM was not normalized before DSP");
+        std::vector<float> tail(static_cast<size_t>(rate), 0.0f), expected = tail;
+        actual.process(tail.data(), tail.size()/2); reference.process(expected.data(), expected.size()/2);
+        check(tail == expected, "invalid finite PCM poisoned subsequent recursive EQ history");
+        for (size_t i = 1; i < tail.size(); i += 2)
+            check(tail[i] == 0.0f, "malformed PCM leaked into silent channel");
+    }
+    std::cout << "PASS: finite oversized/NaN PCM normalized before recursive EQ; subsequent tail matches reference\n";
+}
+
 void limiterPacketBoundaryParity() {
     constexpr int rate = 48000;
     AudioEngine whole(rate, 2), fragmented(rate, 2);
@@ -411,6 +501,8 @@ int main() {
         transparentFullScaleBypass();
         limiterEngagementAndSafeBoundaries();
         limiterPacketBoundaryParity();
+        linkedLimiterPreservesSpatialBalance();
+        malformedPcmDoesNotPoisonEq();
         invalidAndFormats();
         std::cout << "LouderME native DSP: tests passed\n";
         return 0;

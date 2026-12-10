@@ -8,9 +8,9 @@
   "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 33,
-  "current_phase": "Windows first; official 0.1.22/Android 0.1.15 unchanged. #223 PnP-owned virtual endpoint identity merged 12817e2f after 5/5 exact PR workflows and identical tested merge tree. #224 prior 3/3 green; combined-base refresh ffbdcd98 0/3 observed workflows SUCCESS. #225 9c2c50aa adds 192 kHz direct A/B PCM phase encoding, encoded per-lane gain/EQ and cancellation/completion checks; 2/3 observed workflows SUCCESS. Physical native A/B, signed independent global routing and rollback remain unverified.",
+  "current_phase": "Windows 0.1.22 / Android 0.1.15 stable unchanged. #223 merged 12817e2f with 5/5 PR workflows and identical tested tree. #224 old 3/3, combined ffbdcd98 new CI pending. #225 direct native A/B source 9c2c50aa 3/3 CI SUCCESS, Windows normal product installed/portable contract ran; combined head 3f0016e6 CI pending. Physical native direct A/B, signed independent global route and rollback still open.",
   "source_merge_sha": "12817e2f1fd89cf5128208aae7e7e162b4235309",
-  "candidate_source_sha": "9c2c50aa3d5fda9b5e6a66a81f9067c10254ff15",
+  "candidate_source_sha": "3f0016e6097be9dee321662fc5dee306b2a10530",
   "owner_acceptance": false,
   "milestones": [
     {
@@ -401,9 +401,12 @@
         "https://github.com/michels-lab/LouderMe/actions/runs/48602830097",
         "https://github.com/michels-lab/LouderMe/actions/runs/48601954575",
         "https://github.com/michels-lab/LouderMe/actions/runs/48601954429",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48601954331"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48601954331",
+        "https://github.com/michels-lab/LouderMe/commit/3f0016e6097be9dee321662fc5dee306b2a10530",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48603693725",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48603693691"
       ],
-      "pending": "Windows first; official 0.1.22/Android 0.1.15 unchanged. #223 PnP-owned virtual endpoint identity merged 12817e2f after 5/5 exact PR workflows and identical tested merge tree. #224 prior 3/3 green; combined-base refresh ffbdcd98 0/3 observed workflows SUCCESS. #225 9c2c50aa adds 192 kHz direct A/B PCM phase encoding, encoded per-lane gain/EQ and cancellation/completion checks; 2/3 observed workflows SUCCESS. Physical native A/B, signed independent global routing and rollback remain unverified. Converge #224 and #225 only after exact current-base checks; run signed disposable Windows VM with external-app PCM/EQ, exact endpoint/rollback and owner low-volume direct A/B listening. No Android feature work or new release until applicable gates."
+      "pending": "Windows 0.1.22 / Android 0.1.15 stable unchanged. #223 merged 12817e2f with 5/5 PR workflows and identical tested tree. #224 old 3/3, combined ffbdcd98 new CI pending. #225 direct native A/B source 9c2c50aa 3/3 CI SUCCESS, Windows normal product installed/portable contract ran; combined head 3f0016e6 CI pending. Physical native direct A/B, signed independent global route and rollback still open. Complete combined #224/#225 exact-head CI, integrate without source collisions, verify main. Native global: signed disposable VM and external-app physical gain/EQ/rollback; native direct: owner low-volume A/B. No new release until applicable gates."
     },
     {
       "id": "M12",
@@ -414,6 +417,6 @@
     }
   ],
   "master_sync_status": "MASTER_SYNC_BLOCKED",
-  "master_sync_reason": "Central row and generated table not yet verified for this checkpoint.",
-  "next_action": "Converge #224 and #225 only after exact current-base checks; run signed disposable Windows VM with external-app PCM/EQ, exact endpoint/rollback and owner low-volume direct A/B listening. No Android feature work or new release until applicable gates."
+  "master_sync_reason": "Two attempts stopped on master current-table alignment/concurrent changes; no verified central main write. Reconcile only LouderMe row against latest master and validate current table.",
+  "next_action": "Complete combined #224/#225 exact-head CI, integrate without source collisions, verify main. Native global: signed disposable VM and external-app physical gain/EQ/rollback; native direct: owner low-volume A/B. No new release until applicable gates."
 }

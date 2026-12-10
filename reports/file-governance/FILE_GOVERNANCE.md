@@ -27,7 +27,7 @@ Tracked: 430; classified: 425; readable documents: 145; above read cap: 1; findi
 
 ## Findings (human review required)
 
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 23 implementation/config paths changed since this log's last commit; examples: .github/workflows/native-physical-lab-manual.yml, desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs, desktop/src/LouderMeDesktop/DesktopUpdateSession.cs, desktop/src/LouderMeDesktop/EmbeddedNativeBridge.cs, desktop/src/LouderMeDesktop/LouderMeDesktop.csproj, desktop/src/LouderMeDesktop/MainForm.cs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 1d04818f4f519bba)
+- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 3 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/EqualizerApoEngine.cs, desktop/src/LouderMeDesktop/NativeRouteLabForm.cs, desktop/src/LouderMeDesktop/NativeRouteSession.cs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID c5f3acba0763c0ff)
 
 Complete path → purpose/role/certainty list lives in FILE_GOVERNANCE.json. SUMMARY.json has counts only for master polling.
 A dated file, duplicate, or suspicious name is an **investigation candidate**, not unwanted material.

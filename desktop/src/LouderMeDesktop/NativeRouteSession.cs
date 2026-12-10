@@ -14,13 +14,21 @@ internal sealed record NativeRouteEndpoint(string Id, string Name, bool IsVirtua
 internal sealed class NativeRouteSession : IAsyncDisposable
 {
     private Process? _process;
+    private readonly EqualizerApoEngine _legacyApo = new();
+    private IDisposable? _legacyNeutralLease;
+    private void ReleaseLegacyNeutralLease()
+    {
+        var lease = _legacyNeutralLease;
+        _legacyNeutralLease = null;
+        lease?.Dispose();
+    }
     private Task? _stdoutDrain;
     private Task? _stderrDrain;
     private readonly SemaphoreSlim _stdinGate = new(1, 1);
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
     private volatile bool _shutdownUnconfirmed;
     private bool _disposed;
-    internal bool CanControl => IsRunning && !_shutdownUnconfirmed;
+    internal bool CanControl => IsRunning && !_shutdownUnconfirmed && _legacyNeutralLease is not null;
     internal bool ShutdownUnconfirmed => _shutdownUnconfirmed;
     internal OwnedBridgeShutdown.Outcome LastStopOutcome { get; private set; }
     internal int? LastExitCode { get; private set; }
@@ -193,6 +201,9 @@ internal sealed class NativeRouteSession : IAsyncDisposable
             if (_disposed) throw new ObjectDisposedException(nameof(NativeRouteSession));
             if (IsRunning) throw new InvalidOperationException("Native audio route is already running or termination is unconfirmed.");
             if (_process is not null) await StopOwnedAsync(); // only reap a confirmed exited child
+            // Existing managed APO must be neutral BEFORE native activation.
+            // Hold the exact read lease until owned child exit is confirmed.
+            _legacyNeutralLease = _legacyApo.AcquireNativeNeutralRouteLease();
             // Always begin at unity. Higher boost requires an explicit later action.
             var inspection = await InspectPairAsync(snapshot, sourceId, outputId, cancellationToken);
             if (!inspection.StaticLabPreflightReady)
@@ -213,6 +224,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                _legacyApo.RequireNativeNeutralRoute();
                 if (!child.Start()) throw new InvalidOperationException("Own DSP bridge could not launch.");
                 _process = child; // retain ownership immediately after launch
                 _shutdownUnconfirmed = false;
@@ -260,7 +272,9 @@ internal sealed class NativeRouteSession : IAsyncDisposable
                 cancellationToken.ThrowIfCancellationRequested();
                 if (child.HasExited)
                     throw new InvalidOperationException("Native bridge exited before a stable session.");
+                _legacyApo.RequireNativeNeutralRoute();
                 _ = ObserveExitAsync(child, epoch);
+                _ = WatchLegacyRouteAsync(child, epoch);
             }
             catch
             {
@@ -269,7 +283,11 @@ internal sealed class NativeRouteSession : IAsyncDisposable
                 throw;
             }
         }
-        finally { _lifecycleGate.Release(); }
+        finally
+        {
+            try { if (_process is null) ReleaseLegacyNeutralLease(); }
+            finally { _lifecycleGate.Release(); }
+        }
     }
 
     private async Task ObserveExitAsync(Process child, long epoch)
@@ -277,16 +295,54 @@ internal sealed class NativeRouteSession : IAsyncDisposable
         try
         {
             await child.WaitForExitAsync();
-            if (ReferenceEquals(_process, child) && SessionEpoch == epoch)
+            await _lifecycleGate.WaitAsync();
+            try
             {
-                FailPendingReceipt(new IOException(
-                    "Native bridge exited before processed PCM confirmed the command."));
-                StatusChanged?.Invoke(child.ExitCode == 76
-                    ? "Windows route changed. Bridge exited; confirm the route again before restarting."
-                    : "Native bridge exited (code " + child.ExitCode + "). No automatic reassignment or restart.", epoch);
+                if (ReferenceEquals(_process, child) && SessionEpoch == epoch)
+                {
+                    ReleaseLegacyNeutralLease(); // actual owned exit observed
+                    FailPendingReceipt(new IOException(
+                        "Native bridge exited before processed PCM confirmed the command."));
+                    StatusChanged?.Invoke(child.ExitCode == 76
+                        ? "Windows route changed. Bridge exited; confirm the route again before restarting."
+                        : "Native bridge exited (code " + child.ExitCode + "). No automatic reassignment or restart.", epoch);
+                }
             }
+            finally { _lifecycleGate.Release(); }
         }
         catch (InvalidOperationException) { }
+    }
+
+    // Handles prevent writes to existing neutral files. If APO was absent at
+    // start, a new installation/config can appear later; stop the exact child
+    // rather than silently stacking two audio processors or rewriting APO.
+    private async Task WatchLegacyRouteAsync(Process child, long epoch)
+    {
+        while (ReferenceEquals(_process, child) && SessionEpoch == epoch && IsRunning)
+        {
+            await Task.Delay(250);
+            await _lifecycleGate.WaitAsync();
+            try
+            {
+                if (!ReferenceEquals(_process, child) || SessionEpoch != epoch || !IsRunning)
+                    return;
+                try { _legacyApo.RequireNativeNeutralRoute(); }
+                catch (LegacyApoRouteConflictException)
+                {
+                    try
+                    {
+                        await StopOwnedAsync();
+                        StatusChanged?.Invoke("Native route stopped: managed Global Boost/EQ is no longer neutral. APO was not changed.", SessionEpoch);
+                    }
+                    catch
+                    {
+                        StatusChanged?.Invoke("Legacy audio conflict; native exit NOT confirmed. Retry Stop.", SessionEpoch);
+                    }
+                    return;
+                }
+            }
+            finally { _lifecycleGate.Release(); }
+        }
     }
 
     private void AcceptReceipt(Process child, long epoch, NativeControlReceipt receipt)
@@ -373,6 +429,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
                 long epoch = SessionEpoch;
                 commandOwner = child;
                 commandEpoch = epoch;
+                _legacyApo.RequireNativeNeutralRoute();
                 receiptSource = new TaskCompletionSource<bool>(
                     TaskCreationOptions.RunContinuationsAsynchronously);
                 lock (_receiptLock)
@@ -447,7 +504,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
         try
         {
             var child = _process;
-            if (child is null) return;
+            if (child is null) { ReleaseLegacyNeutralLease(); return; }
             _shutdownUnconfirmed = true;
             Interlocked.Increment(ref _sessionEpoch);
             FailPendingReceipt(new IOException("Native route stopped before processed PCM confirmation."));
@@ -483,6 +540,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
             _process = null;
             _childReceipt = null;
             _shutdownUnconfirmed = false;
+            ReleaseLegacyNeutralLease();
             child.Dispose();
             StatusChanged?.Invoke(CleanStopConfirmed
                 ? "Native bridge exited with confirmed PCM accounting. No default-device reassignment."

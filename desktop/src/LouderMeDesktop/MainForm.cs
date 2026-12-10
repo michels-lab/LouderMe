@@ -2156,7 +2156,9 @@ internal sealed class MainForm : Form
     }
 
     private bool CanInstallUpdate() =>
-        !_closingForProbe && !IsDisposed && !Disposing && !AudioEditBlocked;
+        !_closingForProbe && !IsDisposed && !Disposing && !AudioEditBlocked &&
+        !_boostApplyPending && !_eqApplyPending && !_volume.Capture &&
+        !_boost.Capture && !_eqWave.IsDragging;
 
     private Task CheckForUpdatesAsync(bool silent) =>
         silent ? _updateController.CheckOnStartupAsync() : _updateController.HandleActionAsync();

@@ -67,6 +67,15 @@ internal sealed class DesktopUpdateSession
             if (!allowed())
                 throw new InvalidOperationException("Finish audio recovery or close the conflicting action before installing.");
         }
+        // A failed publisher revalidation revokes this exact consent in
+        // both surfaces. Cancellation alone never transfers the lease.
+        public void InvalidateInstall(DesktopUpdateCheck check)
+        {
+            if (_disposed || !ReferenceEquals(_session._active, this))
+                throw new InvalidOperationException("Update operation no longer owns the session.");
+            if (_session.IsCurrent(check)) _session._current = null;
+        }
+
         public void Launch(DesktopUpdateCheck check, Func<bool> allowed, Action launch)
         {
             RequireInstall(check, allowed);
@@ -136,6 +145,19 @@ internal sealed class DesktopUpdateSession
             Reject(() => fresh.Launch(updated, () => true,
                 () => throw new InvalidOperationException("synthetic Windows launch failure")));
             Check(!session.LaunchIssued, "Launch failure permanently blocked retry.");
+        }
+        using (var revoke = session.TryBegin()!)
+        {
+            revoke.RequireInstall(updated, () => true);
+            revoke.InvalidateInstall(updated);
+            Reject(() => revoke.Launch(updated, () => true, () => launches++));
+            Check(session.TryBegin() is null, "Revoked lease released prematurely.");
+        }
+        Check(!session.IsCurrent(updated), "Revoked manifest remained current.");
+        using (var refresh = session.TryBegin()!)
+        {
+            refresh.StartCheck();
+            refresh.PublishCheck(updated);
         }
         using (var install = session.TryBegin()!)
         {

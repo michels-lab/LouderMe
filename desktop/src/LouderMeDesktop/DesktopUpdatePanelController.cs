@@ -11,6 +11,7 @@ internal sealed class DesktopUpdatePanelController
     private readonly Func<bool> _allowed;
     private readonly Func<CancellationToken, Task<DesktopUpdateCheck>> _check;
     private readonly Func<DesktopUpdateManifest, IProgress<int>?, CancellationToken, Task<string>> _download;
+    private readonly Func<DesktopUpdateManifest, CancellationToken, Task> _verifySelection;
     private readonly Action<string, DesktopUpdateManifest> _launch;
     private DesktopUpdateSession.Lease? _lease;
     private DesktopUpdateCheck? _shownCheck;
@@ -19,12 +20,14 @@ internal sealed class DesktopUpdatePanelController
     public DesktopUpdatePanelController(DesktopUpdateService service, Button button,
         Label status, Func<bool> alive, Func<bool> allowed)
         : this(service.Session, button, status, alive, allowed,
-            service.CheckAsync, service.DownloadInstallerAsync, service.LaunchInstaller) { }
+            service.CheckAsync, service.DownloadInstallerAsync, service.VerifySelectedManifestAsync,
+            service.LaunchInstaller) { }
 
     private DesktopUpdatePanelController(DesktopUpdateSession session, Button button,
         Label status, Func<bool> alive, Func<bool> allowed,
         Func<CancellationToken, Task<DesktopUpdateCheck>> check,
         Func<DesktopUpdateManifest, IProgress<int>?, CancellationToken, Task<string>> download,
+        Func<DesktopUpdateManifest, CancellationToken, Task> verifySelection,
         Action<string, DesktopUpdateManifest> launch)
     {
         _session = session;
@@ -34,6 +37,7 @@ internal sealed class DesktopUpdatePanelController
         _allowed = allowed;
         _check = check;
         _download = download;
+        _verifySelection = verifySelection;
         _launch = launch;
     }
 
@@ -69,6 +73,24 @@ internal sealed class DesktopUpdatePanelController
         _button.Enabled = true;
         _button.Text = _shownCheck is { UpdateAvailable: true } shown &&
             _session.IsCurrent(shown) ? $"Install v{shown.LatestVersion}" : "Check updates";
+    }
+
+    private async Task VerifyConsentAsync(DesktopUpdateSession.Lease lease,
+        DesktopUpdateCheck selected, DesktopUpdateManifest manifest)
+    {
+        try
+        {
+            await _verifySelection(manifest, lease.Token);
+            lease.Token.ThrowIfCancellationRequested();
+        }
+        catch
+        {
+            // A network failure is not evidence the release is still offered.
+            // Never silently swap to the newest manifest or keep stale consent.
+            lease.InvalidateInstall(selected);
+            _shownCheck = null;
+            throw;
+        }
     }
 
     private async Task RunAsync(bool forceCheck, bool silent)
@@ -113,6 +135,9 @@ internal sealed class DesktopUpdatePanelController
                     return;
                 }
                 lease.RequireInstall(selected, () => CanInstall);
+                ShowStatus("Rechecking selected stable release…", BrandColors.Gold);
+                await VerifyConsentAsync(lease, selected, manifest);
+                lease.RequireInstall(selected, () => CanInstall);
                 downloading = true;
                 ShowStatus("Downloading verified installer…", BrandColors.Gold);
                 var progress = new Progress<int>(percent =>
@@ -131,6 +156,8 @@ internal sealed class DesktopUpdatePanelController
                     ShowStatus("Installer verified · finish audio recovery, then retry", BrandColors.Gold);
                     return;
                 }
+                ShowStatus("Rechecking stable release before opening installer…", BrandColors.Gold);
+                await VerifyConsentAsync(lease, selected, manifest);
                 lease.Launch(selected, () => CanInstall, () => _launch(path, manifest));
                 ShowStatus("Installer opened · restart LouderMe to check again", BrandColors.Cyan);
             }
@@ -189,8 +216,21 @@ internal sealed class DesktopUpdatePanelController
         var session = new DesktopUpdateSession();
         var check = new DesktopUpdateCheck(true, new Version(0, 1, 20),
             new Version(0, 1, 21), manifest, "fixture");
-        int checks = 0, downloads = 0, launches = 0;
-        bool allowed = true;
+        int checks = 0, downloads = 0, launches = 0, verifies = 0;
+        bool allowed = true, rejectFeed = false, waitFeed = false;
+        TaskCompletionSource? pendingVerify = null;
+        CancellationToken verifyToken = default;
+        Task Verify(DesktopUpdateManifest selected, CancellationToken token)
+        {
+            verifies++;
+            verifyToken = token;
+            token.ThrowIfCancellationRequested();
+            if (selected != manifest || rejectFeed)
+                throw new InvalidDataException("synthetic feed withdrawal or replacement");
+            if (!waitFeed) return Task.CompletedTask;
+            pendingVerify = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            return pendingVerify.Task; // deliberately ignore cancellation until released
+        }
         IProgress<int>? late = null;
         CancellationToken downloadToken = default;
         TaskCompletionSource<string>? pending = null;
@@ -225,9 +265,9 @@ internal sealed class DesktopUpdatePanelController
             Application.DoEvents();
         }
         var home = new DesktopUpdatePanelController(session, homeButton, homeStatus,
-            () => true, () => allowed, Check, Download, (_, _) => launches++);
+            () => true, () => allowed, Check, Download, Verify, (_, _) => launches++);
         var about = new DesktopUpdatePanelController(session, aboutButton, aboutStatus,
-            () => true, () => allowed, Check, Download, (_, _) => launches++);
+            () => true, () => allowed, Check, Download, Verify, (_, _) => launches++);
         Finish(home.CheckOnStartupAsync());
         Finish(about.HandleActionAsync());
         Finish(home.HandleActionAsync()); // About invalidated Home's displayed selection
@@ -264,17 +304,76 @@ internal sealed class DesktopUpdatePanelController
         Finish(blockedTransfer);
         Assert(launches == 0, "Late audio recovery was ignored.");
         allowed = true;
+
+        // Publisher withdrawal before download invalidates both surfaces.
+        int before = downloads;
+        rejectFeed = true;
+        Finish(home.HandleActionAsync());
+        Assert(downloads == before && launches == 0 && homeButton.Text == "Check updates",
+            "Withdrawn release retained download authorization.");
+        rejectFeed = false;
+        Finish(home.HandleActionAsync()); // explicit fresh check, not implicit install
+        Assert(downloads == before, "Fresh check silently downloaded a replacement.");
+
+        // A valid download cannot authorize a release changed during transfer.
+        var withdrawn = home.HandleActionAsync();
+        Assert(downloads == before + 1, "Consented download did not start.");
+        rejectFeed = true;
+        pending!.SetResult("synthetic.exe");
+        Finish(withdrawn);
+        Assert(launches == 0 && homeButton.Text == "Check updates",
+            "Changed release after transfer launched or retained consent.");
+        rejectFeed = false;
+        Finish(home.HandleActionAsync());
+
+        // Cancellation while waiting for a fresh feed retains the lease and
+        // cannot start a download once the ignored cancellation unwinds.
+        waitFeed = true;
+        before = downloads;
+        var waiting = home.HandleActionAsync();
+        Assert(!waiting.IsCompleted && downloads == before, "Feed check did not precede transfer.");
+        Finish(home.HandleActionAsync());
+        Assert(verifyToken.IsCancellationRequested && session.TryBegin() is null,
+            "Revalidation cancellation released the operation early.");
+        pendingVerify!.SetResult();
+        Finish(waiting);
+        Assert(downloads == before && launches == 0 && homeButton.Text == "Check updates",
+            "Cancelled feed check downloaded or kept stale consent.");
+        waitFeed = false;
+        Finish(home.HandleActionAsync());
+
+        // Audio work beginning after download but during revalidation must
+        // still block the final launch.
+        var lateAudio = home.HandleActionAsync();
+        waitFeed = true;
+        pending!.SetResult("synthetic.exe");
+        var until = Environment.TickCount64 + 10000;
+        var priorVerify = pendingVerify;
+        while (ReferenceEquals(priorVerify, pendingVerify) && Environment.TickCount64 < until)
+        {
+            Application.DoEvents();
+            Thread.Sleep(1);
+        }
+        Assert(!ReferenceEquals(priorVerify, pendingVerify), "Post-transfer verification did not start.");
+        allowed = false;
+        pendingVerify!.SetResult();
+        Finish(lateAudio);
+        Assert(launches == 0, "Late audio activity bypassed final gate.");
+        allowed = true;
+        waitFeed = false;
+        int beforeSuccess = verifies;
         var success = home.HandleActionAsync();
         pending!.SetResult("synthetic.exe");
         Finish(success);
         late!.Report(99);
         Application.DoEvents();
-        Assert(launches == 1 && session.LaunchIssued && !homeButton.Enabled &&
+        Assert(verifies == beforeSuccess + 2 && launches == 1 && session.LaunchIssued && !homeButton.Enabled &&
             homeStatus.Text.StartsWith("Installer opened", StringComparison.Ordinal),
             "Successful launch/late progress fence failed.");
         Finish(home.HandleActionAsync());
         Assert(launches == 1, "Duplicate installer launch issued.");
         home.Close();
         Console.WriteLine("WINDOWS_UPDATE_TWO_SURFACE_UI_CONTRACT_PASS");
+        Console.WriteLine("PASS: fresh stable manifest before/after download, withdrawal, replacement, cancellation and final audio gate.");
     }
 }

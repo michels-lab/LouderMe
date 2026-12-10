@@ -81,7 +81,12 @@ internal sealed class DesktopUpdateService
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(30));
-        using var response = await _http.GetAsync(FeedUrl, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+        using var request = new HttpRequestMessage(HttpMethod.Get, FeedUrl);
+        // Do not intentionally reuse cached feed consent after a publisher
+        // withdrawal or replacement. CDN freshness cannot be guaranteed.
+        request.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue
+        { NoCache = true, NoStore = true, MaxAge = TimeSpan.Zero };
+        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
         response.EnsureSuccessStatusCode();
         if (response.Content.Headers.ContentLength > MaxManifestBytes)
             throw new InvalidDataException("Update feed exceeds safe size.");
@@ -97,6 +102,28 @@ internal sealed class DesktopUpdateService
             bytes.Write(buffer, 0, count);
         }
         return ParseManifest(bytes.ToArray());
+    }
+
+    // Both sides of download must still match the entire consented
+    // release, not just its installer version or checksum. A withdrawn,
+    // replaced or unreachable feed requires a new explicit check.
+    internal async Task VerifySelectedManifestAsync(DesktopUpdateManifest selected,
+        CancellationToken cancellationToken)
+    {
+        StorePackageContext.RejectExternalInstaller();
+        ValidateManifest(selected);
+        var latest = await FetchUpdateManifestAsync(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        RequireSameManifest(selected, latest, ParseVersion(CurrentVersionText));
+    }
+
+    private static void RequireSameManifest(DesktopUpdateManifest selected,
+        DesktopUpdateManifest latest, Version current)
+    {
+        ValidateManifest(selected);
+        ValidateManifest(latest);
+        if (ParseVersion(selected.versionName) <= current || selected != latest)
+            throw new InvalidDataException("Stable release changed or is no longer newer. Check updates and confirm again.");
     }
 
     // Schema 1 is a closed, canonical wire contract. In particular duplicate
@@ -231,6 +258,37 @@ internal sealed class DesktopUpdateService
             try { _ = ParseManifest(invalid); throw new InvalidOperationException("Invalid feed bytes accepted."); }
             catch (InvalidDataException) { }
         }
+        RequireSameManifest(good, good with { }, new Version(0, 1, 20));
+        foreach (var replacement in new[] {
+            good with { installerSha256 = new string('c', 64) },
+            good with { portableSha256 = new string('d', 64) },
+            good with {
+                releaseUrl = good.releaseUrl.Replace("android-v0.1.15", "android-v0.1.16"),
+                installerUrl = good.installerUrl.Replace("android-v0.1.15", "android-v0.1.16"),
+                portableUrl = good.portableUrl.Replace("android-v0.1.15", "android-v0.1.16")
+            },
+            good with {
+                versionName = "0.1.20",
+                releaseUrl = good.releaseUrl.Replace("desktop-v0.1.21", "desktop-v0.1.20"),
+                installerUrl = good.installerUrl.Replace("0.1.21", "0.1.20"),
+                portableUrl = good.portableUrl.Replace("0.1.21", "0.1.20")
+            }
+        })
+        {
+            ValidateManifest(replacement); // valid but not consented
+            try
+            {
+                RequireSameManifest(good, replacement, new Version(0, 1, 20));
+                throw new InvalidOperationException("Changed stable manifest accepted.");
+            }
+            catch (InvalidDataException) { }
+        }
+        try
+        {
+            RequireSameManifest(good, good, new Version(0, 1, 21));
+            throw new InvalidOperationException("Already installed version remained authorized.");
+        }
+        catch (InvalidDataException) { }
         DesktopUpdateSession.RunSelfTests(good);
         DesktopUpdatePanelController.RunSelfTests(good);
         Console.WriteLine("WINDOWS_UPDATE_MANIFEST_STRICT_CONTRACT_PASS");

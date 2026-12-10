@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 430,
-  "classified_files_total": 425,
-  "docs_content_inspected": 145,
+  "tracked_files_total": 431,
+  "classified_files_total": 426,
+  "docs_content_inspected": 146,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 7,
     "config": 23,
-    "document": 137,
+    "document": 138,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
@@ -23,7 +23,7 @@
   },
   "finding_counts": {},
   "finding_total": 0,
-  "inventory_fingerprint": "0dc2219775ae35d09ac63d101b32a1eaf168497c3f38b9b9b89a8c4f3ae7006f",
+  "inventory_fingerprint": "3e0d517820abe38531d1e4b11add06ba4baf016181a2bb0e7a505d9d78b323da",
   "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "files": [
     {
@@ -234,7 +234,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "85df0a55d9312c370907c4fb888916581e9d7e43"
+      "blob": "6d62c603c5dd5dca1d147c4e1c70cc0145c85e66"
     },
     {
       "path": ".michelslab/project.yml",
@@ -276,14 +276,14 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "8edd42c93f4ac468fac38c19b3fca90819fd8c54"
+      "blob": "63fcb902f4461f96f5d48ce545d47fda306be8b2"
     },
     {
       "path": "README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "1c9d00852f3b64057a186263247ae8199a504ddf"
+      "blob": "af17ef87f1cb5958514dfa76f3e34ce9514d0381"
     },
     {
       "path": "app/build.gradle.kts",
@@ -1452,7 +1452,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "a8efad70c59c99d09053b44c867c2a624574e053"
+      "blob": "6efb47afd888d1776488a81d63f4e03c3e16c089"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",
@@ -1480,7 +1480,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "9e76a0bbb5aad77bac70ecd9e58180641078567a"
+      "blob": "e03d28dc0974c91a45a90a138f81ccfe7a5877cb"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -2127,6 +2127,13 @@
       "blob": "c9b352fbe5db16c9dbdb2f9a04986e3dd2b57997"
     },
     {
+      "path": "docs/audits/GRANADA_2026-12-10_SIGNED_INTEGER_PCM_TRANSPARENCY.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "8546ea9819b64e793ac51b98aca240b2d529e7b4"
+    },
+    {
       "path": "docs/chatgpt-sources/README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
@@ -2250,7 +2257,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f62cd0a2baf1ffcc7b7bb1a5d4b92a2430cddc12"
+      "blob": "058f9924f254da5962598643f01141db2186dadc"
     },
     {
       "path": "native/audio-engine/include/louderme/AudioEngineC.h",
@@ -2264,7 +2271,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "4a5384799255b3c2f85da932c1709bdeed031fba"
+      "blob": "8a0904bb7ca7b00e1d73efd7fc17091df3a8b5b5"
     },
     {
       "path": "native/audio-engine/src/AudioEngineC.cpp",
@@ -2285,7 +2292,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "84cb383b53eaba3ec3af5dae2b5179737284b9c2"
+      "blob": "992ac7b61e1cde4c577819f6829a1c72ace1ed4f"
     },
     {
       "path": "native/independent-tone/LouderMeIndependentTone.csproj",
@@ -2684,7 +2691,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f40908e3b10e39782fc4099c58c6a886cd9132fc"
+      "blob": "abd5fdd4a92eccf06018e2941b75f07713855d3f"
     },
     {
       "path": "native/windows-bridge/PcmTransportReceipt.cs",
@@ -2754,7 +2761,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "59028cac98fc49a6ccf037686f0ad2332986ec62"
+      "blob": "3592dc38557056570cd906b33f4555ae66645db4"
     },
     {
       "path": "native/windows-bridge/VirtualLoopbackProbePcm.cs",

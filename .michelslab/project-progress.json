@@ -349,7 +349,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "MASTER_SYNC_BLOCKED",
-  "master_sync_reason": "Exact Windows/MSIX evidence recorded locally; synchronize latest master row.",
+  "master_sync_status": "synchronized",
+  "master_sync_reason": "Verified master main 533a634d88747e3fd4df30ff4daae9170c34b24f readback; same candidate, merge, exact Windows QA phase and 4/12.",
   "next_action": "Recheck #213 exact installed Android compatibility; merge only all green and safe main drift. Physical target update, audio and signed VM separate."
 }

@@ -8,9 +8,9 @@
   "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 33,
-  "current_phase": "Windows 0.1.22 / Android 0.1.15 stable unchanged. #223 merged 12817e2f with 5/5 PR workflows and identical tested tree. #224 old 3/3, combined ffbdcd98 new CI pending. #225 direct native A/B source 9c2c50aa 3/3 CI SUCCESS, Windows normal product installed/portable contract ran; combined head 3f0016e6 CI pending. Physical native direct A/B, signed independent global route and rollback still open.",
-  "source_merge_sha": "12817e2f1fd89cf5128208aae7e7e162b4235309",
-  "candidate_source_sha": "3f0016e6097be9dee321662fc5dee306b2a10530",
+  "current_phase": "Windows first; stable Windows 0.1.22 and Android 0.1.15 unchanged. #224 integrated 3fb2624a (3/3 combined CI), #225 integrated a798738e (3/3 combined CI; tested merge tree identical). #226 5194e88d unifies GUI PnP selection, identity-safe refresh, driver property binding, consented source/output hashes in child, and direct output fence; 0/5 exact-head observed workflows SUCCESS. Signed disposable VM, physical independent external-app gain/EQ/rollback and direct A/B owner listening remain open.",
+  "source_merge_sha": "a798738ebedfbe41a22187e46b4ac2a9b666e715",
+  "candidate_source_sha": "5194e88d66d3f3701f35670d67836c84fc01cbb5",
   "owner_acceptance": false,
   "milestones": [
     {
@@ -404,9 +404,21 @@
         "https://github.com/michels-lab/LouderMe/actions/runs/48601954331",
         "https://github.com/michels-lab/LouderMe/commit/3f0016e6097be9dee321662fc5dee306b2a10530",
         "https://github.com/michels-lab/LouderMe/actions/runs/48603693725",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48603693691"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48603693691",
+        "https://github.com/michels-lab/LouderMe/pull/226",
+        "https://github.com/michels-lab/LouderMe/commit/3fb2624a0be3075fc35cfbc9238fead1f813da70",
+        "https://github.com/michels-lab/LouderMe/commit/a798738ebedfbe41a22187e46b4ac2a9b666e715",
+        "https://github.com/michels-lab/LouderMe/commit/5194e88d66d3f3701f35670d67836c84fc01cbb5",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48614790266",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48614790343",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48614790373",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48615938131",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48615938250",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48615938182",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48615938210",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48615938209"
       ],
-      "pending": "Windows 0.1.22 / Android 0.1.15 stable unchanged. #223 merged 12817e2f with 5/5 PR workflows and identical tested tree. #224 old 3/3, combined ffbdcd98 new CI pending. #225 direct native A/B source 9c2c50aa 3/3 CI SUCCESS, Windows normal product installed/portable contract ran; combined head 3f0016e6 CI pending. Physical native direct A/B, signed independent global route and rollback still open. Complete combined #224/#225 exact-head CI, integrate without source collisions, verify main. Native global: signed disposable VM and external-app physical gain/EQ/rollback; native direct: owner low-volume A/B. No new release until applicable gates."
+      "pending": "Windows first; stable Windows 0.1.22 and Android 0.1.15 unchanged. #224 integrated 3fb2624a (3/3 combined CI), #225 integrated a798738e (3/3 combined CI; tested merge tree identical). #226 5194e88d unifies GUI PnP selection, identity-safe refresh, driver property binding, consented source/output hashes in child, and direct output fence; 0/5 exact-head observed workflows SUCCESS. Signed disposable VM, physical independent external-app gain/EQ/rollback and direct A/B owner listening remain open. Finish #226 exact current-base CI and integrate only after passing; signed authorized disposable VM for native global routing, external-app audio/gain/EQ and rollback; owner low-volume direct A/B. Keep legacy fallback and stable distribution unchanged until gates."
     },
     {
       "id": "M12",
@@ -417,6 +429,6 @@
     }
   ],
   "master_sync_status": "MASTER_SYNC_BLOCKED",
-  "master_sync_reason": "Two attempts stopped on master current-table alignment/concurrent changes; no verified central main write. Reconcile only LouderMe row against latest master and validate current table.",
-  "next_action": "Complete combined #224/#225 exact-head CI, integrate without source collisions, verify main. Native global: signed disposable VM and external-app physical gain/EQ/rollback; native direct: owner low-volume A/B. No new release until applicable gates."
+  "master_sync_reason": "Awaiting verified central row readback for this source checkpoint.",
+  "next_action": "Finish #226 exact current-base CI and integrate only after passing; signed authorized disposable VM for native global routing, external-app audio/gain/EQ and rollback; owner low-volume direct A/B. Keep legacy fallback and stable distribution unchanged until gates."
 }

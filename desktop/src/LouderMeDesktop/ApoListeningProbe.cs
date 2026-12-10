@@ -72,8 +72,12 @@ internal sealed class ApoListeningProbe : IDisposable
         try
         {
             var engine = new EqualizerApoEngine(directory);
-            Directory.CreateDirectory(directory);
+            Directory.CreateDirectory(engine.ConfigDirectory);
             var settings = new DesktopAudioSettings { BoostEnabled = true, BoostPercent = 275 };
+            // Fixture explicitly starts connected; Apply must not link.
+            File.WriteAllText(engine.MainConfigPath, EqualizerApoConfigBuilder.IncludeLine + Environment.NewLine);
+            File.WriteAllText(engine.LouderMeConfigPath,
+                EqualizerApoConfigBuilder.Build(new DesktopAudioSettings()));
             engine.Apply(settings);
             byte[] original = File.ReadAllBytes(engine.LouderMeConfigPath);
             string context = engine.CaptureListeningFingerprint(settings);

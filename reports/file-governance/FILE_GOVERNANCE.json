@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 422,
-  "classified_files_total": 417,
-  "docs_content_inspected": 143,
+  "tracked_files_total": 423,
+  "classified_files_total": 418,
+  "docs_content_inspected": 144,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 7,
     "config": 23,
-    "document": 135,
+    "document": 136,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
@@ -21,10 +21,12 @@
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {},
-  "finding_total": 0,
-  "inventory_fingerprint": "63dd7e6c3fac1eca062d5328837f0aebd612d4868c6ca4f04d3bf1090ebc8775",
-  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1
+  },
+  "finding_total": 1,
+  "inventory_fingerprint": "6892b1d3f2fbb0f31345914f474be9e0c3c3f4caf0fe0fc1a95f14a56dbed9f1",
+  "evidence_fingerprint": "b99b1d18ddae06aeb7f1ded1389df26981249fc063058a81d1680cce737767a8",
   "files": [
     {
       "path": ".gitattributes",
@@ -2078,6 +2080,13 @@
       "blob": "922e101208ffefba87eb2b9d7911967f97c72a9a"
     },
     {
+      "path": "docs/audits/GRANADA_2026-12-10_NATIVE_VM_SIGNING_BOUNDARY.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "c9b352fbe5db16c9dbdb2f9a04986e3dd2b57997"
+    },
+    {
       "path": "docs/chatgpt-sources/README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
@@ -2264,7 +2273,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "dc6d92fe66ca734a0b83e5507b9ac21e4285d939"
+      "blob": "5d278fcb13a088c4c0ef52d63b6d6e0f86c15679"
     },
     {
       "path": "native/virtual-driver/LabEvidenceDirectory.ps1",
@@ -2306,14 +2315,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f7885819e0d4ea6b40437f9fb9ef7f369aea1dc9"
+      "blob": "03fd7ae055b64f7561fe1abf48a9a0e5aac41854"
     },
     {
       "path": "native/virtual-driver/PositiveSourceCheck.ps1",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f377a1ecc8bcdfa2ebe5946bd4154df00fb4a1cb"
+      "blob": "2b82379fb0ae988a6f4224679bdec51f7b921ff6"
     },
     {
       "path": "native/virtual-driver/README.md",
@@ -2327,7 +2336,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "c9de132005420a6f4e3041713862e5d4730eb738"
+      "blob": "021577a51d0d7b51bc1d24dbc2abf1377245bba7"
     },
     {
       "path": "native/virtual-driver/VirtualSourceCompletionCheck.ps1",
@@ -2369,7 +2378,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b9a7728b1937be192325ba2b81bcefc897cb01f2"
+      "blob": "2ba1e86c7baaa72089e91b9dd4eb7d8ffab5767d"
     },
     {
       "path": "native/virtual-driver/prepare_sysvad.py",
@@ -2383,7 +2392,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "7d0add5c88c5e849e8e45d48c8380aacca7e6cc5"
+      "blob": "a963eef5d106e43811095c285f3010d0715d96c1"
     },
     {
       "path": "native/virtual-driver/probe_independent_virtual_pcm.ps1",
@@ -2411,7 +2420,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "bfb87d5b79010c742be4bee9f7c6b8f1e77fc7f6"
+      "blob": "4cbe8340b4644dbb72751b61fafcb5dac2041d96"
     },
     {
       "path": "native/virtual-driver/test_LabEvidenceDirectory.ps1",
@@ -2439,21 +2448,21 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "7ff728d6a410a578200be1055aff7d630fb84912"
+      "blob": "97527f7a58ba6b945c0ab0aeaf144a7b1c9ea9a5"
     },
     {
       "path": "native/virtual-driver/test_PositiveSourceCheck.ps1",
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ce9415e75ab32c6452d8d48688ebe1f7b5bb9b30"
+      "blob": "22aa4fb4b5017012a653bc853b8b2da42a4cbf51"
     },
     {
       "path": "native/virtual-driver/test_SignedLabCatalogGuard.ps1",
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ba7ce1d5c1ca9e703e1b53ae1c9e4b8d14514ffd"
+      "blob": "72ad7f5e37ec3139143a08f7b37e8e4332ebacbb"
     },
     {
       "path": "native/virtual-driver/test_VirtualSourceCompletionCheck.ps1",
@@ -2488,7 +2497,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "8c96715e9db5111d6ad63b9b22eeffbd2b8ea1b4"
+      "blob": "b396cd4807b003e776dd52dd5bd9ab04cdb5112c"
     },
     {
       "path": "native/virtual-driver/tests/test_package_wdk_lab.py",
@@ -2946,7 +2955,17 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [],
+  "findings": [
+    {
+      "id": "2e9f796884e5501f",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "PROJECT_LOG.md",
+      "observation": "11 implementation/config paths changed since this log's last commit; examples: native/virtual-driver/IndependentGainCheck.ps1, native/virtual-driver/NoSourceControlCheck.ps1, native/virtual-driver/PositiveSourceCheck.ps1, native/virtual-driver/SignedLabCatalogGuard.ps1, native/virtual-driver/prepare_signed_vm_lab.ps1, native/virtual-driver/probe_independent_app_route.ps1",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    }
+  ],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

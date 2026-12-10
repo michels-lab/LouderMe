@@ -389,10 +389,13 @@ internal static class Program
                     "Experimental route preflight " + routePreflight.Code + ": " +
                     routePreflight.Explanation);
             var sourceIdentity = OwnedVirtualEndpoint.RequireSource(source);
+            var sinkIdentity = OwnedVirtualEndpoint.Inspect(physical);
+            if (sinkIdentity.Type != OwnedVirtualEndpoint.Kind.Other)
+                throw new IOException("Selected output PnP identity is unavailable or owned virtual.");
             void VerifyPnpRoute()
             {
                 OwnedVirtualEndpoint.RequireSameSource(source, sourceIdentity);
-                if (OwnedVirtualEndpoint.Inspect(physical).Type != OwnedVirtualEndpoint.Kind.Other)
+                if (OwnedVirtualEndpoint.Inspect(physical) != sinkIdentity)
                     throw new IOException("Selected output PnP identity is unavailable or owned virtual.");
             }
             VerifyPnpRoute();

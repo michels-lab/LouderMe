@@ -116,3 +116,28 @@ function Get-LouderMeLabInputMetadata {
   }
   return $lines
 }
+
+
+# Pure candidate selection; actual CIM is invoked only by the disposable VM
+# runner. Partial matches block reuse/cleanup rather than guessing ownership.
+function Select-LouderMeLabDevices {
+  param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Devices,
+        [Parameter(Mandatory)][string]$HardwareId,
+        [Parameter(Mandatory)][string]$Service)
+  $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+  foreach ($d in $Devices) {
+    $hw = @($d.HardwareID) -contains $HardwareId
+    $svc = $d.Service -ieq $Service
+    if (-not $hw -and -not $svc) { continue }
+    $id = [string]$d.PNPDeviceID
+    if ([string]::IsNullOrWhiteSpace($id) -or $id -match '[\r\n]' -or -not $seen.Add($id)) {
+      throw 'Missing or duplicate candidate device identity.'
+    }
+    [pscustomobject]@{
+      InstanceId = $id
+      Confirmed = [bool]($hw -and $svc -and $id -match '^ROOT\\[^\\]+\\[^\\]+$')
+      Healthy = [bool]($d.Present -eq $true -and $null -ne $d.ConfigManagerErrorCode -and
+        $d.ConfigManagerErrorCode -eq 0 -and $d.Status -eq 'OK')
+    }
+  }
+}

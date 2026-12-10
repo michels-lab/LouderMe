@@ -181,3 +181,27 @@ try {
 } finally {
   Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }
+
+
+# DevCon may generate ROOT\MEDIA\0000 although the hardware ID is
+# Root\LouderMe_VirtualRender_Lab. Match properties, not instance prefixes.
+$hw = 'Root\LouderMe_VirtualRender_Lab'
+$svc = 'louderme_virtualrender_lab'
+$owned = [pscustomobject]@{PNPDeviceID='ROOT\MEDIA\0000';HardwareID=@($hw);Service=$svc;Present=$true;ConfigManagerErrorCode=0;Status='OK'}
+$foreign = [pscustomobject]@{PNPDeviceID='ROOT\MEDIA\0001';HardwareID=@('ROOT\OTHER');Service='other';Present=$true;ConfigManagerErrorCode=0;Status='OK'}
+$candidates = @(Select-LouderMeLabDevices -Devices @($owned,$foreign) -HardwareId $hw -Service $svc)
+if ($candidates.Count -ne 1 -or -not $candidates[0].Confirmed -or -not $candidates[0].Healthy -or
+    $candidates[0].InstanceId -cne $owned.PNPDeviceID) { throw 'Class-generated root instance misclassified.' }
+foreach ($change in @('Service','HardwareID','PNPDeviceID')) {
+  $bad = $owned.PSObject.Copy()
+  if ($change -eq 'Service') { $bad.Service = 'other' }
+  elseif ($change -eq 'HardwareID') { $bad.HardwareID = @('ROOT\OTHER') }
+  else { $bad.PNPDeviceID = 'USB\OTHER\0000' }
+  $result = @(Select-LouderMeLabDevices -Devices @($bad) -HardwareId $hw -Service $svc)
+  if ($result.Count -ne 1 -or $result[0].Confirmed) { throw "Unsafe partial PnP match accepted: $change" }
+}
+$unhealthy = $owned.PSObject.Copy()
+$unhealthy.ConfigManagerErrorCode = 10
+$result = @(Select-LouderMeLabDevices -Devices @($unhealthy) -HardwareId $hw -Service $svc)
+if ($result[0].Healthy) { throw 'Unhealthy installed driver accepted.' }
+Write-Host 'PASS: class-generated instance, hardware/service match, partial-conflict and unhealthy PnP fixtures (no devices).'

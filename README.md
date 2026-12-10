@@ -4,7 +4,11 @@
 
 **[Download the official unified LouderMe stable release](https://github.com/michels-lab/LouderME-Releases/releases/tag/louderme-android-v0.1.15-desktop-v0.1.22)**: Android Direct v0.1.15 (versionCode 16) and Windows Desktop v0.1.22 (Setup x64 + Portable). Six assets and exact SHA-256 digests verified against the original Windows source release and unchanged Android assets. Both [Android Direct](https://github.com/michels-lab/LouderME-Releases/blob/main/louderme/latest.json) and [Windows Desktop](https://github.com/michels-lab/LouderME-Releases/blob/main/louderme-desktop/latest.json) manifests verified.
 
-Windows includes actual embedded C++ DSP with direct A/B listening, Boost 100–300% and seven EQ bands. Owner reported excellent sound with Global Boost in other applications, then clarified this was not the native direct A/B test. Global third-party audio still uses configured Equalizer APO. Native direct physical listening and signed independent global routing remain unverified. See [PROJECT_LOG.md](PROJECT_LOG.md) for evidence and remaining validation.
+Windows includes actual embedded C++ DSP with direct A/B listening, Boost 100–300% and seven EQ bands. Owner reported excellent sound with Global Boost in other applications, then clarified this was not the native direct A/B test. Global third-party audio still uses configured Equalizer APO. Owner subsequently confirmed that the native direct A/B second tone was louder; calibrated gain and signed independent global routing remain unverified. See [PROJECT_LOG.md](PROJECT_LOG.md) for evidence and remaining validation.
+
+## Native route — December 10, 2026
+
+#222 integrated embedded WASAPI bridge (5/5 CI). [#223](https://github.com/michels-lab/LouderMe/pull/223) actual PnP/DevCon identity and [#224](https://github.com/michels-lab/LouderMe/pull/224) managed APO exclusion are under validation. Production stable remains unchanged. See [progress](docs/PROJECT_PROGRESS.md).
 
 ## Source status — December 9, 2026
 

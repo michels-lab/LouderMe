@@ -8,9 +8,9 @@
   "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 33,
-  "current_phase": "Windows 0.1.22 officially published; six public asset digests and both manifests verified. Owner clarified on 2026-12-10: the excellent sound and external-app listening were with Global Boost, not the native direct A/B panel. Native direct physical listening and independent global C++ route are not yet accepted; positive existing Global Boost listening is retained. #220 98af77ea: 1/5 workflows passed at checkpoint; #221 ade19424: 0/3 workflows passed at checkpoint. External native selective EQ and signed-driver route remain under development; updater dispatcher regression addressed in separate PR.",
-  "source_merge_sha": "014e45e904b9c92752a7b98d5beb498bc57d562d",
-  "candidate_source_sha": "ade1942443089351e6f56cbc8950d779fd5185aa",
+  "current_phase": "Windows 0.1.22 stable unchanged. Owner subsequently confirmed louder native direct A/B tone (qualitative, not calibrated gain or independent global route). #220 selective EQ 5/5 and #221 updater 3/3 integrated; #222 embedded same native WASAPI bridge into normal Setup/Portable, 5/5 passed and merged 267ebe95. #223 PnP hardware/service ancestry and exact DevCon instance ownership fb58cf9: DSP and catalog trust passed, remaining three workflows pending. #224 managed APO/native lease exclusion 4cdb3e8: three workflows pending. Signed installed driver, native external-app audio and rollback remain unverified.",
+  "source_merge_sha": "267ebe95ee4053696b775efa00c5d30bcb55898a",
+  "candidate_source_sha": "fb58cf9e07edeb15346921044439f57f84955276",
   "owner_acceptance": false,
   "milestones": [
     {
@@ -32,7 +32,16 @@
         "https://github.com/michels-lab/LouderME-Releases/releases/tag/louderme-android-v0.1.15-desktop-v0.1.22",
         "https://github.com/michels-lab/LouderMe/actions/runs/48584992919",
         "https://github.com/michels-lab/LouderMe/actions/runs/48584991128",
-        "https://github.com/michels-lab/LouderME-Releases/actions/runs/48589230140"
+        "https://github.com/michels-lab/LouderME-Releases/actions/runs/48589230140",
+        "https://github.com/michels-lab/LouderMe/pull/220",
+        "https://github.com/michels-lab/LouderMe/pull/221",
+        "https://github.com/michels-lab/LouderMe/pull/222",
+        "https://github.com/michels-lab/LouderMe/commit/267ebe95ee4053696b775efa00c5d30bcb55898a",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48595117758",
+        "https://github.com/michels-lab/LouderMe/pull/223",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48599349194",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48599349363",
+        "https://github.com/michels-lab/LouderMe/pull/224"
       ]
     },
     {
@@ -161,9 +170,18 @@
         "https://github.com/michels-lab/LouderME-Releases/releases/tag/louderme-android-v0.1.15-desktop-v0.1.22",
         "https://github.com/michels-lab/LouderMe/actions/runs/48584992919",
         "https://github.com/michels-lab/LouderMe/actions/runs/48584991128",
-        "https://github.com/michels-lab/LouderME-Releases/actions/runs/48589230140"
+        "https://github.com/michels-lab/LouderME-Releases/actions/runs/48589230140",
+        "https://github.com/michels-lab/LouderMe/pull/220",
+        "https://github.com/michels-lab/LouderMe/pull/221",
+        "https://github.com/michels-lab/LouderMe/pull/222",
+        "https://github.com/michels-lab/LouderMe/commit/267ebe95ee4053696b775efa00c5d30bcb55898a",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48595117758",
+        "https://github.com/michels-lab/LouderMe/pull/223",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48599349194",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48599349363",
+        "https://github.com/michels-lab/LouderMe/pull/224"
       ],
-      "pending": "#197 integrated after 3/3 exact-head workflows SUCCESS; synthetic route epochs, consent, exact attenuation rollback/restore and actual installed EXE contract PASS. Physical Windows endpoint/volume/mute, real APO attachment/audible gain and restart remain pending. No OS notification delivery or hardware acoustics inferred from fixtures. #200 integrated with 3/3 exact-head CI SUCCESS, actual hosted installed other-copy/stale launch and Setup/Portable upgrade/uninstall contracts PASS, Android installed compatibility PASS; physical sign-in/upgrade remains separate. #207 integrated 3/3 exact workflows SUCCESS; ordinary managed APO apply checks committed values under writer lock; physical audio unchanged/unverified. #212 integrated 72557d45 after 3/3 exact PR workflows, hosted settings/APO/installed migration and rollback fixtures PASS; physical cleanup, APO attachment/audio and abrupt termination remain unverified. Owner clarified on 2026-12-10: the excellent sound and external-app listening were with Global Boost, not the native direct A/B panel. Native direct physical listening and independent global C++ route are not yet accepted; positive existing Global Boost listening is retained."
+      "pending": "#197 integrated after 3/3 exact-head workflows SUCCESS; synthetic route epochs, consent, exact attenuation rollback/restore and actual installed EXE contract PASS. Physical Windows endpoint/volume/mute, real APO attachment/audible gain and restart remain pending. No OS notification delivery or hardware acoustics inferred from fixtures. #200 integrated with 3/3 exact-head CI SUCCESS, actual hosted installed other-copy/stale launch and Setup/Portable upgrade/uninstall contracts PASS, Android installed compatibility PASS; physical sign-in/upgrade remains separate. #207 integrated 3/3 exact workflows SUCCESS; ordinary managed APO apply checks committed values under writer lock; physical audio unchanged/unverified. #212 integrated 72557d45 after 3/3 exact PR workflows, hosted settings/APO/installed migration and rollback fixtures PASS; physical cleanup, APO attachment/audio and abrupt termination remain unverified. Owner clarified on 2026-12-10: the excellent sound and external-app listening were with Global Boost, not the native direct A/B panel. Native direct physical listening and independent global C++ route are not yet accepted; positive existing Global Boost listening is retained. 2026-12-10: Windows 0.1.22 stable unchanged. Owner subsequently confirmed louder native direct A/B tone (qualitative, not calibrated gain or independent global route). #220 selective EQ 5/5 and #221 updater 3/3 integrated; #222 embedded same native WASAPI bridge into normal Setup/Portable, 5/5 passed and merged 267ebe95. #223 PnP hardware/service ancestry and exact DevCon instance ownership fb58cf9: DSP and catalog trust passed, remaining three workflows pending. #224 managed APO/native lease exclusion 4cdb3e8: three workflows pending. Signed installed driver, native external-app audio and rollback remain unverified."
     },
     {
       "id": "M08",
@@ -237,9 +255,18 @@
         "https://github.com/michels-lab/LouderMe/actions/runs/48469247255",
         "https://github.com/michels-lab/LouderMe/actions/runs/48469247307",
         "https://github.com/michels-lab/LouderMe/actions/runs/48469247199/job/148888991294",
-        "https://github.com/michels-lab/LouderMe/commit/17ec40d427594fbabffec476058b3c978cc1204a"
+        "https://github.com/michels-lab/LouderMe/commit/17ec40d427594fbabffec476058b3c978cc1204a",
+        "https://github.com/michels-lab/LouderMe/pull/220",
+        "https://github.com/michels-lab/LouderMe/pull/221",
+        "https://github.com/michels-lab/LouderMe/pull/222",
+        "https://github.com/michels-lab/LouderMe/commit/267ebe95ee4053696b775efa00c5d30bcb55898a",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48595117758",
+        "https://github.com/michels-lab/LouderMe/pull/223",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48599349194",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48599349363",
+        "https://github.com/michels-lab/LouderMe/pull/224"
       ],
-      "pending": "#194 integrated verified actual historical 0.1.19 Setup hash, installed candidate migration and uninstall preservation of synthetic 275% profile and two generations on hosted Windows. Physical target update, Android stable in-place update and signing acceptance remain pending. #200 integrated with 3/3 exact-head CI SUCCESS, actual hosted installed other-copy/stale launch and Setup/Portable upgrade/uninstall contracts PASS, Android installed compatibility PASS; physical sign-in/upgrade remains separate. #203 integrated 3/3 exact workflows SUCCESS; shared Home/About lease/cancellation/audio safety/strict manifest passed actual installed Setup and Portable contract with synthetic transport/launch; real target and Android stable in-place update remain pending. #213 integrated 17ec40d4 after exact Windows installed updater/Setup/Portable, MSIX and Android compatibility 3/3 PASS; publisher live withdrawal and physical stable target upgrade remain unverified."
+      "pending": "#194 integrated verified actual historical 0.1.19 Setup hash, installed candidate migration and uninstall preservation of synthetic 275% profile and two generations on hosted Windows. Physical target update, Android stable in-place update and signing acceptance remain pending. #200 integrated with 3/3 exact-head CI SUCCESS, actual hosted installed other-copy/stale launch and Setup/Portable upgrade/uninstall contracts PASS, Android installed compatibility PASS; physical sign-in/upgrade remains separate. #203 integrated 3/3 exact workflows SUCCESS; shared Home/About lease/cancellation/audio safety/strict manifest passed actual installed Setup and Portable contract with synthetic transport/launch; real target and Android stable in-place update remain pending. #213 integrated 17ec40d4 after exact Windows installed updater/Setup/Portable, MSIX and Android compatibility 3/3 PASS; publisher live withdrawal and physical stable target upgrade remain unverified. 2026-12-10: Windows 0.1.22 stable unchanged. Owner subsequently confirmed louder native direct A/B tone (qualitative, not calibrated gain or independent global route). #220 selective EQ 5/5 and #221 updater 3/3 integrated; #222 embedded same native WASAPI bridge into normal Setup/Portable, 5/5 passed and merged 267ebe95. #223 PnP hardware/service ancestry and exact DevCon instance ownership fb58cf9: DSP and catalog trust passed, remaining three workflows pending. #224 managed APO/native lease exclusion 4cdb3e8: three workflows pending. Signed installed driver, native external-app audio and rollback remain unverified."
     },
     {
       "id": "M11",
@@ -381,9 +408,16 @@
         "https://github.com/michels-lab/LouderME-Releases/releases/tag/louderme-android-v0.1.15-desktop-v0.1.22",
         "https://github.com/michels-lab/LouderME-Releases/actions/runs/48589230140",
         "https://github.com/michels-lab/LouderMe/pull/220",
-        "https://github.com/michels-lab/LouderMe/pull/221"
+        "https://github.com/michels-lab/LouderMe/pull/221",
+        "https://github.com/michels-lab/LouderMe/pull/222",
+        "https://github.com/michels-lab/LouderMe/commit/267ebe95ee4053696b775efa00c5d30bcb55898a",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48595117758",
+        "https://github.com/michels-lab/LouderMe/pull/223",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48599349194",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48599349363",
+        "https://github.com/michels-lab/LouderMe/pull/224"
       ],
-      "pending": "#210 integrated; #211 integrated 5f7a3ddb after 4/4 exact PR workflows and push SUCCESS, linked limiter and malformed PCM regressions passed. Signed VM, external-app EQ, physical audio, true-peak evaluation and rollback remain unverified. 2026-12-10: Native audio Granada: #214 b77d21ac and #215 0e493ffe open, four functional commits, DSP CI 48567341077 and catalog trust CI 48567532760 SUCCESS at exact heads; remaining exact PR workflows pending at checkpoint. Stale session/consent fences, render stall detection, per-channel gain/EQ verification and signed VM staging safeguards implemented. Independent Windows physical audio, production signing and stable release gates remain unverified. Converge #214/#215 after exact required CI and combined diff checks; run authorized signed disposable VM and actual external-app PCM/audio measurement, cleanup and rollback. Release only after stable gates, no Developer Edition. 2026-12-10 convergence: Native audio convergence: #214 (5/5 exact PR workflows) merged e7a0c060, #215 (3/3) merged 46f8e54c, #216 (3/3) merged f3ab2fa1. New #217 371f6446 bounded VM subprocess/rollback gate, native and catalog trust CI PASS, Android/WDK pending; #218 239b81f9 independent source completion and sticky endpoint/format continuity, corrected obsolete static checks, exact CI pending. Physical external-app DSP/EQ, production driver signing and release acceptance remain unverified. Converge #217/#218 only after exact required checks; validate combined main, run owner-authorized signed disposable Windows VM including external-app PCM, selective EQ, cleanup and rollback. Production signing and stable release gates remain separate. Native direct Windows 0.1.22: #217/#218 integrated; #219 merged 014e45e9 after 5/5 exact PR CI. Stable source release desktop-v0.1.22 exists with exact installed/portable C++ DSP and nine rendered screenshot hashes validated by release run 48584992919. Parallel main build 48584991128 failed at updater self-test after WINDOWS_UPDATE_SESSION_CONTRACT_PASS; rerun requested, public transfer held pending exact recheck. Global independent application audio and signed driver remain unverified. Owner clarified on 2026-12-10: the excellent sound and external-app listening were with Global Boost, not the native direct A/B panel. Native direct physical listening and independent global C++ route are not yet accepted; positive existing Global Boost listening is retained."
+      "pending": "#210 integrated; #211 integrated 5f7a3ddb after 4/4 exact PR workflows and push SUCCESS, linked limiter and malformed PCM regressions passed. Signed VM, external-app EQ, physical audio, true-peak evaluation and rollback remain unverified. 2026-12-10: Native audio Granada: #214 b77d21ac and #215 0e493ffe open, four functional commits, DSP CI 48567341077 and catalog trust CI 48567532760 SUCCESS at exact heads; remaining exact PR workflows pending at checkpoint. Stale session/consent fences, render stall detection, per-channel gain/EQ verification and signed VM staging safeguards implemented. Independent Windows physical audio, production signing and stable release gates remain unverified. Converge #214/#215 after exact required CI and combined diff checks; run authorized signed disposable VM and actual external-app PCM/audio measurement, cleanup and rollback. Release only after stable gates, no Developer Edition. 2026-12-10 convergence: Native audio convergence: #214 (5/5 exact PR workflows) merged e7a0c060, #215 (3/3) merged 46f8e54c, #216 (3/3) merged f3ab2fa1. New #217 371f6446 bounded VM subprocess/rollback gate, native and catalog trust CI PASS, Android/WDK pending; #218 239b81f9 independent source completion and sticky endpoint/format continuity, corrected obsolete static checks, exact CI pending. Physical external-app DSP/EQ, production driver signing and release acceptance remain unverified. Converge #217/#218 only after exact required checks; validate combined main, run owner-authorized signed disposable Windows VM including external-app PCM, selective EQ, cleanup and rollback. Production signing and stable release gates remain separate. Native direct Windows 0.1.22: #217/#218 integrated; #219 merged 014e45e9 after 5/5 exact PR CI. Stable source release desktop-v0.1.22 exists with exact installed/portable C++ DSP and nine rendered screenshot hashes validated by release run 48584992919. Parallel main build 48584991128 failed at updater self-test after WINDOWS_UPDATE_SESSION_CONTRACT_PASS; rerun requested, public transfer held pending exact recheck. Global independent application audio and signed driver remain unverified. Owner clarified on 2026-12-10: the excellent sound and external-app listening were with Global Boost, not the native direct A/B panel. Native direct physical listening and independent global C++ route are not yet accepted; positive existing Global Boost listening is retained. 2026-12-10: Windows 0.1.22 stable unchanged. Owner subsequently confirmed louder native direct A/B tone (qualitative, not calibrated gain or independent global route). #220 selective EQ 5/5 and #221 updater 3/3 integrated; #222 embedded same native WASAPI bridge into normal Setup/Portable, 5/5 passed and merged 267ebe95. #223 PnP hardware/service ancestry and exact DevCon instance ownership fb58cf9: DSP and catalog trust passed, remaining three workflows pending. #224 managed APO/native lease exclusion 4cdb3e8: three workflows pending. Signed installed driver, native external-app audio and rollback remain unverified."
     },
     {
       "id": "M12",
@@ -394,6 +428,6 @@
     }
   ],
   "master_sync_status": "MASTER_SYNC_BLOCKED",
-  "master_sync_reason": "Clarified listening scope; awaiting central readback.",
-  "next_action": "Complete exact PR CI #220/#221 and integrate only on verified success. Preserve 0.1.22 owner-audible working baseline; confirm external applications and APO vs independent route, then execute approved signed disposable VM proof. No new stable version required for this checkpoint."
+  "master_sync_reason": "Awaiting exact master current-row readback for this checkpoint.",
+  "next_action": "Converge exact #223 and #224 CI, merge only green and reconcile combined main; then validate signed isolated driver install, independent external playback/Boost/EQ and exact rollback before any stable release."
 }

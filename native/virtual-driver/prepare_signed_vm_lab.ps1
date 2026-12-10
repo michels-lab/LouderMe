@@ -26,11 +26,7 @@ Write-Warning 'A restorable VM snapshot is REQUIRED. Script cannot verify hyperv
 Write-Warning 'No driver will be installed, trusted roots imported or boot settings changed.'
 
 $source = Get-LouderMeUnsignedLabSource -ZipPath $UnsignedLabZip -Sha256Sidecar $UnsignedLabSha256
-$tool = Get-Item -LiteralPath $SignToolExe -ErrorAction Stop
-if ($tool -isnot [IO.FileInfo] -or $tool.Length -lt 1 -or
-    ($tool.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
-  throw 'SignTool must be an existing, non-symlinked Windows SDK file.'
-}
+$tool = Get-LouderMeTrustedSignTool -Path $SignToolExe
 $thumbprint = $SigningThumbprint.ToUpperInvariant()
 $cert = Get-Item -LiteralPath "Cert:\CurrentUser\My\$thumbprint" -ErrorAction Stop
 if (-not $cert.HasPrivateKey -or [DateTime]::UtcNow -ge $cert.NotAfter.ToUniversalTime() -or
@@ -47,45 +43,62 @@ $out = [IO.Path]::GetFullPath($OutputDir)
 if (Test-Path -LiteralPath $out) {
   throw 'Lab signing destination already exists; never overwrite older packages.'
 }
-[void][IO.Directory]::CreateDirectory($out)
+# Publish only by moving our private staging directory into a new target.
+$parent = [IO.Path]::GetDirectoryName($out)
+if ([string]::IsNullOrWhiteSpace($parent) -or -not [IO.Directory]::Exists($parent)) {
+  throw 'Existing parent directory required for LAB signing output.'
+}
+$stage = Join-Path $parent ('.louderme-sign-' + [guid]::NewGuid().ToString('N'))
+[void][IO.Directory]::CreateDirectory($stage)
 $success = $false
 try {
   Add-Type -AssemblyName System.IO.Compression -ErrorAction Stop
-  $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $UnsignedLabZip).Path)
+  # Re-bind the extraction to the archive digest accepted earlier, using
+  # one read-only handle for the hash and extraction, not a second path.
+  $zipStream = [IO.File]::Open((Resolve-Path -LiteralPath $UnsignedLabZip).Path,
+    [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+  $zip = $null
   try {
+    if ($zipStream.Length -lt 1 -or $zipStream.Length -gt 32MB -or
+        [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($zipStream)).ToLowerInvariant() -cne $source.ZipSha256) {
+      throw 'Original WDK ZIP changed before private staging.'
+    }
+    $zipStream.Position = 0
+    $zip = [IO.Compression.ZipArchive]::new($zipStream, [IO.Compression.ZipArchiveMode]::Read, $true)
     foreach ($name in @('LouderMeVirtualRenderLab.inf',
                          'LouderMeVirtualRenderLab.cat','TabletAudioSample.sys')) {
       $entry = $zip.GetEntry("LouderMe-VirtualRender-LAB-UNSIGNED/$name")
       if ($null -eq $entry) { throw "Unsigned WDK ZIP missing required file $name." }
-      $stream = $entry.Open()
-      $writer = [IO.File]::Open((Join-Path $out $name), [IO.FileMode]::CreateNew)
-      try { $stream.CopyTo($writer) }
-      finally { $writer.Dispose(); $stream.Dispose() }
+      $value = Read-LouderMeBoundedZipEntry -Entry $entry
+      [IO.File]::WriteAllBytes((Join-Path $stage $name), $value)
     }
-  } finally { $zip.Dispose() }
+  } finally {
+    if ($null -ne $zip) { $zip.Dispose() }
+    $zipStream.Dispose()
+  }
   foreach ($entry in @(
       @{Name='LouderMeVirtualRenderLab.inf'; Digest=$source.InfSha256},
       @{Name='TabletAudioSample.sys'; Digest=$source.SysSha256},
       @{Name='LouderMeVirtualRenderLab.cat'; Digest=$source.CatSha256}
     )) {
-    $actual = (Get-FileHash -LiteralPath (Join-Path $out $entry.Name) -Algorithm SHA256).Hash.ToLowerInvariant()
+    $actual = (Get-FileHash -LiteralPath (Join-Path $stage $entry.Name) -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($actual -cne $entry.Digest) { throw 'Extracted WDK file diverged from CI-verified source.' }
   }
-  $catalog = Join-Path $out 'LouderMeVirtualRenderLab.cat'
+  $catalog = Join-Path $stage 'LouderMeVirtualRenderLab.cat'
   if ((Get-AuthenticodeSignature -LiteralPath $catalog).Status -ne 'NotSigned') {
     throw 'Inf2Cat source already signed. Refuse replacing a signature.'
   }
-  $null = & $tool.FullName sign /fd SHA256 /s My /sha1 $thumbprint $catalog 2>&1
-  if ($LASTEXITCODE -ne 0) { throw 'Local VM-only catalog test signing failed.' }
-  $result = Assert-LouderMeSignedLabCatalog -PackageDir $out -UnsignedSource $source -SignToolExe $tool.FullName -SignerThumbprint $thumbprint
+  Invoke-LouderMeCheckedSignTool -Path $tool.Path -Arguments @('sign','/fd','SHA256','/s','My','/sha1',$thumbprint,$catalog)
+  $result = Assert-LouderMeSignedLabCatalog -PackageDir $stage -UnsignedSource $source -SignToolExe $tool.Path -SignerThumbprint $thumbprint
+  [IO.Directory]::Move($stage, $out)
   $success = $true
   Write-Host 'PASS: trusted VM test catalog, exact original INF/SYS and SignTool PnP membership.'
   Write-Host ('Source artifact SHA256: ' + $result.OriginalArchiveSha256)
   Write-Host ('LAB catalog SHA256: ' + $result.CatalogSha256)
   Write-Warning 'NOT production Microsoft kernel signing. No driver installed or physical sound proved.'
 } finally {
-  if (-not $success -and (Test-Path -LiteralPath $out)) {
-    Remove-Item -LiteralPath $out -Recurse -Force -ErrorAction SilentlyContinue
-    Write-Warning 'Failed LAB staging discarded; no driver installation performed.'
+  if (-not $success -and (Test-Path -LiteralPath $stage)) {
+    Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+    Write-Warning 'Failed private LAB staging discarded; destination was never overwritten. No driver installation performed.'
   }
 }

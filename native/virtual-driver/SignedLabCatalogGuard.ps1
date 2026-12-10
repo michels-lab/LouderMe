@@ -2,6 +2,70 @@
 # LAB ONLY. Original unsigned ZIP and SHA256 sidecar come from WDK Actions.
 # Read-only checks. No certificate import, boot change, PnP or audio access.
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'LabProcessGuard.ps1')
+
+# Pure identity rule; no actual signing in tests.
+function Test-LouderMeSignToolMetadata {
+  param([string]$FileName, [string]$OriginalFilename,
+        [string]$SignatureStatus, [string]$SignerName)
+  return ($FileName -ieq 'signtool.exe' -and
+    $OriginalFilename -ieq 'signtool.exe' -and
+    $SignatureStatus -ceq 'Valid' -and
+    ($SignerName -ceq 'Microsoft Corporation' -or $SignerName -ceq 'Microsoft Windows'))
+}
+
+function Get-LouderMeTrustedSignTool {
+  param([Parameter(Mandatory)][string]$Path)
+  $tool = Get-Item -LiteralPath $Path -ErrorAction Stop
+  if ($tool -isnot [IO.FileInfo] -or $tool.Length -lt 1 -or
+      ($tool.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+    throw 'SignTool must be an existing non-redirected SDK executable.'
+  }
+  $hash = (Get-FileHash -LiteralPath $tool.FullName -Algorithm SHA256).Hash
+  $signature = Get-AuthenticodeSignature -LiteralPath $tool.FullName
+  $signer = if ($null -ne $signature.SignerCertificate) {
+    $signature.SignerCertificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
+  } else { '' }
+  $identity = @{FileName=$tool.Name; OriginalFilename=$tool.VersionInfo.OriginalFilename;
+    SignatureStatus=[string]$signature.Status; SignerName=$signer}
+  if (-not (Test-LouderMeSignToolMetadata @identity) -or
+      (Get-FileHash -LiteralPath $tool.FullName -Algorithm SHA256).Hash -cne $hash) {
+    throw 'Refusing untrusted or changed Microsoft SDK SignTool.'
+  }
+  return [pscustomobject]@{ Path = $tool.FullName; Sha256 = $hash }
+}
+
+function Invoke-LouderMeCheckedSignTool {
+  param([Parameter(Mandatory)][string]$Path,
+        [Parameter(Mandatory)][string[]]$Arguments)
+  $trusted = Get-LouderMeTrustedSignTool -Path $Path
+  $result = Invoke-LouderMeLabFiniteProcess -Executable $trusted.Path -Arguments $Arguments -TimeoutMs 60000 -MaximumCharacters 65536
+  if ((Get-FileHash -LiteralPath $trusted.Path -Algorithm SHA256).Hash -cne $trusted.Sha256) {
+    throw 'SignTool changed during execution; discard lab evidence.'
+  }
+  if ($result.ExitCode -ne 0) { throw 'Microsoft SDK SignTool rejected the catalog operation.' }
+}
+
+# Reused for source validation and the exact three driver files extracted
+# into private signing staging. No unbounded decompression into memory.
+function Read-LouderMeBoundedZipEntry {
+  param([Parameter(Mandatory)][IO.Compression.ZipArchiveEntry]$Entry)
+  if ($Entry.Length -lt 1 -or $Entry.Length -gt 32MB) {
+    throw 'Unsigned WDK archive entry is missing or oversized.'
+  }
+  $stream = $Entry.Open()
+  $value = [byte[]]::new([int]$Entry.Length)
+  try {
+    $offset = 0
+    while ($offset -lt $value.Length) {
+      $count = $stream.Read($value, $offset, $value.Length - $offset)
+      if ($count -le 0) { throw 'Truncated WDK entry.' }
+      $offset += $count
+    }
+    if ($stream.ReadByte() -ne -1) { throw 'WDK entry exceeds its declared length.' }
+  } finally { $stream.Dispose() }
+  return ,$value
+}
 
 function Get-LouderMeUnsignedLabSource {
   [CmdletBinding()]
@@ -16,14 +80,23 @@ function Get-LouderMeUnsignedLabSource {
       ($side.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
     throw 'Unsafe WDK lab ZIP or checksum path.'
   }
-  $hash = (Get-FileHash -LiteralPath $zip.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-  if ([IO.File]::ReadAllText($side.FullName).Trim() -cne "$hash  $($zip.Name)") {
-    throw 'Unsigned WDK artifact differs from its Actions SHA256 sidecar.'
-  }
-
   Add-Type -AssemblyName System.IO.Compression -ErrorAction Stop
-  $archive = [IO.Compression.ZipFile]::OpenRead($zip.FullName)
+  # Hash and parse the same open handle, not two pathname lookups.
+  $zipStream = [IO.File]::Open($zip.FullName, [IO.FileMode]::Open,
+    [IO.FileAccess]::Read, [IO.FileShare]::Read)
+  $archive = $null
   try {
+    if ($zipStream.Length -lt 1 -or $zipStream.Length -gt 32MB) {
+      throw 'Invalid WDK artifact length.'
+    }
+    $hash = [Convert]::ToHexString(
+      [Security.Cryptography.SHA256]::HashData($zipStream)).ToLowerInvariant()
+    if ([IO.File]::ReadAllText($side.FullName).Trim() -cne "$hash  $($zip.Name)") {
+      throw 'Unsigned WDK artifact differs from its Actions SHA256 sidecar.'
+    }
+    $zipStream.Position = 0
+    $archive = [IO.Compression.ZipArchive]::new($zipStream,
+      [IO.Compression.ZipArchiveMode]::Read, $true)
     $prefix = 'LouderMe-VirtualRender-LAB-UNSIGNED/'
     $names = @('LouderMeVirtualRenderLab.inf','LouderMeVirtualRenderLab.cat',
       'TabletAudioSample.sys','LOUDERME_LAB_MANIFEST.json','LICENSE-MS-PL.txt',
@@ -36,16 +109,14 @@ function Get-LouderMeUnsignedLabSource {
       throw 'Unsigned WDK ZIP has extra, missing or duplicate entries.'
     }
     $bytes = @{}
+    [long]$expanded = 0
     foreach ($entry in $entries) {
-      if ($entry.Length -lt 1 -or $entry.Length -gt 32MB) {
-        throw 'Unsigned WDK archive entry is missing or oversized.'
+      if ($entry.Length -lt 1 -or $entry.Length -gt 32MB -or
+          $entry.Length -gt (64MB - $expanded)) {
+        throw 'Unsigned WDK archive entry or total expansion is oversized.'
       }
-      $stream = $entry.Open()
-      $memory = [IO.MemoryStream]::new()
-      try { $stream.CopyTo($memory); $value = $memory.ToArray() }
-      finally { $memory.Dispose(); $stream.Dispose() }
-      if ($value.Length -ne $entry.Length) { throw 'Truncated WDK entry.' }
-      $bytes[$entry.FullName.Substring($prefix.Length)] = $value
+      $expanded += $entry.Length
+      $bytes[$entry.FullName.Substring($prefix.Length)] = Read-LouderMeBoundedZipEntry -Entry $entry
     }
     $manifest = [Text.Encoding]::UTF8.GetString($bytes['LOUDERME_LAB_MANIFEST.json']) |
       ConvertFrom-Json -ErrorAction Stop
@@ -55,9 +126,12 @@ function Get-LouderMeUnsignedLabSource {
         $proof.upstream_commit -cne $manifest.upstream_commit -or
         $manifest.hardware_id -cne 'Root\LouderMe_VirtualRender_Lab' -or
         $proof.hardware_id -cne $manifest.hardware_id -or
-        -not $manifest.lab_only -or $manifest.render_endpoints -ne 1 -or
-        $manifest.capture_endpoints -ne 0 -or $manifest.driver_signed -or
-        $manifest.driver_installed -or $manifest.real_audio_verified) {
+        $manifest.lab_only -isnot [bool] -or -not $manifest.lab_only -or
+        $manifest.render_endpoints -ne 1 -or $manifest.capture_endpoints -ne 0 -or
+        $manifest.driver_signed -isnot [bool] -or $manifest.driver_signed -or
+        $manifest.driver_installed -isnot [bool] -or $manifest.driver_installed -or
+        $manifest.real_audio_verified -isnot [bool] -or $manifest.real_audio_verified -or
+        [string]$proof.github_actions_run_id -notmatch '^[0-9]{5,20}$') {
       throw 'Unpinned WDK driver manifest or forged signed/installed/audio claims.'
     }
     foreach ($field in @('catalog_signed','package_installed','real_audio_verified',
@@ -92,7 +166,10 @@ function Get-LouderMeUnsignedLabSource {
       CatSha256 = $proof.source_checksums_sha256.'LouderMeVirtualRenderLab.cat'
       RunId = [string]$proof.github_actions_run_id
     }
-  } finally { $archive.Dispose() }
+  } finally {
+    if ($null -ne $archive) { $archive.Dispose() }
+    $zipStream.Dispose()
+  }
 }
 
 function Assert-LouderMeSignedLabCatalog {
@@ -146,10 +223,7 @@ function Assert-LouderMeSignedLabCatalog {
     @('verify','/pa','/c',$cat,$inf),
     @('verify','/pa','/c',$cat,$sys)
   )) {
-    $null = & $SignToolExe @args 2>&1
-    if ($LASTEXITCODE -ne 0) {
-      throw 'Signed catalog membership/trust failed Microsoft SignTool verification.'
-    }
+    Invoke-LouderMeCheckedSignTool -Path $SignToolExe -Arguments $args
   }
   return [pscustomobject]@{
     OriginalArchiveSha256 = $UnsignedSource.ZipSha256

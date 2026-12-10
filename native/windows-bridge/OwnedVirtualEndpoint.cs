@@ -44,7 +44,10 @@ internal static class OwnedVirtualEndpoint
             return Unknown;
         var matching = ancestry.Where(n => HasHardware(n) || HasService(n)).ToArray();
         if (matching.Length > 1) return Unknown;
-        var pathHash = HashRoot(string.Join("\0", ancestry.Select(n => n.Id)));
+        // The same device-instance IDs can survive a driver/service change.
+        // Bind the observed hardware and service properties too, independent
+        // of their case or ordering. Length framing avoids delimiter aliases.
+        var pathHash = HashAncestry(ancestry);
         if (matching.Length == 1)
         {
             var n = matching[0];
@@ -53,6 +56,29 @@ internal static class OwnedVirtualEndpoint
             return new(Kind.OwnedLab, HashRoot(n.Id), pathHash);
         }
         return new(Kind.Other, null, pathHash);
+    }
+
+    private static string HashAncestry(IReadOnlyList<Node> ancestry)
+    {
+        var canonical = new StringBuilder();
+        void Field(string? value)
+        {
+            if (value is null) { canonical.Append("-1:"); return; }
+            string normalized = value.ToUpperInvariant();
+            canonical.Append(normalized.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Append(':').Append(normalized);
+        }
+        foreach (var node in ancestry)
+        {
+            Field(node.Id);
+            Field(node.ServiceName);
+            if (node.HardwareIds is null) { Field(null); continue; }
+            var ids = node.HardwareIds.Select(x => x.ToUpperInvariant())
+                .Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+            Field(ids.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            foreach (var hardware in ids) Field(hardware);
+        }
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical.ToString())));
     }
 
     internal static Identity Inspect(MMDevice endpoint)
@@ -201,7 +227,11 @@ internal static class OwnedVirtualEndpoint
         Check(Classify([endpoint, root with { HardwareIds = null, ServiceName = null }], true).Type == Kind.Other);
         Check(Classify([endpoint, new(@"PCI\A\0", null, null)], true) !=
             Classify([endpoint, new(@"PCI\B\0", null, null)], true));
-        var other = Classify([endpoint, new(@"PCI\FOREIGN\0", null, null)], true);
+        var foreign = new Node(@"PCI\FOREIGN\0", ["PCI_A", "PCI_B"], "audio-service");
+        var other = Classify([endpoint, foreign], true);
+        Check(Classify([endpoint, foreign with { HardwareIds = ["pci_b", "pci_a"], ServiceName = "AUDIO-SERVICE" }], true) == other);
+        Check(Classify([endpoint, foreign with { HardwareIds = ["PCI_C"] }], true) != other);
+        Check(Classify([endpoint, foreign with { ServiceName = "replacement-service" }], true) != other);
         Check(IsOutputCandidate(other) && !IsOutputCandidate(Unknown) && !IsOutputCandidate(own));
         Check(!IsOutputCandidate(new(Kind.Other, null)) &&
             !IsOutputCandidate(new(Kind.Other, null, new string('Z', 64))));

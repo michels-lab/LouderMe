@@ -222,13 +222,16 @@ internal sealed class NativeRouteSession : IAsyncDisposable
             x.ToString("0.###", CultureInfo.InvariantCulture)));
     }
 
-    internal Task<NativeRouteStatus> InspectPairAsync(
+    internal async Task<NativeRouteStatus> InspectPairAsync(
         IReadOnlyCollection<NativeRouteEndpoint> snapshot,
         string sourceId, string outputId, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         RequireSamePair(snapshot, Discover(), sourceId, outputId);
-        return NativeRouteReadiness.RunAsync(sourceId, outputId, cancellationToken);
+        var result = await NativeRouteReadiness.RunAsync(sourceId, outputId, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        RequireSamePair(snapshot, Discover(), sourceId, outputId);
+        return result;
     }
 
     internal async Task StartAsync(

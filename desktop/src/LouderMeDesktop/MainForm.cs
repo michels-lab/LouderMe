@@ -1202,8 +1202,8 @@ internal sealed class MainForm : Form
         {
             // Inspect the actual local generations afresh; never silently
             // commit the stale UI state after another process made edits.
-            var observed = DesktopSettingsStore.Load();
-            if (observed.RecoveryNotice is null)
+            var observed = DesktopSettingsStore.InspectLocalRepair();
+            if (observed is null)
             {
                 MessageBox.Show(this, "No damaged preference generation requires repair.",
                     "LouderMe preferences", MessageBoxButtons.OK, MessageBoxIcon.Information);

@@ -252,6 +252,43 @@ internal static class DesktopSettingsStore
     public static void Save(DesktopAudioSettings settings) =>
         SaveToPath(SettingsPath, settings, requireRevision: true);
 
+    // Unlike normal startup migration, an explicit repair preview must not
+    // seed a missing generation before the owner consents. Hold the same
+    // cross-process writer lock for the three-file observation, then release
+    // it before the dialog. Commit compares this complete snapshot again.
+    internal static DesktopAudioSettings? InspectLocalRepair() =>
+        InspectLocalRepairAtPath(SettingsPath);
+
+    internal static DesktopAudioSettings? InspectLocalRepairAtPath(string path)
+    {
+        string target = Path.GetFullPath(path);
+        lock (Gate)
+        {
+            if (!Directory.Exists(Path.GetDirectoryName(target)!)) return null;
+            using var writer = new FileStream(target + ".lock", FileMode.OpenOrCreate,
+                FileAccess.ReadWrite, FileShare.None);
+            var primary = ReadCandidate(target);
+            var latest = ReadCandidate(RecoveryPath(target, 1));
+            var older = ReadCandidate(RecoveryPath(target, 2));
+            var all = new[] { primary, latest, older };
+            if (all.All(x => x.State == ReadState.Valid) ||
+                all.All(x => x.State == ReadState.Missing))
+                return null;
+            // Never suggest a repair of incompatible or inaccessible data.
+            // The normal export action can still preserve readable selections.
+            foreach (var candidate in all) RequireWritableGeneration(candidate);
+            var best = all.FirstOrDefault(x => x.State == ReadState.Valid);
+            var observed = SafeRecovery(best?.Settings, primary.State == ReadState.Valid
+                ? "Primary preferences are valid, but recovery generations need repair."
+                : best is null
+                    ? "No valid preference generation remains. Review safe defaults; damaged originals will be preserved."
+                    : "Recovered selections from a validated local generation. Damaged originals will be preserved.");
+            observed.PersistedRevision = SnapshotRevision(primary, latest, older);
+            observed.RecoveryRevision = AllGenerationsRevision(primary, latest, older);
+            return observed;
+        }
+    }
+
     // A local repair reuses the same revision-bound neutral commit as
     // portable import. Unlike importing, it only uses the inspected local
     // generations. Neither path grants permission to write live audio.
@@ -802,7 +839,8 @@ internal static class DesktopSettingsStore
             SaveToPath(backupOnly, third);
             var backupPath = RecoveryPath(backupOnly, 1);
             File.WriteAllBytes(backupPath, firstBackupDamage);
-            var backupPreview = LoadFromPath(backupOnly);
+            var backupPreview = InspectLocalRepairAtPath(backupOnly)
+                ?? throw new InvalidOperationException("Damaged backup was not offered for explicit repair.");
             var backupRepair = PrepareLocalRepair(backupPreview);
             byte[] primaryBefore = File.ReadAllBytes(backupOnly);
             File.WriteAllBytes(backupPath, secondBackupDamage);
@@ -814,7 +852,8 @@ internal static class DesktopSettingsStore
                 !File.ReadAllBytes(backupPath).AsSpan().SequenceEqual(secondBackupDamage) ||
                 File.Exists(backupPath + ".unreadable"))
                 throw new InvalidOperationException("Valid-primary repair consent ignored a changed backup.");
-            backupRepair = PrepareLocalRepair(LoadFromPath(backupOnly));
+            backupRepair = PrepareLocalRepair(InspectLocalRepairAtPath(backupOnly)
+                ?? throw new InvalidOperationException("Changed backup was not available for fresh inspection."));
             SaveImportedAtPath(backupOnly, backupRepair, () => true);
             if (backupRepair.RecoveryRevision is not null ||
                 backupRepair.RecoveryNotice is not null ||
@@ -822,6 +861,31 @@ internal static class DesktopSettingsStore
                 LoadFromPath(backupOnly).EqualizerEnabled ||
                 !File.ReadAllBytes(backupPath + ".unreadable").AsSpan().SequenceEqual(secondBackupDamage))
                 throw new InvalidOperationException("Fresh backup-only repair failed.");
+
+            // Missing backups must not be seeded merely by opening or
+            // cancelling the repair dialog. Ordinary startup migration is
+            // deliberately separate from this explicit preview.
+            string previewOnly = Path.Combine(root, "preview-only", "desktop-settings.json");
+            SaveToPath(previewOnly, third);
+            string previewLatest = RecoveryPath(previewOnly, 1);
+            string previewOlder = RecoveryPath(previewOnly, 2);
+            File.Delete(previewLatest);
+            File.Delete(previewOlder);
+            byte[] previewOriginal = File.ReadAllBytes(previewOnly);
+            var noWritePreview = InspectLocalRepairAtPath(previewOnly)
+                ?? throw new InvalidOperationException("Missing backups were not detected.");
+            if (File.Exists(previewLatest) || File.Exists(previewOlder) ||
+                !File.ReadAllBytes(previewOnly).AsSpan().SequenceEqual(previewOriginal) ||
+                noWritePreview.BoostEnabled || noWritePreview.EqualizerEnabled ||
+                noWritePreview.BoostPercent != third.BoostPercent)
+                throw new InvalidOperationException("Repair preview changed disk or revived effects.");
+            var consentedPreview = PrepareLocalRepair(noWritePreview);
+            SaveImportedAtPath(previewOnly, consentedPreview, () => true);
+            if (InspectLocalRepairAtPath(previewOnly) is not null ||
+                ReadCandidate(previewLatest).State != ReadState.Valid ||
+                ReadCandidate(previewOlder).State != ReadState.Valid ||
+                LoadFromPath(previewOnly).BoostEnabled)
+                throw new InvalidOperationException("Consented missing-generation repair failed.");
 
             // Repeated identical corruption is deduplicated, even when an
             // interruption occurs after archiving but before primary commit.

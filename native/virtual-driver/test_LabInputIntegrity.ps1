@@ -110,11 +110,14 @@ try {
   # loopback PCM *before* the bridge can begin physical DSP routing.
   $virtualStep = $runner.IndexOf('probe_independent_virtual_pcm.ps1')
   $physicalStep = $runner.IndexOf('Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase ''before physical tone''')
-  if ($virtualStep -lt 0 -or $physicalStep -le $virtualStep -or
-      -not $runner.Contains("independent-virtual-source-proof.json") -or
-      -not $runner.Contains("probe_independent_virtual_pcm.ps1") -or
+  $boundedVirtual = $runner.IndexOf('Invoke-LouderMeLabProbeScript -ScriptPath $isolatedVirtualProof -TimeoutMs 120000')
+  $virtualReceipt = $runner.IndexOf("independent-virtual-source-proof.json")
+  $guard = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'LabProcessGuard.ps1') -Raw
+  if ($virtualStep -lt 0 -or $boundedVirtual -le $virtualStep -or
+      $virtualReceipt -le $boundedVirtual -or $physicalStep -le $virtualReceipt -or
       -not $runner.Contains("-RequireVirtualProof") -or
-      -not $runner.Contains('if ($LASTEXITCODE -ne 0 -or')) {
+      -not $guard.Contains('if ($result.ExitCode -ne 0 -or -not [string]::IsNullOrWhiteSpace($result.StdErr))') -or
+      $runner.Contains('pwsh -NoProfile -File $isolatedVirtualProof')) {
     throw 'VM lab skipped independent-app PCM proof at the virtual endpoint before physical DSP.'
   }
   # A physical loopback proof must pass before privileged virtual-driver

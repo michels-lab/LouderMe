@@ -85,8 +85,27 @@ internal static class EqualizerApoConfigBuilder
     public static bool HasActiveInclude(string existingConfig) =>
         CountActiveIncludes(existingConfig) > 0;
 
+    // Do not guess Equalizer APO's resolution of alternative quoting,
+    // whitespace, relative or absolute paths. A noncanonical direct
+    // Include directive mentioning our filename is ambiguous and must
+    // block writes, linking and certification. Nested foreign includes
+    // are explicitly outside this local text inspection.
+    internal static bool HasAmbiguousManagedInclude(string existingConfig) =>
+        existingConfig.Split('\n').Any(line =>
+        {
+            string value = line.Trim();
+            if (value.StartsWith("#", StringComparison.Ordinal) ||
+                value.Equals(IncludeLine, StringComparison.OrdinalIgnoreCase)) return false;
+            int colon = value.IndexOf(':');
+            return colon > 0 &&
+                value[..colon].Trim().Equals("Include", StringComparison.OrdinalIgnoreCase) &&
+                value[(colon + 1)..].Contains("LouderMe.txt", StringComparison.OrdinalIgnoreCase);
+        });
+
     public static string EnsureInclude(string existingConfig)
     {
+        if (HasAmbiguousManagedInclude(existingConfig) || CountActiveIncludes(existingConfig) > 1)
+            throw new InvalidOperationException("Ambiguous or duplicate LouderMe include; inspect the original configuration.");
         if (HasActiveInclude(existingConfig))
             return existingConfig;
 

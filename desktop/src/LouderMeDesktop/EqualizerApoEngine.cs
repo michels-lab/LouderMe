@@ -38,9 +38,9 @@ internal sealed class EqualizerApoEngine
             using var main = new FileStream(MainConfigPath, FileMode.Open, FileAccess.Read, FileShare.Read);
             var mainConfig = Text(ReadConfig(main, MaxProbeMainBytes));
             int includes = EqualizerApoConfigBuilder.CountActiveIncludes(mainConfig);
-            if (includes > 1)
+            if (includes > 1 || EqualizerApoConfigBuilder.HasAmbiguousManagedInclude(mainConfig))
                 return new(true, false, false,
-                    "NOT ACTIVE: duplicate LouderMe includes may apply gain more than once. Inspect APO configuration before reconnecting.");
+                    "NOT ACTIVE: duplicate or ambiguous LouderMe includes may apply gain more than once. Inspect APO configuration before reconnecting.");
             var linked = includes == 1 && File.Exists(LouderMeConfigPath);
             if (!linked)
                 return new(true, false, false,
@@ -85,7 +85,8 @@ internal sealed class EqualizerApoEngine
             // read handle while inspecting its managed include; no writes.
             string text = main.Length == 0 ? string.Empty : Text(ReadBounded(main, MaxProbeMainBytes));
             int includes = EqualizerApoConfigBuilder.CountActiveIncludes(text);
-            if (includes > 1) throw new InvalidDataException("Duplicate LouderMe includes; neutral route cannot be verified.");
+            if (includes > 1 || EqualizerApoConfigBuilder.HasAmbiguousManagedInclude(text))
+                throw new InvalidDataException("Duplicate or ambiguous LouderMe includes; neutral route cannot be verified.");
             if (includes == 0) return true;
             using var managed = new FileStream(LouderMeConfigPath, FileMode.Open,
                 FileAccess.Read, FileShare.Read);
@@ -151,9 +152,10 @@ internal sealed class EqualizerApoEngine
     {
         // Multiple direct includes could attenuate more than once. No repair
         // or third-party filter modification is permitted by a listening test.
-        int includes = Text(main).Split('\n').Count(line => line.Trim().Equals(
-            EqualizerApoConfigBuilder.IncludeLine, StringComparison.OrdinalIgnoreCase));
-        if (includes != 1 || managed[^1] != (byte)'\n' ||
+        string mainText = Text(main);
+        int includes = EqualizerApoConfigBuilder.CountActiveIncludes(mainText);
+        if (includes != 1 || EqualizerApoConfigBuilder.HasAmbiguousManagedInclude(mainText) ||
+            managed[^1] != (byte)'\n' ||
             NormalizeNewlines(Text(managed)) != NormalizeNewlines(EqualizerApoConfigBuilder.Build(settings)))
             throw new InvalidOperationException(
                 "Listening test requires one active direct include and exact generated Boost/EQ configuration ending in a newline. No configuration was changed.");
@@ -277,8 +279,10 @@ internal sealed class EqualizerApoEngine
             throw new InvalidOperationException("Equalizer APO is not installed.");
         using var main = new FileStream(MainConfigPath, FileMode.Open,
             FileAccess.Read, FileShare.Read);
-        if (EqualizerApoConfigBuilder.CountActiveIncludes(Text(ReadConfig(main, MaxProbeMainBytes))) != 1)
-            throw new InvalidOperationException("Exactly one active LouderMe include is required. Use Connect Boost/EQ to reconnect.");
+        string mainText = Text(ReadConfig(main, MaxProbeMainBytes));
+        if (EqualizerApoConfigBuilder.CountActiveIncludes(mainText) != 1 ||
+            EqualizerApoConfigBuilder.HasAmbiguousManagedInclude(mainText))
+            throw new InvalidOperationException("Exactly one unambiguous active LouderMe include is required. Inspect the configuration or use Connect Boost/EQ.");
         using var managed = new FileStream(LouderMeConfigPath, FileMode.Open,
             FileAccess.ReadWrite, FileShare.Read);
         var original = ReadBounded(managed, MaxProbeManagedBytes);
@@ -304,8 +308,8 @@ internal sealed class EqualizerApoEngine
         byte[] original = ReadConfig(main, MaxProbeMainBytes);
         string existing = Text(original);
         int includes = EqualizerApoConfigBuilder.CountActiveIncludes(existing);
-        if (includes > 1)
-            throw new InvalidOperationException("Duplicate LouderMe includes must be resolved manually before connection.");
+        if (includes > 1 || EqualizerApoConfigBuilder.HasAmbiguousManagedInclude(existing))
+            throw new InvalidOperationException("Duplicate or ambiguous LouderMe includes must be resolved manually before connection.");
         var neutral = StrictUtf8.GetBytes(EqualizerApoConfigBuilder.Build(
             new DesktopAudioSettings { BoostEnabled = false, EqualizerEnabled = false }));
         if (!File.Exists(LouderMeConfigPath))
@@ -722,6 +726,32 @@ internal sealed class EqualizerApoEngine
             if (File.ReadAllText(engine.MainConfigPath) != duplicate ||
                 !File.ReadAllBytes(engine.LouderMeConfigPath).AsSpan().SequenceEqual(lastManaged))
                 throw new InvalidOperationException("Duplicate rejection modified files.");
+            // Alternative spellings may refer to the same target. Never
+            // classify them as disconnected and append a second include.
+            foreach (string alias in new[] {
+                "Include:   LouderMe.txt", "Include: .\\LouderMe.txt",
+                "Include: \"LouderMe.txt\"", "Include : LouderMe.txt",
+                "include: C:\\EqualizerAPO\\config\\LouderMe.txt" })
+            foreach (string prefix in new[] { "# foreign config\n", applied + "\n" })
+            {
+                string ambiguous = prefix + alias + "\n";
+                File.WriteAllText(engine.MainConfigPath, ambiguous);
+                if (engine.GetStatus(settings).Configured)
+                    throw new InvalidOperationException("Ambiguous direct include was reported configured.");
+                foreach (Action attempt in new Action[] {
+                    () => engine.Apply(settings),
+                    () => engine.ConnectConfig(() => throw new Exception("Grant called for ambiguous include")),
+                    () => { _ = engine.ManagedRouteIsNeutralForRestore(); },
+                    () => { _ = engine.CaptureListeningFingerprint(settings); } })
+                {
+                    try { attempt(); throw new Exception("Ambiguous direct include accepted."); }
+                    catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException) { }
+                }
+                if (File.ReadAllText(engine.MainConfigPath) != ambiguous ||
+                    !File.ReadAllBytes(engine.LouderMeConfigPath).AsSpan().SequenceEqual(lastManaged))
+                    throw new InvalidOperationException("Ambiguous include rejection modified files.");
+            }
+
             // Connected foreign and malformed managed bytes cannot be
             // silently accepted by status, normal sliders or consented setup.
             File.WriteAllText(engine.MainConfigPath, applied);

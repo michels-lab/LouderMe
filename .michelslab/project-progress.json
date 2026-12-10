@@ -339,7 +339,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "MASTER_SYNC_BLOCKED",
-  "master_sync_reason": "Final candidate receipt local; reconcile current master LouderMe row.",
+  "master_sync_status": "synchronized",
+  "master_sync_reason": "Verified master main c1c54fcaceffc06ee4d3102cf117a8a149119ede readback; exact candidate, phase, merge and 4/12.",
   "next_action": "Verify #212 final exact Windows Setup/Portable, MSIX, Android compatibility; fix failures and merge only green applicable gates. Actual physical cleanup/upgrade, audio and signed VM remain pending."
 }

@@ -205,3 +205,16 @@ $unhealthy.ConfigManagerErrorCode = 10
 $result = @(Select-LouderMeLabDevices -Devices @($unhealthy) -HardwareId $hw -Service $svc)
 if ($result[0].Healthy) { throw 'Unhealthy installed driver accepted.' }
 Write-Host 'PASS: class-generated instance, hardware/service match, partial-conflict and unhealthy PnP fixtures (no devices).'
+
+
+$replaced = [pscustomobject]@{
+  PNPDeviceID=$owned.PNPDeviceID; HardwareID=@('ROOT\OTHER'); Service='other';
+  Present=$true; ConfigManagerErrorCode=0; Status='OK'
+}
+$result = @(Select-LouderMeLabDevices -Devices @($replaced) -HardwareId $hw -Service $svc -PreviouslyConfirmedInstance $owned.PNPDeviceID)
+if ($result.Count -ne 1 -or $result[0].Confirmed) { throw 'Previously owned instance vanished from conflict set after property replacement.' }
+$duplicateRejected = $false
+try { [void](Select-LouderMeLabDevices -Devices @($owned,$owned) -HardwareId $hw -Service $svc) }
+catch { $duplicateRejected = $true }
+if (-not $duplicateRejected) { throw 'Duplicate PnP instance accepted.' }
+Write-Host 'PASS: formerly owned instance remains in conflict set after replacement; duplicate instance rejected.'

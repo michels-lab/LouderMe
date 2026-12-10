@@ -77,7 +77,22 @@ function Get-LabDevices {
   # Generated PnP instance IDs are class-based; select actual properties.
   try {
     $devices = @(Get-CimInstance -ClassName Win32_PnPEntity -ErrorAction Stop)
-    return @(Select-LouderMeLabDevices -Devices $devices -HardwareId $script:hardwareId -Service $script:driverService)
+    $matches = @(Select-LouderMeLabDevices -Devices $devices -HardwareId $script:hardwareId -Service $script:driverService -PreviouslyConfirmedInstance $script:createdInstance)
+    # CIM and PnP views can differ for a removed/nonpresent device. Never
+    # accept a false cleanup when an exact previously owned instance still
+    # exists in the independent Windows PnP inventory.
+    if ($script:createdInstance -and
+        @($matches | Where-Object { $_.InstanceId -ieq $script:createdInstance }).Count -eq 0) {
+      $pnp = @(Get-PnpDevice -ErrorAction Stop | Where-Object { $_.InstanceId -ieq $script:createdInstance })
+      if ($pnp.Count -gt 0) {
+        $matches += [pscustomobject]@{
+          InstanceId = $script:createdInstance
+          Confirmed = $false
+          Healthy = $false
+        }
+      }
+    }
+    return $matches
   } catch {
     throw 'Unable to enumerate LAB PnP ownership safely; restore VM snapshot if installation was attempted.'
   }

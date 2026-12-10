@@ -21,12 +21,10 @@
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1
-  },
-  "finding_total": 1,
-  "inventory_fingerprint": "df82cd18d261d982d4471da912a9994c7d980eb63ce9d2aa23f28c86388016a2",
-  "evidence_fingerprint": "40344c80e67fa82a2e426ba4a7428dad91efcbbb11bc4812d75b84cdeb8fa12b",
+  "finding_counts": {},
+  "finding_total": 0,
+  "inventory_fingerprint": "c23ef6f7e5296df80b0b398927c2c98c3cb1117a48f7cd0063b89e6659356477",
+  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

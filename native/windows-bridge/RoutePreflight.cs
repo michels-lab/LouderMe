@@ -110,6 +110,10 @@ internal static class RoutePreflight
         Expect("VIRTUAL_ENDPOINT_NOT_FOUND", [virtualSource with { Identity = other }, physical], "virtual-A", "physical-B");
         Expect("VIRTUAL_ENDPOINT_NOT_FOUND", [virtualSource with { Identity = unknown }, physical], "virtual-A", "physical-B");
         Expect("SINK_NOT_PHYSICAL", [virtualSource, physical with { Identity = unknown }], "virtual-A", "physical-B");
+        Expect("SOURCE_NOT_VIRTUAL", [virtualSource, physical with { Name = "LouderMe Virtual clone" }],
+            "physical-B", "virtual-A");
+        Expect("SINK_NOT_PHYSICAL", [virtualSource, physical with { Name = "Renamed virtual", Identity = owned }],
+            "virtual-A", "physical-B");
         Expect("SELECTION_REQUIRED", pair, null, "physical-B");
         Expect("SELECTION_REQUIRED", pair, "virtual-A", null);
         Expect("SAME_ENDPOINT", pair, "virtual-A", "virtual-A");

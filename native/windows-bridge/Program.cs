@@ -1060,6 +1060,27 @@ internal static class Program
 
         using var capture = new WasapiLoopbackCapture(endpoint);
         var format = capture.WaveFormat;
+        var epoch = new RouteFormatEpoch(format, format);
+        // Poll exact source identity/state/mix format during the bounded
+        // virtual proof; the independent source also has sticky notifications.
+        void VerifyVirtual()
+        {
+            OwnedVirtualEndpoint.RequireSameSource(endpoint, ownedIdentity);
+            if (endpoint.State != DeviceState.Active)
+                throw new IOException("Virtual LAB endpoint no longer active.");
+            var live = endpoint.AudioClient.MixFormat;
+            epoch.EnsureUnchanged(live, live);
+        }
+        void MeasureFor(TimeSpan interval)
+        {
+            var stop = Stopwatch.GetTimestamp() + (long)(interval.TotalSeconds * Stopwatch.Frequency);
+            while (Stopwatch.GetTimestamp() < stop)
+            {
+                VerifyVirtual();
+                Thread.Sleep(50);
+            }
+            VerifyVirtual();
+        }
         // WASAPI endpoints may expose PCM16, packed PCM24 or float32
         // virtual mix formats. Verify both via the same float32 tone evidence
         // without ever changing OS defaults or constructing a physical sink.
@@ -1121,17 +1142,18 @@ internal static class Program
         }
         try
         {
+            VerifyVirtual();
             capture.StartRecording();
             if (externalSource)
             {
                 Console.WriteLine("EXTERNAL_VIRTUAL_READY");
                 Console.Out.Flush();
-                Thread.Sleep(TimeSpan.FromSeconds(5));
+                MeasureFor(TimeSpan.FromSeconds(5));
             }
             else
             {
                 playback!.Play();
-                Thread.Sleep(TimeSpan.FromSeconds(3));
+                MeasureFor(TimeSpan.FromSeconds(3));
             }
         }
         finally
@@ -1146,6 +1168,7 @@ internal static class Program
         if (callbackError is not null)
             throw new IOException("Invalid virtual endpoint PCM packet.", callbackError);
 
+        VerifyVirtual();
         if (mapVerifier is not null)
         {
             VirtualSpeakerMapVerifier.SpeakerMapEvidence positional;

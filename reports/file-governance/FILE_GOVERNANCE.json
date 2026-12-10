@@ -23,7 +23,7 @@
   },
   "finding_counts": {},
   "finding_total": 0,
-  "inventory_fingerprint": "d831db3df755fb02affe501928d29cc2ba5534ef8bd5398c0f7da3815d2d25c5",
+  "inventory_fingerprint": "63dd7e6c3fac1eca062d5328837f0aebd612d4868c6ca4f04d3bf1090ebc8775",
   "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "files": [
     {
@@ -234,7 +234,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "982af900253561213c2f5b172d244367657fba82"
+      "blob": "5bf4c6d81eafab34a5d0f291dd3cb54cb59b3bdf"
     },
     {
       "path": ".michelslab/project.yml",
@@ -276,7 +276,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "9d3a5eb9218313260abb350591493a3b484757b4"
+      "blob": "1402ace70d07aa2315ca2f93c8ddada15b971ddb"
     },
     {
       "path": "README.md",
@@ -1221,14 +1221,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ea2ac09cf2c690fc24e268dc8517dfc4380c2214"
+      "blob": "604b6ddc4f153d7b1002880083fbe7d62d4d342d"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteLabForm.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "801397ebe5493d8337b1886105bbed033bc9c7b2"
+      "blob": "60cdb6a246163656a41116429519775aca0f236f"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteReadiness.cs",
@@ -1242,7 +1242,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "118c3c4cccc8ecb4396f156697adc51f3de166b3"
+      "blob": "374af4c59db3b85004c63ceb9931abed094eb399"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteTelemetry.cs",
@@ -2579,14 +2579,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f8050a92ce803d1496431f4c07a7df4433f1e162"
+      "blob": "cecb76c98a2c8b737262ed6328c8c8e749348766"
     },
     {
       "path": "native/windows-bridge/DirectPhysicalGainComparison.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "0e7c5f9daa2a055ae4d649f36b2b6d30530c9d97"
+      "blob": "294b2dd48bc9992d9e8f392a517a1aec76eea42d"
     },
     {
       "path": "native/windows-bridge/DirectPhysicalRouteFence.cs",
@@ -2607,7 +2607,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "997d86fd956dd095c15fd451285b9c76bd69ca73"
+      "blob": "389bece3395bf1a02e0d280bc98d48bfd6b6555c"
     },
     {
       "path": "native/windows-bridge/LouderMeAudioBridge.csproj",
@@ -2656,7 +2656,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "d649e8e3f61cf72c18a03d49428ea56fb9a8f856"
+      "blob": "f9a1c847ed0b9dbbc51f3aa5f1d8822083029131"
     },
     {
       "path": "native/windows-bridge/README.md",
@@ -2670,7 +2670,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "3f60121e3b692b97a4157aae7c4f7c517c7deca7"
+      "blob": "7f528bd3782004432acb7ef24aa22de3d821b598"
     },
     {
       "path": "native/windows-bridge/RouteContinuityGuard.cs",

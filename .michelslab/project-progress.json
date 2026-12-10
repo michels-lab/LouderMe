@@ -356,7 +356,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "MASTER_SYNC_BLOCKED",
-  "master_sync_reason": "Pending verified master write for current Granada checkpoint; reconcile against current main without overwriting concurrent changes.",
+  "master_sync_status": "synchronized",
+  "master_sync_reason": "Verified master main readback at fa02c39936a1cdbdc891baa6d507dfc38ae42339, checkpoint fa02c39936a1cdbdc891baa6d507dfc38ae42339, same 33% (4/12), #214/#215 exact candidates.",
   "next_action": "Converge #214/#215 after exact required CI and combined diff checks; run authorized signed disposable VM and actual external-app PCM/audio measurement, cleanup and rollback. Release only after stable gates, no Developer Edition."
 }

@@ -12,6 +12,12 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // No mutex, settings, UI or device changes in the isolated child host.
+        // Do not expose the experimental live bridge from the normal product.
+        if (args.Length > 0 && args[0] == EmbeddedNativeBridge.ChildFlag)
+            return EmbeddedNativeBridge.Run(args[1..]);
+        if (args.Contains(EmbeddedNativeBridge.ChildFlag, StringComparer.OrdinalIgnoreCase))
+            return 2;
         var nativeLab = args.Any(arg => arg.Equals("--native-lab", StringComparison.OrdinalIgnoreCase));
         // The only supported standalone lab invocation is an explicit flag.
         // Never turn the normal GitHub EXE into an automatically running route.

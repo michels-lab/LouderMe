@@ -31,7 +31,11 @@ internal static class Program
             device.State == DeviceState.Active);
     }
 
-    private static int Main(string[] args)
+    private static int Main(string[] args) => Run(args);
+
+    // Same entry for the standalone signed-VM kit and the embedded desktop
+    // diagnostic host. The desktop host separately limits its permitted commands.
+    internal static int Run(string[] args)
     {
         // Explicit opt-in only. Probe runs never retry: repeating a tone
         // invalidates their bounded four-second physical-route evidence.

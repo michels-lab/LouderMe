@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>LouderMe</AssemblyName>
+    <StartupObject>LouderMeDesktop.Program</StartupObject>
     <RootNamespace>LouderMeDesktop</RootNamespace>
     <Version>0.1.22</Version>
     <AssemblyVersion>0.1.22.0</AssemblyVersion>
@@ -21,13 +22,9 @@
 
   <ItemGroup>
     <PackageReference Include="NAudio" Version="3.1.0" />
-    <Compile Include="../../../native/windows-bridge/NativeDsp.cs" Link="SharedNative/NativeDsp.cs" />
-    <Compile Include="../../../native/windows-bridge/PcmFormatAdapter.cs" Link="SharedNative/PcmFormatAdapter.cs" />
-    <Compile Include="../../../native/windows-bridge/StreamingDownsampleLowPass.cs" Link="SharedNative/StreamingDownsampleLowPass.cs" />
-    <Compile Include="../../../native/windows-bridge/AdaptiveBufferClock.cs" Link="SharedNative/AdaptiveBufferClock.cs" />
-    <Compile Include="../../../native/windows-bridge/DirectPhysicalRouteFence.cs" Link="SharedNative/DirectPhysicalRouteFence.cs" />
-    <Compile Include="../../../native/windows-bridge/RouteFormatEpoch.cs" Link="SharedNative/RouteFormatEpoch.cs" />
-    <Compile Include="../../../native/windows-bridge/AudioQueueRecovery.cs" Link="SharedNative/AudioQueueRecovery.cs" />
+    <!-- Compile the actual native route implementation into the single-file
+         Windows product, never a second divergent DSP implementation. -->
+    <Compile Include="../../../native/windows-bridge/*.cs" Link="SharedNative/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup Condition="'$(NativeDspLibrary)' != ''">
     <Content Include="$(NativeDspLibrary)" Link="louderme_audio_c.dll"

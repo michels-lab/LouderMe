@@ -31,21 +31,14 @@ internal static class NativeRouteReadiness
             (selected && (string.IsNullOrWhiteSpace(sourceId) || string.IsNullOrWhiteSpace(outputId))))
             throw new ArgumentException("Both exact endpoint IDs are required.");
         token.ThrowIfCancellationRequested();
-        if (!File.Exists(BridgePath))
+        var startInfo = CreateDiagnosticStartInfo();
+        if (startInfo is null)
             return new("NATIVE_BRIDGE_NOT_PACKAGED", false,
-                "The LouderMe native audio bridge is not installed. Boost/EQ is not active.");
+                "Native global route diagnostics are unavailable. Existing Global Boost is unchanged.");
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(8));
-        using var process = new Process
-        {
-            StartInfo = new ProcessStartInfo
-            {
-                FileName = BridgePath, UseShellExecute = false, CreateNoWindow = true,
-                RedirectStandardOutput = true, RedirectStandardError = true,
-                WorkingDirectory = Path.GetDirectoryName(BridgePath) ?? AppContext.BaseDirectory
-            }
-        };
+        using var process = new Process { StartInfo = startInfo };
         process.StartInfo.ArgumentList.Add("--diagnose-route");
         if (selected)
         {
@@ -104,6 +97,28 @@ internal static class NativeRouteReadiness
             }
         }
     }
+
+    // Installed and portable regular product use their OWN executable and
+    // embedded bridge. The existing Store preflight/standalone VM kit retains
+    // its separate read-only host. No search in PATH or arbitrary DLL lookup.
+    private static ProcessStartInfo? CreateDiagnosticStartInfo()
+    {
+        if (!StorePackageContext.IsPackaged &&
+            EmbeddedNativeBridge.TryGetOwnExecutable(Environment.ProcessPath, out var own))
+        {
+            var embedded = NewDiagnosticStartInfo(own!);
+            embedded.ArgumentList.Add(EmbeddedNativeBridge.ChildFlag);
+            return embedded;
+        }
+        return File.Exists(BridgePath) ? NewDiagnosticStartInfo(BridgePath) : null;
+    }
+
+    private static ProcessStartInfo NewDiagnosticStartInfo(string file) => new()
+    {
+        FileName = file, UseShellExecute = false, CreateNoWindow = true,
+        RedirectStandardOutput = true, RedirectStandardError = true,
+        WorkingDirectory = Path.GetDirectoryName(file) ?? AppContext.BaseDirectory
+    };
 
     internal static async Task<string> ReadBoundedAsync(TextReader reader, CancellationToken token)
     {
@@ -228,6 +243,7 @@ internal static class NativeRouteReadiness
 
     internal static void RunContractSelfTests()
     {
+        EmbeddedNativeBridge.RunHostPolicyTests();
         const string claims =
             ",\"explanation\":\"Synthetic metadata only\",\"real_audio_verified\":false,\"driver_signing_verified\":false" +
             ",\"windows_system_audio_routing_verified\":false,\"acoustic_output_verified\":false";

@@ -875,14 +875,14 @@ internal sealed class MainForm : Form
         configure.Visible = !storePackage;
         refresh.Visible = !storePackage;
         _nativeRouteCheckAction.Name = "check-own-native-engine";
-        _nativeRouteCheckAction.Text = "Check native engine (read-only)";
+        _nativeRouteCheckAction.Text = "Check native global route";
         _nativeRouteCheckAction.AutoSize = true;
         _nativeRouteCheckAction.ForeColor = Cyan;
         _nativeRouteCheckAction.BackColor = Surface;
         _nativeRouteCheckAction.FlatStyle = FlatStyle.Flat;
         _nativeRouteCheckAction.FlatAppearance.BorderColor = Line;
         _nativeRouteCheckAction.Padding = new Padding(8, 5, 8, 5);
-        _nativeRouteCheckAction.Visible = storePackage;
+        _nativeRouteCheckAction.Visible = true;
         _nativeRouteCheckAction.Click += async (_, _) => await CheckNativeRouteAsync();
         actions.Controls.Add(_nativeRouteCheckAction);
         _nativeRouteLabAction.Name = "open-own-native-audio-session";
@@ -2081,20 +2081,30 @@ internal sealed class MainForm : Form
 
     private async Task CheckNativeRouteAsync()
     {
-        if (!StorePackageContext.IsPackaged || _closingForProbe || _nativeCheckCancellation is not null) return;
+        if (_closingForProbe || _nativeCheckCancellation is not null || AudioEditBlocked) return;
+        bool packaged = StorePackageContext.IsPackaged;
         using var cancellation = new CancellationTokenSource();
         _nativeCheckCancellation = cancellation;
         _nativeRouteCheckAction.Enabled = false;
-        _engineStatus.ForeColor = Muted;
-        _engineStatus.Text = "Inspecting native endpoint (read-only)…";
+        if (packaged)
+        {
+            _engineStatus.ForeColor = Muted;
+            _engineStatus.Text = "Inspecting native endpoint (read-only)…";
+        }
         try
         {
             var pending = NativeRouteReadiness.CheckAsync(cancellation.Token);
             _nativeCheckTask = pending;
             var status = await pending;
             if (_closingForProbe || IsDisposed || Disposing || cancellation.IsCancellationRequested) return;
-            _engineStatus.ForeColor = Gold;
-            _engineStatus.Text = status.Message;
+            if (packaged)
+            {
+                _engineStatus.ForeColor = Gold;
+                _engineStatus.Text = status.Message;
+            }
+            else
+                MessageBox.Show(this, status.Message + "\n\nGlobal Boost and the selected playback device were not changed.",
+                    "LouderMe · Native global route", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         catch (Exception)
         {
@@ -2102,8 +2112,14 @@ internal sealed class MainForm : Form
             // into a success claim. The UI cannot start audio.
             if (!_closingForProbe && !IsDisposed && !Disposing)
             {
-                _engineStatus.ForeColor = Red;
-                _engineStatus.Text = "Native read-only check failed. Boost/EQ stays disabled.";
+                if (packaged)
+                {
+                    _engineStatus.ForeColor = Red;
+                    _engineStatus.Text = "Native read-only check failed. Boost/EQ stays disabled.";
+                }
+                else
+                    MessageBox.Show(this, "Native read-only check failed. Existing Global Boost was not changed.",
+                        "LouderMe · Native global route", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
         finally

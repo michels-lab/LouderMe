@@ -91,7 +91,7 @@ internal sealed class NativeRouteLabForm : Form
             };
             column.Controls.Add(new Label
             {
-                Text = new[] { "63", "160", "400", "1k", "2.5k", "6.3k", "16k" }[i],
+                Text = NativeDirectAudio.Bands[i].ToString(System.Globalization.CultureInfo.InvariantCulture) + " Hz",
                 AutoSize = true, ForeColor = BrandColors.Muted
             });
             _bands[i] = new NumericUpDown

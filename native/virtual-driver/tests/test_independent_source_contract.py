@@ -31,7 +31,8 @@ class IndependentSourceBoundaryTests(unittest.TestCase):
         text = APP.read_text()
         self.assertIn('class Program', text)
         self.assertIn('new WasapiOut(device, AudioClientShareMode.Shared', text)
-        self.assertIn('LouderMe Virtual', text)
+        self.assertIn('OwnedVirtualEndpoint.RequireSource(device)', text)
+        self.assertIn('OwnedVirtualEndpoint.RequireSameSource(current, sourceIdentity)', text)
         self.assertIn('EXTERNAL_APP_TONE_FINISHED', text)
         self.assertIn('CreateTone(WaveFormat format)', text)
         # A notification guard may explicitly ignore capture-device events.
@@ -46,6 +47,28 @@ class IndependentSourceBoundaryTests(unittest.TestCase):
         self.assertIn('RequireCompletedPlayback(complete.IsSet,', text)
         self.assertIn('reader.Position, pcm.LongLength, format.BlockAlign', text)
         self.assertIn('frames={completedFrames}', text)
+
+    def test_owned_virtual_identity_is_not_a_display_name(self):
+        bridge = BRIDGE.read_text()
+        app = APP.read_text()
+        lab = LAB.read_text()
+        identity = (ROOT / "native/windows-bridge/OwnedVirtualEndpoint.cs").read_text()
+        preflight = (ROOT / "native/windows-bridge/RoutePreflight.cs").read_text()
+        for marker in ("CM_Locate_DevNodeW", "CM_Get_Parent", "CM_Get_DevNode_PropertyW",
+                       "endpoint.Properties.TryGetValue", "HashRoot", "HardwareId", "Service",
+                       "Kind.Unknown", "RunSelfTests"):
+            self.assertIn(marker, identity)
+        self.assertIn("OwnedVirtualEndpoint.Inspect(device)", bridge)
+        self.assertIn("OwnedVirtualEndpoint.RequireSameSource(source, sourceIdentity)", bridge)
+        self.assertIn("OwnedVirtualEndpoint.RequireSameSource(endpoint, ownedIdentity)", bridge)
+        self.assertIn("source.Identity.Type != OwnedVirtualEndpoint.Kind.OwnedLab", preflight)
+        self.assertNotIn('!source.Name.Contains("LouderMe Virtual"', preflight)
+        self.assertNotIn('!endpoint.FriendlyName.Contains("LouderMe Virtual"', bridge)
+        self.assertIn("OwnedVirtualEndpoint.RequireSameSource(device, sourceIdentity)", app)
+        self.assertIn("$createdInstance.ToUpperInvariant()", lab)
+        self.assertIn("--resolve-owned-lab-endpoint", lab)
+        self.assertNotIn("$friendly -match '(?i)LouderMe Virtual'", lab)
+        self.assertLess(lab.index("--resolve-owned-lab-endpoint"), lab.index("'--probe-virtual'"))
 
     def test_runner_waits_for_bridge_ready_and_exact_app_exit(self):
         text = RUNNER.read_text()

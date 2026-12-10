@@ -21,10 +21,12 @@
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {},
-  "finding_total": 0,
-  "inventory_fingerprint": "eaa3fbfe4ae76d4ea6e8efb407a4d1926962378ebff4d1d9fe615efad548d744",
-  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1
+  },
+  "finding_total": 1,
+  "inventory_fingerprint": "12711ad0d6c1534ec012f9cf8378df3535a772f9eb5792bfe55080544a798be7",
+  "evidence_fingerprint": "c9145a39fa1cca46dda67c4c9d334a67b759853b11189f52fe9473511f54ee3b",
   "files": [
     {
       "path": ".gitattributes",
@@ -234,7 +236,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "18cd7b55899652397ef9b8278b6b18349a45a8f7"
+      "blob": "dfbb41013f99328eb1d74dd2ead11c713547b95e"
     },
     {
       "path": ".michelslab/project.yml",
@@ -1235,14 +1237,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "7194d3f6167f270e5aab6e75407271cb2dd25e4c"
+      "blob": "70ae895e2ce35776857d0711efb6c391ff7f58fb"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeDirectForm.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "c47968f1b108c3447d44aeb14a37de6270e69ae3"
+      "blob": "122ed2578380fe3dd2d033a58402bff6d03d0b62"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteControlProtocol.cs",
@@ -3002,7 +3004,17 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [],
+  "findings": [
+    {
+      "id": "f12a00c17829814d",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "PROJECT_LOG.md",
+      "observation": "3 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, desktop/src/LouderMeDesktop/NativeDirectAudio.cs, desktop/src/LouderMeDesktop/NativeDirectForm.cs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    }
+  ],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

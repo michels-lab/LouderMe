@@ -53,18 +53,29 @@ $stage = Join-Path $parent ('.louderme-sign-' + [guid]::NewGuid().ToString('N'))
 $success = $false
 try {
   Add-Type -AssemblyName System.IO.Compression -ErrorAction Stop
-  $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $UnsignedLabZip).Path)
+  # Re-bind the extraction to the archive digest accepted earlier, using
+  # one read-only handle for the hash and extraction, not a second path.
+  $zipStream = [IO.File]::Open((Resolve-Path -LiteralPath $UnsignedLabZip).Path,
+    [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+  $zip = $null
   try {
+    if ($zipStream.Length -lt 1 -or $zipStream.Length -gt 32MB -or
+        [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($zipStream)).ToLowerInvariant() -cne $source.ZipSha256) {
+      throw 'Original WDK ZIP changed before private staging.'
+    }
+    $zipStream.Position = 0
+    $zip = [IO.Compression.ZipArchive]::new($zipStream, [IO.Compression.ZipArchiveMode]::Read, $true)
     foreach ($name in @('LouderMeVirtualRenderLab.inf',
                          'LouderMeVirtualRenderLab.cat','TabletAudioSample.sys')) {
       $entry = $zip.GetEntry("LouderMe-VirtualRender-LAB-UNSIGNED/$name")
       if ($null -eq $entry) { throw "Unsigned WDK ZIP missing required file $name." }
-      $stream = $entry.Open()
-      $writer = [IO.File]::Open((Join-Path $stage $name), [IO.FileMode]::CreateNew)
-      try { $stream.CopyTo($writer) }
-      finally { $writer.Dispose(); $stream.Dispose() }
+      $value = Read-LouderMeBoundedZipEntry -Entry $entry
+      [IO.File]::WriteAllBytes((Join-Path $stage $name), $value)
     }
-  } finally { $zip.Dispose() }
+  } finally {
+    if ($null -ne $zip) { $zip.Dispose() }
+    $zipStream.Dispose()
+  }
   foreach ($entry in @(
       @{Name='LouderMeVirtualRenderLab.inf'; Digest=$source.InfSha256},
       @{Name='TabletAudioSample.sys'; Digest=$source.SysSha256},

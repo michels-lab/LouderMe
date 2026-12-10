@@ -126,6 +126,32 @@ try {
   $payload['SHA256SUMS.txt'] = $originalSums
   Write-TestZip
 
+  # Real device-free ZIP reader exercise: both the full validation and
+  # signing staging now use this single bounded reader.
+  $reader = [IO.Compression.ZipFile]::OpenRead($zip)
+  try {
+    $entry = $reader.GetEntry('LouderMe-VirtualRender-LAB-UNSIGNED/TabletAudioSample.sys')
+    $actual = Read-LouderMeBoundedZipEntry -Entry $entry
+    if ($actual -isnot [byte[]] -or (Sha $actual) -cne $trusted.SysSha256) {
+      throw 'Shared bounded staging reader changed driver bytes.'
+    }
+  } finally { $reader.Dispose() }
+
+  # A competing target directory must remain untouched if publication fails.
+  $privateStage = Join-Path $dir 'private-stage'
+  $competing = Join-Path $dir 'competing-target'
+  [void][IO.Directory]::CreateDirectory($privateStage)
+  [void][IO.Directory]::CreateDirectory($competing)
+  [IO.File]::WriteAllText((Join-Path $privateStage 'ours.txt'), 'owned')
+  [IO.File]::WriteAllText((Join-Path $competing 'other.txt'), 'preserve')
+  Assert-Refused 'atomic publication cannot replace an existing target' {
+    [IO.Directory]::Move($privateStage, $competing)
+  }
+  if ([IO.File]::ReadAllText((Join-Path $competing 'other.txt')) -cne 'preserve' -or
+      [IO.File]::ReadAllText((Join-Path $privateStage 'ours.txt')) -cne 'owned') {
+    throw 'Directory collision lost staged or competing data.'
+  }
+
   $originalSidecar = [IO.File]::ReadAllText($shaFile)
   [IO.File]::WriteAllText($shaFile, '0' * 64 + "  $zipName")
   Assert-Refused 'forged WDK ZIP sidecar' {
@@ -188,6 +214,8 @@ try {
       -not $guard.Contains('ZipArchive]::new($zipStream') -or
       -not $guard.Contains('Invoke-LouderMeLabFiniteProcess -Executable $trusted.Path') -or
       -not $prepare.Contains('[IO.Directory]::Move($stage, $out)') -or
+      -not $prepare.Contains('Read-LouderMeBoundedZipEntry -Entry $entry') -or
+      -not $prepare.Contains('HashData($zipStream)') -or
       $prepare.Contains('Remove-Item -LiteralPath $out -Recurse')) {
     throw 'Native lab signing source lost its same-handle, bounded child or no-replacement gate.'
   }

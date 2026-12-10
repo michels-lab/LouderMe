@@ -46,6 +46,27 @@ function Invoke-LouderMeCheckedSignTool {
   if ($result.ExitCode -ne 0) { throw 'Microsoft SDK SignTool rejected the catalog operation.' }
 }
 
+# Reused for source validation and the exact three driver files extracted
+# into private signing staging. No unbounded decompression into memory.
+function Read-LouderMeBoundedZipEntry {
+  param([Parameter(Mandatory)][IO.Compression.ZipArchiveEntry]$Entry)
+  if ($Entry.Length -lt 1 -or $Entry.Length -gt 32MB) {
+    throw 'Unsigned WDK archive entry is missing or oversized.'
+  }
+  $stream = $Entry.Open()
+  $value = [byte[]]::new([int]$Entry.Length)
+  try {
+    $offset = 0
+    while ($offset -lt $value.Length) {
+      $count = $stream.Read($value, $offset, $value.Length - $offset)
+      if ($count -le 0) { throw 'Truncated WDK entry.' }
+      $offset += $count
+    }
+    if ($stream.ReadByte() -ne -1) { throw 'WDK entry exceeds its declared length.' }
+  } finally { $stream.Dispose() }
+  return ,$value
+}
+
 function Get-LouderMeUnsignedLabSource {
   [CmdletBinding()]
   param([Parameter(Mandatory)][string]$ZipPath,
@@ -95,18 +116,7 @@ function Get-LouderMeUnsignedLabSource {
         throw 'Unsigned WDK archive entry or total expansion is oversized.'
       }
       $expanded += $entry.Length
-      $stream = $entry.Open()
-      $value = [byte[]]::new([int]$entry.Length)
-      try {
-        $offset = 0
-        while ($offset -lt $value.Length) {
-          $count = $stream.Read($value, $offset, $value.Length - $offset)
-          if ($count -le 0) { throw 'Truncated WDK entry.' }
-          $offset += $count
-        }
-        if ($stream.ReadByte() -ne -1) { throw 'WDK entry exceeds its declared length.' }
-      } finally { $stream.Dispose() }
-      $bytes[$entry.FullName.Substring($prefix.Length)] = $value
+      $bytes[$entry.FullName.Substring($prefix.Length)] = Read-LouderMeBoundedZipEntry -Entry $entry
     }
     $manifest = [Text.Encoding]::UTF8.GetString($bytes['LOUDERME_LAB_MANIFEST.json']) |
       ConvertFrom-Json -ErrorAction Stop

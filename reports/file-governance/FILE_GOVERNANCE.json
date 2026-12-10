@@ -21,10 +21,12 @@
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {},
-  "finding_total": 0,
-  "inventory_fingerprint": "a96db91ffe3ee99bf1260318c138034b8050b2cb37f99c90b18f5f138f36532d",
-  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1
+  },
+  "finding_total": 1,
+  "inventory_fingerprint": "3e647ae4ece5157f8791968f13a3a2a60c4c2bc229ea5cbea525b41c54849eed",
+  "evidence_fingerprint": "5cad95b3051761081dac2cf6dfda8dd007ed8dc1f29c33c1312d9b01c68afd10",
   "files": [
     {
       "path": ".gitattributes",
@@ -1039,7 +1041,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "7afd518e8a239ba5d6ac12e11c30f17e07f86104"
+      "blob": "d83ee4819cd584f1933bd65532d6fc832e717344"
     },
     {
       "path": "desktop/src/LouderMeDesktop/ApoListeningProbe.cs",
@@ -1130,7 +1132,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "93f63bed54fbad631f26eef2d9ad1674098c4779"
+      "blob": "bcb542f16e1d355a9bba85d7e1a4471b2094be03"
     },
     {
       "path": "desktop/src/LouderMeDesktop/DesktopUpdateService.cs",
@@ -1144,7 +1146,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "97fdca86b6e8a6ae2d3b1298b4be558ee7ce76dc"
+      "blob": "8c4e5e437eed59c665c48938d967b0e00cbd4f20"
     },
     {
       "path": "desktop/src/LouderMeDesktop/DeveloperAudit.cs",
@@ -2698,7 +2700,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "abd5fdd4a92eccf06018e2941b75f07713855d3f"
+      "blob": "f942c7d54018a10d27e707e1a6c66ca11a9c43a9"
     },
     {
       "path": "native/windows-bridge/PcmTransportReceipt.cs",
@@ -3016,7 +3018,17 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [],
+  "findings": [
+    {
+      "id": "62b43554c7e14c73",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "PROJECT_LOG.md",
+      "observation": "4 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/AboutForm.cs, desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs, desktop/src/LouderMeDesktop/DesktopUpdateSession.cs, native/windows-bridge/PcmFormatAdapter.cs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    }
+  ],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

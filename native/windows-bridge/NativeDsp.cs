@@ -22,21 +22,27 @@ internal sealed class NativeDsp : IDisposable
     private readonly DspHandle _handle;
     private readonly int _channels;
 
+    [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.SafeDirectories)]
     [DllImport("louderme_audio_c", CallingConvention = CallingConvention.Cdecl)]
     private static extern uint louderme_abi_version();
 
+    [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.SafeDirectories)]
     [DllImport("louderme_audio_c", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr louderme_engine_create(int sampleRate, int channels);
 
+    [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.SafeDirectories)]
     [DllImport("louderme_audio_c", CallingConvention = CallingConvention.Cdecl)]
     private static extern void louderme_engine_destroy(IntPtr handle);
 
+    [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.SafeDirectories)]
     [DllImport("louderme_audio_c", CallingConvention = CallingConvention.Cdecl)]
     private static extern int louderme_engine_set_boost(DspHandle handle, int enabled, int percent);
 
+    [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.SafeDirectories)]
     [DllImport("louderme_audio_c", CallingConvention = CallingConvention.Cdecl)]
     private static extern int louderme_engine_set_eq(DspHandle handle, int enabled, float[] gains);
 
+    [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.SafeDirectories)]
     [DllImport("louderme_audio_c", CallingConvention = CallingConvention.Cdecl)]
     private static extern unsafe int louderme_engine_process_checked(
         DspHandle handle, float* pcm, nuint sampleCount, int channels);

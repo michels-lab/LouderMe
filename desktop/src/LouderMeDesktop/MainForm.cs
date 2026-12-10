@@ -32,6 +32,8 @@ internal sealed class MainForm : Form
     private readonly Button _connectEngineAction = new();
     private readonly Button _nativeRouteCheckAction = new();
     private readonly Button _nativeRouteLabAction = new();
+    private readonly Button _nativeDirectAction = new();
+    private bool _nativeDirectOpen;
     private readonly Button _audioPathTestAction = new();
     private FlowLayoutPanel? _boostQuickActions;
     private bool _diagnosticRunning;
@@ -43,7 +45,7 @@ internal sealed class MainForm : Form
     private ApoListeningProbe? _activeListeningProbe;
     private ApoListeningEvidence? _lastAudioTestEvidence;
     private bool _startupProbeRecoveryBlocked;
-    private bool ProbeBusy => _diagnosticRunning || _startupProbeRecoveryBlocked ||
+    private bool ProbeBusy => _diagnosticRunning || _nativeDirectOpen || _startupProbeRecoveryBlocked ||
         _activeListeningProbe?.RestorationPending == true;
     private bool AudioEditBlocked => ProbeBusy || _connectingEngine;
     private string? _lastObservedOutputId;
@@ -377,6 +379,18 @@ internal sealed class MainForm : Form
                     "Interactive EQ graph was clipped after scrolling to its card.");
             SaveRenderedForm(this, Path.Combine(destination, $"equalizer-{viewport}.png"));
             _contentViewport.AutoScrollPosition = Point.Empty;
+
+            using var native = new NativeDirectForm(null, "No selected physical output (render check)")
+            {
+                StartPosition = FormStartPosition.CenterParent,
+                Size = new Size(width, height),
+            };
+            native.Show(this);
+            native.PerformLayout();
+            Application.DoEvents();
+            native.AssertVisualContent();
+            SaveRenderedForm(native, Path.Combine(destination, $"native-direct-{viewport}.png"));
+            native.Close();
         }
     }
 
@@ -472,7 +486,7 @@ internal sealed class MainForm : Form
                 _aboutAction.RectangleToScreen(_aboutAction.ClientRectangle)))
             throw new InvalidOperationException("About disappeared while workspace scrolled.");
 
-        foreach (string name in new[] { "export-audio-preferences", "import-audio-preferences" })
+        foreach (string name in new[] { "export-audio-preferences", "import-audio-preferences", "native-direct-audio" })
         {
             var button = Controls.Find(name, true).OfType<Button>().SingleOrDefault()
                 ?? throw new InvalidOperationException("Preference backup action is missing.");
@@ -888,6 +902,18 @@ internal sealed class MainForm : Form
             form.ShowDialog(this);
         };
         actions.Controls.Add(_nativeRouteLabAction);
+
+        _nativeDirectAction.Name = "native-direct-audio";
+        _nativeDirectAction.Text = "Native DSP · listen A/B";
+        _nativeDirectAction.AutoSize = true;
+        _nativeDirectAction.ForeColor = Cyan;
+        _nativeDirectAction.BackColor = Surface;
+        _nativeDirectAction.FlatStyle = FlatStyle.Flat;
+        _nativeDirectAction.FlatAppearance.BorderColor = Line;
+        _nativeDirectAction.Padding = new Padding(8, 5, 8, 5);
+        _nativeDirectAction.Visible = !storePackage;
+        _nativeDirectAction.Click += (_, _) => OpenNativeDirectAudio();
+        actions.Controls.Add(_nativeDirectAction);
 
         _audioPathTestAction.AutoSize = true;
         _audioPathTestAction.Text = "Test audio path (-18 dB temporarily)";
@@ -1793,6 +1819,35 @@ internal sealed class MainForm : Form
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException) { }
         _lastAudioTestEvidence = null;
         return null;
+    }
+
+    private void OpenNativeDirectAudio()
+    {
+        if (StorePackageContext.IsPackaged || AudioEditBlocked || _closingForProbe ||
+            _boostApplyPending || _eqApplyPending || _boost.Capture || _eqWave.IsDragging)
+            return;
+        SyncDeviceVolume(force: true);
+        if (_lastObservedOutputId is not { } id || !_audio.RouteMonitoringAvailable ||
+            !RouteStillMatches(id, _lastObservedRouteRevision))
+        {
+            _engineStatus.Text = "Choose an active physical output before opening the native DSP.";
+            return;
+        }
+        try
+        {
+            _nativeDirectOpen = true;
+            using var form = new NativeDirectForm(id, _audio.DeviceName);
+            form.ShowDialog(this);
+        }
+        catch (Exception)
+        {
+            _engineStatus.Text = "The direct native audio panel could not open.";
+        }
+        finally
+        {
+            _nativeDirectOpen = false;
+            if (!IsDisposed && !Disposing) RefreshEngineStatus();
+        }
     }
 
     private async Task TestAudioPathAsync()

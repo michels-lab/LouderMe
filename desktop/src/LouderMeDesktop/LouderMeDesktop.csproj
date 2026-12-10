@@ -7,9 +7,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>LouderMe</AssemblyName>
     <RootNamespace>LouderMeDesktop</RootNamespace>
-    <Version>0.1.21</Version>
-    <AssemblyVersion>0.1.21.0</AssemblyVersion>
-    <FileVersion>0.1.21.0</FileVersion>
+    <Version>0.1.22</Version>
+    <AssemblyVersion>0.1.22.0</AssemblyVersion>
+    <FileVersion>0.1.22.0</FileVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IncludeAllContentForSelfExtract Condition="'$(NativeDspLibrary)' != '' and '$(PublishSingleFile)' == 'true'">true</IncludeAllContentForSelfExtract>
     <Product>LouderMe Desktop</Product>
     <Company>Michel's Lab</Company>
     <Authors>Michel Armando Duarte Flores</Authors>
@@ -19,7 +21,22 @@
 
   <ItemGroup>
     <PackageReference Include="NAudio" Version="3.1.0" />
+    <Compile Include="../../../native/windows-bridge/NativeDsp.cs" Link="SharedNative/NativeDsp.cs" />
+    <Compile Include="../../../native/windows-bridge/PcmFormatAdapter.cs" Link="SharedNative/PcmFormatAdapter.cs" />
+    <Compile Include="../../../native/windows-bridge/StreamingDownsampleLowPass.cs" Link="SharedNative/StreamingDownsampleLowPass.cs" />
+    <Compile Include="../../../native/windows-bridge/AdaptiveBufferClock.cs" Link="SharedNative/AdaptiveBufferClock.cs" />
+    <Compile Include="../../../native/windows-bridge/DirectPhysicalRouteFence.cs" Link="SharedNative/DirectPhysicalRouteFence.cs" />
+    <Compile Include="../../../native/windows-bridge/RouteFormatEpoch.cs" Link="SharedNative/RouteFormatEpoch.cs" />
+    <Compile Include="../../../native/windows-bridge/AudioQueueRecovery.cs" Link="SharedNative/AudioQueueRecovery.cs" />
   </ItemGroup>
+  <ItemGroup Condition="'$(NativeDspLibrary)' != ''">
+    <Content Include="$(NativeDspLibrary)" Link="louderme_audio_c.dll"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+             ExcludeFromSingleFile="false" />
+  </ItemGroup>
+  <Target Name="RequireNativeDirectLibrary" BeforeTargets="PrepareForBuild" Condition="'$(NativeDspLibrary)' != ''">
+    <Error Condition="!Exists('$(NativeDspLibrary)')" Text="The exact compiled LouderMe native DSP is missing." />
+  </Target>
 
   <ItemGroup>
     <EmbeddedResource Include="Assets\LouderMeOfficialDarkLockup.png" LogicalName="LouderMeDesktop.Assets.LouderMeOfficialDarkLockup.png" />

@@ -37,6 +37,8 @@ internal static class Program
             arg.Equals("--check-settings-contract", StringComparison.OrdinalIgnoreCase));
         var storeContractTest = args.Any(arg =>
             arg.Equals("--check-store-contract", StringComparison.OrdinalIgnoreCase));
+        var nativeDirectContractTest = args.Length == 1 &&
+            args[0].Equals("--check-native-direct-contract", StringComparison.OrdinalIgnoreCase);
         // Explicit one-time UAC setup, intentionally performed before the
         // normal single-instance mutex and without starting the audio UI.
         if (args.Length > 0 && args[0].Equals("--setup-apo", StringComparison.OrdinalIgnoreCase))
@@ -56,11 +58,16 @@ internal static class Program
                 return 1;
             }
         }
-        var smokeTest = layoutSmokeTest || visualEvidence || updaterContractTest || apoContractTest || settingsContractTest || storeContractTest || args.Any(arg =>
+        var smokeTest = layoutSmokeTest || visualEvidence || updaterContractTest || apoContractTest || settingsContractTest || storeContractTest || nativeDirectContractTest || args.Any(arg =>
             arg.Equals("--smoke-test", StringComparison.OrdinalIgnoreCase));
 
         try
         {
+            if (nativeDirectContractTest)
+            {
+                NativeDirectAudio.RunSelfTests();
+                return 0;
+            }
             if (updaterContractTest)
             {
                 ApplicationConfiguration.Initialize();

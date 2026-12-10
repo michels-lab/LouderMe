@@ -86,8 +86,9 @@ void AudioEngine::startBandTransition(
         previousBandShaped_ = false;
         currentBandTransition_ = 1.0;
     }
+    const auto previousGains = bandGainsDb_;
     bandGainsDb_ = next;
-    configureFilters();
+    configureFilters(&previousGains);
     configureLimiterTarget();
 }
 
@@ -132,13 +133,21 @@ void AudioEngine::configureLimiterTarget() noexcept {
     targetLimiterMix_ = boosting || shapedEq ? 1.0 : 0.0;
 }
 
-void AudioEngine::configureFilters() noexcept {
+void AudioEngine::configureFilters(
+    const std::array<float, BandCount>* previous) noexcept {
     currentBandShaped_ = std::any_of(bandGainsDb_.begin(), bandGainsDb_.end(),
         [](float gain) { return gain != 0.0f; });
     for (auto& channel : filters_)
-        for (std::size_t band = 0; band < BandCount; ++band)
+        for (std::size_t band = 0; band < BandCount; ++band) {
+            // The old implementation reset EVERY biquad for one slider
+            // edit. A cold 60 Hz bank cannot settle during a 5 ms fade,
+            // so touching treble briefly removed otherwise unchanged bass.
+            // The copied old bank remains independent; the new bank keeps
+            // all unchanged state and rebuilds only changed coefficients.
+            if (previous && (*previous)[band] == bandGainsDb_[band]) continue;
             channel[band].configurePeak(
                 sampleRate_, CenterHz[band], bandGainsDb_[band]);
+        }
 }
 
 void AudioEngine::reset() noexcept {
@@ -163,6 +172,10 @@ void AudioEngine::process(float* samples, std::size_t frames) noexcept {
     std::array<double, 8> gainedFrame{};
     for (std::size_t frame = 0; frame < frames; ++frame) {
         currentGain_ += smoothingCoefficient_ * (targetGain_ - currentGain_);
+        // A settled unity path must be exactly unity, not merely close.
+        // Same inaudible threshold used for EQ and limiter fades.
+        if (std::abs(targetGain_ - currentGain_) < 1e-7)
+            currentGain_ = targetGain_;
         currentEqMix_ += smoothingCoefficient_ * (targetEqMix_ - currentEqMix_);
         limiterMix_ += smoothingCoefficient_ * (targetLimiterMix_ - limiterMix_);
         if (std::abs(targetLimiterMix_ - limiterMix_) < 1e-7)

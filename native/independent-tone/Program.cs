@@ -35,6 +35,8 @@ internal static class Program
                 TestTone();
                 TestSpeakerMap();
                 TestDefaultSelection();
+                TestPlaybackCompletion();
+                TestFormatContinuity();
                 return 0;
             }
             if (!args.Contains("--confirm-experimental") ||
@@ -64,31 +66,38 @@ internal static class Program
                     .SingleOrDefault(x => x.ID == id)
                     ?? throw new InvalidOperationException("Selected virtual endpoint is not active.");
             ValidateSelection(id, device.ID, device.FriendlyName, device.State);
-            // The bridge's existing sticky route-notification guard also
-            // monitors all render roles during the complete measurement.
-            int defaultChanged = 0;
-            using var notifications = useDefault
-                ? enumerator.CreateNotificationClient(useSynchronizationContext: false) : null;
-            if (notifications is not null)
-                notifications.DefaultDeviceChanged += (_, e) =>
-                {
-                    if (e.Flow == DataFlow.Render) Interlocked.Exchange(ref defaultChanged, 1);
-                };
-            void RequireDefaultUnchanged()
-            {
-                if (!useDefault) return;
-                using var current = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
-                ValidateSelection(id, current.ID, current.FriendlyName, current.State);
-                if (Volatile.Read(ref defaultChanged) != 0)
-                    throw new InvalidOperationException("Default render changed during source playback.");
-            }
-            RequireDefaultUnchanged();
+            // The independent process must itself fail closed, rather than
+            // depending on the bridge to observe every source interruption.
+            var continuity = new SourceRouteEpoch(id, useDefault);
+            using var notifications = enumerator.CreateNotificationClient(useSynchronizationContext: false);
+            notifications.DefaultDeviceChanged += (_, e) => continuity.OnDefaultChanged(e.Flow);
+            notifications.DeviceStateChanged += (_, e) => continuity.OnStateChanged(e.DeviceId, e.NewState);
+            notifications.DeviceRemoved += (_, e) => continuity.OnDeviceChanged(e.DeviceId);
+            notifications.DeviceAdded += (_, e) => continuity.OnDeviceChanged(e.DeviceId);
+            notifications.PropertyValueChanged += (_, e) =>
+                continuity.OnPropertyChanged(e.DeviceId, e.PropertyKey.formatId, e.PropertyKey.propertyId);
+
             var format = device.AudioClient.MixFormat;
+            void RequireRouteUnchanged()
+            {
+                continuity.RequireSafe();
+                ValidateSelection(id, device.ID, device.FriendlyName, device.State);
+                RequireSameFormat(format, device.AudioClient.MixFormat);
+                if (useDefault)
+                {
+                    using var current = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+                    ValidateSelection(id, current.ID, current.FriendlyName, current.State);
+                }
+                continuity.RequireSafe();
+            }
+            RequireRouteUnchanged();
             var pcm = CreateTone(format, speakerMap);
             using var reader = new RawSourceWaveStream(
                 new MemoryStream(pcm, writable: false), format);
-            using var playback = new WasapiOut(device, AudioClientShareMode.Shared, true, 75);
+            // Keep the callback signal alive until playback has been disposed,
+            // including failures during initialization or a route disconnect.
             using var complete = new ManualResetEventSlim(false);
+            using var playback = new WasapiOut(device, AudioClientShareMode.Shared, true, 75);
             Exception? playbackError = null;
             playback.PlaybackStopped += (_, e) =>
             {
@@ -96,27 +105,32 @@ internal static class Program
                 complete.Set();
             };
             playback.Init(reader);
-            RequireDefaultUnchanged();
+            RequireRouteUnchanged();
             playback.Play();
             var deadline = Environment.TickCount64 + 5000;
             while (!complete.Wait(50))
             {
-                RequireDefaultUnchanged();
+                RequireRouteUnchanged();
                 if (Environment.TickCount64 >= deadline)
                     throw new TimeoutException("Separate application did not finish the 2 s tone.");
             }
-            RequireDefaultUnchanged();
+            RequireRouteUnchanged();
             if (playbackError is not null)
                 throw new IOException("Independent application audio endpoint failed.", playbackError);
+            // PlaybackStopped with no exception can still mean premature stop.
+            // Do not emit planned frame counts as a completed real stimulus.
+            long completedFrames = RequireCompletedPlayback(complete.IsSet,
+                reader.Position, pcm.LongLength, format.BlockAlign);
+            RequireRouteUnchanged();
             if (useDefault)
                 Console.WriteLine($"EXTERNAL_APP_DEFAULT_MULTIMEDIA_SHA256={HashId(device.ID)}");
             if (speakerMap)
                 Console.WriteLine(
-                    $"EXTERNAL_APP_SPEAKER_MAP_FINISHED frames={format.SampleRate * DurationSeconds} " +
+                    $"EXTERNAL_APP_SPEAKER_MAP_FINISHED frames={completedFrames} " +
                     $"channels={format.Channels}; virtual speaker mapping is verified only by the separate bridge.");
             else
                 Console.WriteLine(
-                    $"EXTERNAL_APP_TONE_FINISHED 440Hz frames={format.SampleRate * DurationSeconds} " +
+                    $"EXTERNAL_APP_TONE_FINISHED 440Hz frames={completedFrames} " +
                     $"channels={format.Channels}; physical loopback is verified only by the separate bridge.");
             return 0;
         }
@@ -125,6 +139,123 @@ internal static class Program
             Console.Error.WriteLine("EXTERNAL_APP_TONE_FAILED " + e.Message);
             return 4;
         }
+    }
+
+    internal static long RequireCompletedPlayback(bool stopped, long bytesRead,
+        long expectedBytes, int blockAlign)
+    {
+        if (!stopped || blockAlign <= 0 || expectedBytes <= 0 ||
+            expectedBytes % blockAlign != 0 || bytesRead != expectedBytes)
+            throw new IOException("Independent source stopped without consuming its entire planned PCM.");
+        return bytesRead / blockAlign;
+    }
+
+    // Windows may keep the same endpoint ID while changing its actual mix
+    // format or speaker mask. All of these fields matter to the PCM payload.
+    internal static void RequireSameFormat(WaveFormat before, WaveFormat current)
+    {
+        if (before.SampleRate != current.SampleRate ||
+            before.Channels != current.Channels ||
+            before.BitsPerSample != current.BitsPerSample ||
+            before.BlockAlign != current.BlockAlign || before.Encoding != current.Encoding ||
+            (before is WaveFormatExtensible) != (current is WaveFormatExtensible))
+            throw new InvalidOperationException("Independent source mix format changed.");
+        if (before is WaveFormatExtensible a && current is WaveFormatExtensible b &&
+            (a.SubFormat != b.SubFormat || a.ValidBitsPerSample != b.ValidBitsPerSample ||
+             a.ChannelMask != b.ChannelMask))
+            throw new InvalidOperationException("Independent source speaker layout or PCM subtype changed.");
+    }
+
+    // Notifications only latch; no COM calls or synchronous blocking in the
+    // event handler. An A-B-A default/format/hotplug transition remains unsafe.
+    internal sealed class SourceRouteEpoch(string id, bool useDefault)
+    {
+        private int _fault;
+        private static readonly Guid DeviceFormat = new("f19f064d-082c-4e27-bc73-6882a1bb8e4c");
+        private static readonly Guid OemFormat = new("e4870e26-3cc5-4cd2-ba46-ca0a9a70ed04");
+        private static readonly Guid EndpointProperties = new("1da5d803-d492-4edd-8c23-e0c0ffee7f0e");
+        private bool Selected(string? value) => string.Equals(value, id, StringComparison.Ordinal);
+        private void Fault() => Interlocked.Exchange(ref _fault, 1);
+        internal void OnDefaultChanged(DataFlow flow)
+        {
+            // The explicit-device source may retain its selected device;
+            // the bridge independently fences all system render roles.
+            if (useDefault && flow != DataFlow.Capture) Fault();
+        }
+        internal void OnDeviceChanged(string? value) { if (Selected(value)) Fault(); }
+        internal void OnStateChanged(string? value, DeviceState state)
+        {
+            if (state != DeviceState.Active) OnDeviceChanged(value);
+        }
+        internal void OnPropertyChanged(string? value, Guid formatId, int propertyId)
+        {
+            if (Selected(value) && ((formatId == DeviceFormat && propertyId == 0) ||
+                (formatId == OemFormat && propertyId == 3) ||
+                (formatId == EndpointProperties && propertyId == 3))) Fault();
+        }
+        internal void RequireSafe()
+        {
+            if (Volatile.Read(ref _fault) != 0)
+                throw new InvalidOperationException("Independent source route changed; fresh consent required.");
+        }
+    }
+
+    private static void TestPlaybackCompletion()
+    {
+        if (RequireCompletedPlayback(true, 768000, 768000, 8) != 96000)
+            throw new InvalidOperationException("Completed source count incorrect.");
+        foreach (var (stopped, read, expected, align) in new[] {
+            (false,768000L,768000L,8), (true,767992L,768000L,8),
+            (true,768008L,768000L,8), (true,0L,0L,8),
+            (true,767999L,767999L,8), (true,10L,10L,0) })
+        {
+            try { RequireCompletedPlayback(stopped,read,expected,align); }
+            catch (IOException) { continue; }
+            throw new InvalidOperationException("Partial or invalid independent playback accepted.");
+        }
+        Console.WriteLine("PASS: source completion requires actual full aligned PCM consumption; no device.");
+    }
+
+    private static void TestFormatContinuity()
+    {
+        var before = new WaveFormatExtensible(48000, 32, 6, true, 32, 0x3f);
+        RequireSameFormat(before, new WaveFormatExtensible(48000, 32, 6, true, 32, 0x3f));
+        foreach (var changed in new WaveFormat[] {
+            new WaveFormatExtensible(44100,32,6,true,32,0x3f),
+            new WaveFormatExtensible(48000,32,6,true,32,0x60f),
+            new WaveFormatExtensible(48000,32,6,false,24,0x3f),
+            WaveFormat.CreateIeeeFloatWaveFormat(48000,2)
+        })
+        {
+            try { RequireSameFormat(before, changed); }
+            catch (InvalidOperationException) { continue; }
+            throw new Exception("Changed source mix format was accepted.");
+        }
+        var clean = new SourceRouteEpoch("virtual", true);
+        clean.OnDefaultChanged(DataFlow.Capture);
+        clean.OnDeviceChanged("other");
+        clean.OnStateChanged("virtual", DeviceState.Active);
+        clean.OnPropertyChanged("virtual", Guid.Empty, 0);
+        clean.RequireSafe();
+        var explicitRoute = new SourceRouteEpoch("virtual", false);
+        explicitRoute.OnDefaultChanged(DataFlow.Render);
+        explicitRoute.RequireSafe();
+        void Reject(SourceRouteEpoch epoch)
+        {
+            try { epoch.RequireSafe(); }
+            catch (InvalidOperationException) { return; }
+            throw new Exception("Transient source route change escaped latch.");
+        }
+        clean.OnDefaultChanged(DataFlow.Render);
+        clean.OnDefaultChanged(DataFlow.Render);
+        Reject(clean);
+        explicitRoute.OnStateChanged("virtual", DeviceState.Unplugged);
+        explicitRoute.OnStateChanged("virtual", DeviceState.Active);
+        Reject(explicitRoute);
+        var layout = new SourceRouteEpoch("virtual", false);
+        layout.OnPropertyChanged("virtual", new Guid("1da5d803-d492-4edd-8c23-e0c0ffee7f0e"), 3);
+        Reject(layout);
+        Console.WriteLine("PASS: independent source exact format/layout and sticky route continuity, no devices.");
     }
 
     private static string HashId(string id) =>

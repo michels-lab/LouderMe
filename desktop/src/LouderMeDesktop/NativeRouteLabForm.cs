@@ -315,6 +315,7 @@ internal sealed class NativeRouteLabForm : Form
         var consent = MessageBox.Show(
             "Start an EXPERIMENTAL independent Windows route at 100% Boost?\n\n" +
             $"Source: {source.Name}\nPhysical output: {sink.Name}\n\n" +
+            "Turn off Global Boost and EQ first. LouderMe keeps the existing neutral managed APO configuration read-only during this route. " +
             "LouderMe will not set the default playback endpoint. " +
             "A separate audio application must be routed to the selected virtual device. " +
             "No driver will be installed. The speaker/headphone output may be audible.",
@@ -344,6 +345,15 @@ internal sealed class NativeRouteLabForm : Form
             _status.Text =
                 "Own virtual→physical WASAPI streams started at 100%. " +
                 "Real audio from another app and acoustic gain are NOT verified.";
+        }
+        catch (LegacyApoRouteConflictException ex)
+        {
+            if (!CanPublishUi) return;
+            _status.Text = _session.ShutdownUnconfirmed
+                ? "Legacy route conflict and native process exit NOT confirmed. Retry Stop."
+                : ex.Message;
+            _transport.Text = "No active native route accepted.";
+            _transport.ForeColor = BrandColors.Gold;
         }
         catch (Exception)
         {

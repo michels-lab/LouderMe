@@ -75,26 +75,139 @@ internal sealed class EqualizerApoEngine
     // result when a read error could have hidden an active managed include.
     internal bool ManagedRouteIsNeutralForRestore()
     {
-        FileStream main;
-        try { main = new FileStream(MainConfigPath, FileMode.Open, FileAccess.Read, FileShare.Read); }
-        catch (FileNotFoundException) { return true; }
-        catch (DirectoryNotFoundException) { return true; }
-        using (main)
+        bool neutral = TryOpenNeutralRoute(out var lease);
+        using (lease) return neutral;
+    }
+
+    // Only the explicitly started native route owns this read lease. Keep
+    // existing APO files pinned with FileShare.Read, so concurrent managed
+    // writers (including another LouderMe copy) cannot turn on a second DSP.
+    // Missing files have no handle to pin; the session checks again during
+    // playback. This is not an attestation of unrelated third-party APOs.
+    internal IDisposable AcquireNativeNeutralRouteLease()
+    {
+        try
         {
-            // Reuse the existing strict bounded inspection. Keep the main
-            // read handle while inspecting its managed include; no writes.
+            if (TryOpenNeutralRoute(out var lease) && lease is not null)
+                return lease;
+            throw new LegacyApoRouteConflictException(
+                "Turn off Global Boost and EQ before starting the independent native route.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            throw new LegacyApoRouteConflictException(
+                "The existing managed APO route cannot be confirmed neutral. No native stream started.", ex);
+        }
+    }
+
+    internal void RequireNativeNeutralRoute()
+    {
+        try
+        {
+            if (!ManagedRouteIsNeutralForRestore())
+                throw new LegacyApoRouteConflictException(
+                    "The managed Global Boost/EQ route is no longer neutral.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            throw new LegacyApoRouteConflictException(
+                "The managed APO route can no longer be read safely.", ex);
+        }
+    }
+
+    private bool TryOpenNeutralRoute(out IDisposable? lease)
+    {
+        lease = null;
+        FileStream? main = null, managed = null;
+        try
+        {
+            try { main = new FileStream(MainConfigPath, FileMode.Open, FileAccess.Read, FileShare.Read); }
+            catch (FileNotFoundException) { lease = new NeutralRouteLease(null, null); return true; }
+            catch (DirectoryNotFoundException) { lease = new NeutralRouteLease(null, null); return true; }
+
+            // Exactly the same bounded inspection as the existing settings
+            // restore contract. An unknown/ambiguous config is never neutral.
             string text = main.Length == 0 ? string.Empty : Text(ReadBounded(main, MaxProbeMainBytes));
             int includes = EqualizerApoConfigBuilder.CountActiveIncludes(text);
             if (includes > 1 || EqualizerApoConfigBuilder.HasAmbiguousManagedInclude(text))
                 throw new InvalidDataException("Duplicate or ambiguous LouderMe includes; neutral route cannot be verified.");
-            if (includes == 0) return true;
-            using var managed = new FileStream(LouderMeConfigPath, FileMode.Open,
-                FileAccess.Read, FileShare.Read);
-            string actual = Text(ReadBounded(managed, MaxProbeManagedBytes));
-            var neutral = EqualizerApoConfigBuilder.Build(new DesktopAudioSettings
-            { BoostEnabled = false, EqualizerEnabled = false });
-            return NormalizeNewlines(actual) == NormalizeNewlines(neutral);
+            if (includes == 1)
+            {
+                managed = new FileStream(LouderMeConfigPath, FileMode.Open,
+                    FileAccess.Read, FileShare.Read);
+                string actual = Text(ReadBounded(managed, MaxProbeManagedBytes));
+                var neutral = EqualizerApoConfigBuilder.Build(new DesktopAudioSettings
+                    { BoostEnabled = false, EqualizerEnabled = false });
+                if (NormalizeNewlines(actual) != NormalizeNewlines(neutral)) return false;
+            }
+            lease = new NeutralRouteLease(main, managed);
+            main = managed = null; // transfer both exact read handles
+            return true;
         }
+        finally
+        {
+            try { managed?.Dispose(); }
+            finally { main?.Dispose(); }
+        }
+    }
+
+    private sealed class NeutralRouteLease(FileStream? main, FileStream? managed) : IDisposable
+    {
+        public void Dispose()
+        {
+            try { managed?.Dispose(); }
+            finally { main?.Dispose(); }
+        }
+    }
+
+    private static void TestNativeNeutralRouteLease()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "LouderMe-NativeNeutral-" + Guid.NewGuid().ToString("N"));
+        var engine = new EqualizerApoEngine(root);
+        try
+        {
+            using (engine.AcquireNativeNeutralRouteLease()) engine.RequireNativeNeutralRoute();
+            Directory.CreateDirectory(engine.ConfigDirectory);
+            File.WriteAllText(engine.MainConfigPath, EqualizerApoConfigBuilder.IncludeLine + Environment.NewLine);
+            var neutral = new DesktopAudioSettings { BoostEnabled = false, EqualizerEnabled = false };
+            var boosted = new DesktopAudioSettings { BoostEnabled = true, BoostPercent = 300 };
+            File.WriteAllText(engine.LouderMeConfigPath, EqualizerApoConfigBuilder.Build(neutral));
+            byte[] main = File.ReadAllBytes(engine.MainConfigPath);
+            byte[] managed = File.ReadAllBytes(engine.LouderMeConfigPath);
+            using (engine.AcquireNativeNeutralRouteLease())
+            {
+                engine.RequireNativeNeutralRoute();
+                foreach (string path in new[] { engine.MainConfigPath, engine.LouderMeConfigPath })
+                {
+                    bool rejected = false;
+                    try { using var write = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.Read); }
+                    catch (IOException) { rejected = true; }
+                    if (!rejected) throw new InvalidOperationException("Native route did not exclude a concurrent APO writer.");
+                }
+                bool applyRejected = false;
+                try { engine.Apply(boosted); }
+                catch (IOException) { applyRejected = true; }
+                if (!applyRejected) throw new InvalidOperationException("Legacy Global Boost activated during native lease.");
+                if (!File.ReadAllBytes(engine.MainConfigPath).SequenceEqual(main) ||
+                    !File.ReadAllBytes(engine.LouderMeConfigPath).SequenceEqual(managed))
+                    throw new InvalidOperationException("Native lease modified existing configuration.");
+            }
+            engine.Apply(boosted); // confirmed native lease released
+            static void Reject(Action test)
+            {
+                try { test(); }
+                catch (LegacyApoRouteConflictException) { return; }
+                throw new InvalidOperationException("Nonneutral/ambiguous legacy APO accepted.");
+            }
+            Reject(() => { using var _ = engine.AcquireNativeNeutralRouteLease(); });
+            Reject(engine.RequireNativeNeutralRoute);
+            engine.Apply(neutral);
+            using (engine.AcquireNativeNeutralRouteLease()) engine.RequireNativeNeutralRoute();
+            File.AppendAllText(engine.MainConfigPath, EqualizerApoConfigBuilder.IncludeLine + Environment.NewLine);
+            Reject(() => { using var _ = engine.AcquireNativeNeutralRouteLease(); });
+            Console.WriteLine("PASS: native and managed Global Boost/EQ exclude simultaneous writes; neutral lease releases, unknown and active legacy routes rejected.");
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
 
     private const string DiagnosticMarker =
@@ -475,6 +588,7 @@ internal sealed class EqualizerApoEngine
 
     internal static void RunContractSelfTests()
     {
+        TestNativeNeutralRouteLease();
         var temp = Path.Combine(Path.GetTempPath(), "LouderMe-ApoContract-" +
             Guid.NewGuid().ToString("N"));
         try
@@ -812,3 +926,6 @@ internal sealed class EqualizerApoEngine
         }
     }
 }
+
+internal sealed class LegacyApoRouteConflictException(string message, Exception? inner = null)
+    : InvalidOperationException(message, inner) { }

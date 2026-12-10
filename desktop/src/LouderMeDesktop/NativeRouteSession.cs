@@ -351,6 +351,10 @@ internal sealed class NativeRouteSession : IAsyncDisposable
     {
         // Serialize whole round trips, but never hold the stdin lock while
         // waiting for callback confirmation: Stop must remain possible.
+        // Bind intent at invocation, before either asynchronous gate. A queued
+        // command from a stopped session must never change a replacement route.
+        long requestedEpoch = SessionEpoch;
+        Process? requestedOwner = _process;
         await _commandGate.WaitAsync();
         TaskCompletionSource<bool>? receiptSource = null;
         Process? commandOwner = null;
@@ -361,8 +365,10 @@ internal sealed class NativeRouteSession : IAsyncDisposable
             try
             {
                 var child = _process;
-                if (child is null || child.HasExited || _shutdownUnconfirmed || _disposed)
-                    throw new InvalidOperationException("Start an explicitly selected native route first.");
+                if (child is null || !NativeRouteControlProtocol.IsCurrentCommandSession(
+                    requestedEpoch, SessionEpoch, ReferenceEquals(child, requestedOwner),
+                    !child.HasExited && !_shutdownUnconfirmed && !_disposed))
+                    throw new InvalidOperationException("Native route changed before the queued control could be sent. Reconfirm the control in the current session.");
                 long id = Interlocked.Increment(ref _nextReceiptId);
                 long epoch = SessionEpoch;
                 commandOwner = child;
@@ -384,6 +390,10 @@ internal sealed class NativeRouteSession : IAsyncDisposable
             // No WASAPI capture callback during silence? Then the change is
             // NOT confirmed. Stop rather than showing an incorrect Boost/EQ.
             await receiptSource.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            if (!NativeRouteControlProtocol.IsCurrentCommandSession(
+                commandEpoch, SessionEpoch, ReferenceEquals(_process, commandOwner),
+                !_shutdownUnconfirmed && !_disposed))
+                throw new IOException("Native route changed before the control completed.");
         }
         catch (Exception ex) when (ex is TimeoutException or IOException or
                                    InvalidOperationException or ObjectDisposedException or

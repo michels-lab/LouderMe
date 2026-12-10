@@ -812,7 +812,7 @@ internal static class Program
                         buffer.BufferedBytes / outputFormat.BlockAlign,
                         outputFormat.SampleRate))
                         throw new AudioRouteRecoverableException(
-                            "Physical render callbacks stopped consuming queued PCM for three seconds; " +
+                            "Physical render callbacks stalled or made insufficient progress with queued PCM; " +
                             "release both selected endpoints instead of hiding a stalled route.");
                     double correctionPpm = 0;
                     long currentResets = Interlocked.Read(ref queueResets);

@@ -16,11 +16,14 @@ internal sealed class RenderProgressWatchdog
     private long _lastEnqueuedFrames;
     private long _lastConsumedFrames;
     private long _stallSinceTicks = -1;
+    private long _substantialSinceTicks = -1;
+    private long _substantialConsumedBaseline;
+    private const int TailStallWindowSeconds = 10;
 
     /// <summary>
-    /// Return true only when at least 50 ms of real PCM has remained
-    /// buffered without any payload consumption for three seconds.
-    /// Idle/silent/no-source routes have no buffered PCM and never trip.
+    /// Return true for a substantial queue with less than 10 ms of actual
+    /// progress in three seconds, or any nonempty tail with zero progress
+    /// for ten seconds. An empty/no-source queue never trips.
     /// Inputs are monotonic cumulative counters except bufferedFrames,
     /// which reflects current queue occupancy and may fall after a flush.
     /// </summary>
@@ -47,19 +50,32 @@ internal sealed class RenderProgressWatchdog
         bool substantialQueue = bufferedFrames >=
             Math.Max(1, outputSampleRate / 20); // 50 ms
 
-        // A real renderer read or a drained queue clears any old suspicion.
-        // An empty source must never be treated as an audio-output failure.
-        if (payloadAdvanced || !substantialQueue)
+        // A nonempty short tail can be stranded forever under the old 50 ms
+        // threshold. Use a longer tolerance for it; actual silence with no
+        // queued payload never starts the timer.
+        if (bufferedFrames == 0 || payloadAdvanced)
             _stallSinceTicks = -1;
-        else if (_stallSinceTicks < 0)
+        if (bufferedFrames > 0 && _stallSinceTicks < 0)
             _stallSinceTicks = nowTicks;
+
+        // One tiny callback must not indefinitely reset the substantial
+        // backlog watchdog. Accumulate meaningful progress across samples.
+        if (!substantialQueue)
+            _substantialSinceTicks = -1;
+        else if (_substantialSinceTicks < 0 ||
+                 consumedFrames - _substantialConsumedBaseline >= Math.Max(1, outputSampleRate / 100))
+        {
+            _substantialSinceTicks = nowTicks;
+            _substantialConsumedBaseline = consumedFrames;
+        }
 
         _lastSampleTicks = nowTicks;
         _lastEnqueuedFrames = enqueuedFrames;
         _lastConsumedFrames = consumedFrames;
-        return _stallSinceTicks >= 0 &&
-               nowTicks - _stallSinceTicks >=
-                   StallWindowSeconds * (long)Stopwatch.Frequency;
+        return (_substantialSinceTicks >= 0 &&
+                nowTicks - _substantialSinceTicks >= StallWindowSeconds * (long)Stopwatch.Frequency) ||
+               (_stallSinceTicks >= 0 &&
+                nowTicks - _stallSinceTicks >= TailStallWindowSeconds * (long)Stopwatch.Frequency);
     }
 
     public static void RunSelfTests()
@@ -99,8 +115,21 @@ internal sealed class RenderProgressWatchdog
         var partial = new RenderProgressWatchdog();
         Require(!partial.Observe(At(0), 2399, 0, 2399, 48000),
             "Small startup buffer incorrectly triggered a failure.");
-        Require(!partial.Observe(At(30), 2399, 0, 2399, 48000),
-            "Sub-50-ms queues should not trigger a false failure.");
+        Require(!partial.Observe(At(9.99), 2399, 0, 2399, 48000),
+            "Short tail needs a longer scheduling tolerance.");
+        Require(partial.Observe(At(10), 2399, 0, 2399, 48000),
+            "Stranded sub-50-ms PCM tail escaped the watchdog.");
+        Require(!partial.Observe(At(11), 2399, 2399, 0, 48000),
+            "Draining a short tail must clear the fault window.");
+
+        var trickle = new RenderProgressWatchdog();
+        Require(!trickle.Observe(At(0), 4800, 0, 4800, 48000), "Trickle startup failed.");
+        Require(!trickle.Observe(At(1), 4801, 1, 4800, 48000), "Premature trickle fault.");
+        Require(!trickle.Observe(At(2), 4802, 2, 4800, 48000), "Premature trickle fault.");
+        Require(trickle.Observe(At(3), 4803, 3, 4800, 48000),
+            "Tiny callbacks masked a sustained render stall.");
+        Require(!trickle.Observe(At(3.1), 5280, 480, 4800, 48000),
+            "Meaningful cumulative consumption did not reset the watchdog.");
 
         try
         {
@@ -129,7 +158,7 @@ internal sealed class RenderProgressWatchdog
 
         Console.WriteLine(
             "PASS: render-progress watchdog detects frozen physical payload reads, " +
-            "accepts idle/small queues and healthy render, recovers after consumption, " +
+            "accepts idle/short transient queues and healthy render, detects stranded tails and trickle, " +
             "and rejects invalid clock/counter data; device-free only.");
     }
 }

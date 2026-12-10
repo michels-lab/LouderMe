@@ -120,8 +120,10 @@ internal sealed class LoopbackToneVerifier
                     matchedAmplitude >= 0.007 &&
                     coherence >= 0.50 &&
                     _peak <= 0.15;
+        double[]? laneAmplitudes = null;
         if (pass && _laneSine is not null)
         {
+            laneAmplitudes = new double[_channels];
             // The LAB independent source emits the tone in EVERY lane.
             // Average-only evidence used to hide a missing 5.1/7.1 speaker.
             // Preallocated projections impose no callback allocation.
@@ -131,6 +133,7 @@ internal sealed class LoopbackToneVerifier
                 double amplitude = 2.0 / _frames * Math.Sqrt(
                     _laneSine[channel] * _laneSine[channel] +
                     _laneCosine![channel] * _laneCosine[channel]);
+                laneAmplitudes[channel] = amplitude;
                 double laneRms = Math.Sqrt(_laneEnergy![channel] / _frames);
                 double laneCoherence = laneRms > 0 ? amplitude / (Math.Sqrt(2) * laneRms) : 0;
                 if (amplitude < threshold || laneCoherence < 0.50 || laneCoherence > 1.02)
@@ -138,7 +141,7 @@ internal sealed class LoopbackToneVerifier
             }
         }
         return new ToneEvidence(_frames, rms, _peak, matchedAmplitude,
-            coherence, pass, _frequencyHz);
+            coherence, pass, _frequencyHz) { LaneMatchedAmplitudes = pass ? laneAmplitudes : null };
     }
 
     // Apply the same mathematical and safety contract to every A/B phase.
@@ -163,6 +166,28 @@ internal sealed class LoopbackToneVerifier
         // Keep the historic 440-Hz wire/diagnostic member for existing probes.
         // Non-440 comparisons must use the frequency-tagged value.
         internal double MatchedAmplitude => Matched440Amplitude;
+        // Only generated for explicitly lane-verified evidence, after the
+        // callback completes. No PCM or per-packet allocation is retained.
+        internal double[]? LaneMatchedAmplitudes { get; init; }
+    }
+
+    internal static bool LaneRatiosWithin(ToneEvidence baseline, ToneEvidence changed,
+        double minimum, double maximum)
+    {
+        var dry = baseline.LaneMatchedAmplitudes;
+        var wet = changed.LaneMatchedAmplitudes;
+        if (dry is null || wet is null || dry.Length is < 1 or > 2 || dry.Length != wet.Length)
+            return false;
+        for (int lane = 0; lane < dry.Length; lane++)
+        {
+            if (!double.IsFinite(dry[lane]) || !double.IsFinite(wet[lane]) ||
+                dry[lane] < 0.004 || wet[lane] < 0.004)
+                return false;
+            double ratio = wet[lane] / dry[lane];
+            if (!double.IsFinite(ratio) || ratio < minimum || ratio > maximum)
+                return false;
+        }
+        return true;
     }
 
     /// <summary>

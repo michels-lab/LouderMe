@@ -35,6 +35,10 @@ internal static class DirectPhysicalGainComparison
             return new(false, "PHYSICAL_LOOPBACK_GAIN_OUT_OF_RANGE", ratio, dry);
         if (dry is < 0.85 or > 1.15)
             return new(false, "DRY_REPEAT_CHANGED", ratio, dry);
+        if (!LoopbackToneVerifier.LaneRatiosWithin(unity, boosted, 1.25, 1.75))
+            return new(false, "PHYSICAL_LANE_GAIN_OUT_OF_RANGE", ratio, dry);
+        if (!LoopbackToneVerifier.LaneRatiosWithin(unity, repeat, 0.85, 1.15))
+            return new(false, "PHYSICAL_LANE_DRY_REPEAT_CHANGED", ratio, dry);
         return new(true, "PHYSICAL_LOOPBACK_NATIVE_GAIN_AB_PASS", ratio, dry);
     }
 
@@ -102,7 +106,7 @@ internal static class DirectPhysicalGainComparison
             WaveFormat mix, int boost)
         {
             var pcm = DirectPhysicalDspProbe.PreparePcm(mix, boost);
-            var verifier = new LoopbackToneVerifier(mix);
+            var verifier = new LoopbackToneVerifier(mix, requireEverySpeakerLane: true);
             verifier.Add(pcm);
             return verifier.Evaluate();
         }
@@ -134,6 +138,32 @@ internal static class DirectPhysicalGainComparison
         })
             if (Evaluate(unity, boost, dry).Passed)
                 throw new InvalidOperationException("Invalid native gain/dry-repeat phase evidence was accepted.");
+
+        // Old average-only comparison passes 1x left / 2x right as 1.5x.
+        // Generate actual PCM with both lanes present, not a forged PASS flag.
+        static LoopbackToneVerifier.ToneEvidence Stereo(double left, double right)
+        {
+            var mix = WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);
+            var pcm = new byte[48000 * mix.BlockAlign];
+            for (int i = 0; i < 48000; i++)
+            {
+                double sine = Math.Sin(2 * Math.PI * 440 * i / 48000);
+                System.Buffers.Binary.BinaryPrimitives.WriteSingleLittleEndian(pcm.AsSpan(i * 8), (float)(left * sine));
+                System.Buffers.Binary.BinaryPrimitives.WriteSingleLittleEndian(pcm.AsSpan(i * 8 + 4), (float)(right * sine));
+            }
+            var verifier = new LoopbackToneVerifier(mix, requireEverySpeakerLane: true);
+            verifier.Add(pcm);
+            return verifier.Evaluate();
+        }
+        var stereoDry = Stereo(.025, .025);
+        var stereoBoost = Stereo(.0375, .0375);
+        var wrongLane = Stereo(.025, .050);
+        if (!Evaluate(stereoDry, stereoBoost, stereoDry).Passed ||
+            !wrongLane.Passed ||
+            Evaluate(stereoDry, wrongLane, stereoDry).Code != "PHYSICAL_LANE_GAIN_OUT_OF_RANGE" ||
+            Evaluate(stereoDry, stereoBoost, Stereo(.020, .030)).Code != "PHYSICAL_LANE_DRY_REPEAT_CHANGED" ||
+            Evaluate(stereoDry, stereoBoost with { LaneMatchedAmplitudes = null }, stereoDry).Passed)
+            throw new InvalidOperationException("Aggregate gain hid per-speaker lane failure.");
 
         DirectPhysicalRouteFence.RunSelfTests();
         Console.WriteLine(

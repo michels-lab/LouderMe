@@ -57,6 +57,11 @@ internal static class NativeRouteControlProtocol
         return true;
     }
 
+    // Both queued command intent and its completion belong to one route epoch.
+    internal static bool IsCurrentCommandSession(long requestedEpoch, long currentEpoch,
+        bool sameProcess, bool canControl) =>
+        sameProcess && canControl && requestedEpoch == currentEpoch;
+
     // The process and epoch are checked by the session before this pure
     // matching rule; QUEUED alone must never complete the UI operation.
     internal static bool IsCompletionForPending(
@@ -80,6 +85,12 @@ internal static class NativeRouteControlProtocol
             !TryParseReceipt("NATIVE_CONTROL_REJECTED id=17", out var rejected) ||
             rejected.Kind != NativeControlReceiptKind.Rejected || rejected.Id != 17)
             throw new InvalidOperationException("Tagged native command handshake protocol regressed.");
+
+        if (!IsCurrentCommandSession(22, 22, true, true) ||
+            IsCurrentCommandSession(21, 22, true, true) ||
+            IsCurrentCommandSession(22, 22, false, true) ||
+            IsCurrentCommandSession(22, 22, true, false))
+            throw new InvalidOperationException("Queued control escaped its original route session.");
 
         if (!IsCompletionForPending(applied, 17, 22, 22, true) ||
             !IsCompletionForPending(rejected, 17, 22, 22, true) ||

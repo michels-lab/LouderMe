@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 421,
-  "classified_files_total": 416,
-  "docs_content_inspected": 142,
+  "tracked_files_total": 422,
+  "classified_files_total": 417,
+  "docs_content_inspected": 143,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 7,
     "config": 23,
-    "document": 134,
+    "document": 135,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "98a3cf66bd69fdcbc0327224d1611a3d7edb1c727fe5ad1b004fe39e1efd005f",
-  "evidence_fingerprint": "cc1286c8f650da61d54f35edaa1a9ead22835059c2f98b509619bc794c5471f9",
+  "inventory_fingerprint": "21cd9e9e51d9eb9aa30e1d245003d4af6e4471518ee29fbd41f85accbfc52f3e",
+  "evidence_fingerprint": "a0b5c57a154e439fa51a78a0fced79f4991f4268e95c1a2b06a8049c4314ff00",
   "files": [
     {
       "path": ".gitattributes",
@@ -1125,21 +1125,21 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "692ac81fb85bf90df5562f9f99f30a41ff33c635"
+      "blob": "9e2ab3c5a1352f2a4012ee2ef3cf328d8866d808"
     },
     {
       "path": "desktop/src/LouderMeDesktop/DesktopUpdateService.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "2377a1b07b8b36413aed9c8f76716e7c588796ae"
+      "blob": "875a4f0eab3bccd602d9cfa92fbc478a3efb24a8"
     },
     {
       "path": "desktop/src/LouderMeDesktop/DesktopUpdateSession.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "9d59a436c4a6a93eb2d051834320ac1c0a8f487b"
+      "blob": "43a2fdc887a41aa4f85b329f42e727cdd9546eb4"
     },
     {
       "path": "desktop/src/LouderMeDesktop/DeveloperAudit.cs",
@@ -1216,7 +1216,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "7cabe9de8c8854a776fdcc8ec6d12b665b020fd6"
+      "blob": "850f6e773c683ef90b7e6138b9384c8a3da466eb"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteControlProtocol.cs",
@@ -2064,6 +2064,13 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "c199a0e9e4b806a01b17d6f65fe9f22feff37241"
+    },
+    {
+      "path": "docs/audits/GRANADA_2026-12-09_WINDOWS_UPDATE_FEED_REVALIDATION.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "d4af1af818d0ef360d8f5bf8bb40e2b3e17013b1"
     },
     {
       "path": "docs/audits/GRANADA_2026-12-09_WINDOWS_UPDATE_SESSION.md",
@@ -2943,11 +2950,11 @@
   ],
   "findings": [
     {
-      "id": "882c5f9a5b9b640c",
+      "id": "b18397737d2e7ce9",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "1 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json",
+      "observation": "5 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs, desktop/src/LouderMeDesktop/DesktopUpdateService.cs, desktop/src/LouderMeDesktop/DesktopUpdateSession.cs, desktop/src/LouderMeDesktop/MainForm.cs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

@@ -34,9 +34,18 @@ class IndependentSourceBoundaryTests(unittest.TestCase):
         self.assertIn('LouderMe Virtual', text)
         self.assertIn('EXTERNAL_APP_TONE_FINISHED', text)
         self.assertIn('CreateTone(WaveFormat format)', text)
-        for forbidden in ('AudioEngine', 'NativeDsp', 'DataFlow.Capture',
+        # A notification guard may explicitly ignore capture-device events.
+        # Disallow actual capture activation, not the enum in that guard.
+        for forbidden in ('AudioEngine', 'NativeDsp', 'WasapiCapture',
+                          'WasapiLoopbackCapture', 'WaveInEvent',
+                          'GetDefaultAudioEndpoint(DataFlow.Capture',
+                          'EnumerateAudioEndPoints(DataFlow.Capture',
                           'SetDefault', 'pnputil', 'devcon', 'HttpClient'):
             self.assertNotIn(forbidden, text)
+        self.assertIn('if (useDefault && flow != DataFlow.Capture) Fault()', text)
+        self.assertIn('RequireCompletedPlayback(complete.IsSet,', text)
+        self.assertIn('reader.Position, pcm.LongLength, format.BlockAlign', text)
+        self.assertIn('frames={completedFrames}', text)
 
     def test_runner_waits_for_bridge_ready_and_exact_app_exit(self):
         text = RUNNER.read_text()
@@ -242,7 +251,10 @@ class IndependentSourceBoundaryTests(unittest.TestCase):
         source, bridge, probe, lab = (p.read_text() for p in (APP, BRIDGE, RUNNER, LAB))
         for token in ('--expected-default-id',
                       'GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia)',
-                      'RequireDefaultUnchanged()', 'EXTERNAL_APP_DEFAULT_MULTIMEDIA_SHA256=',
+                      'RequireRouteUnchanged()', 'EXTERNAL_APP_DEFAULT_MULTIMEDIA_SHA256=',
+                      'RequireSameFormat(format, device.AudioClient.MixFormat)',
+                      'continuity.RequireSafe()', 'TestFormatContinuity()',
+                      'TestPlaybackCompletion()',
                       'TestDefaultSelection()', 'CreateNotificationClient(useSynchronizationContext: false)'):
             self.assertIn(token, source)
         for token in ('--expected-default-roles', 'ReadDefaultRoleHashes(enumerator) != expectedDefaultRoles',

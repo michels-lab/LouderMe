@@ -31,7 +31,8 @@ internal static class EmbeddedNativeBridge
     {
         executable = null;
         if (string.IsNullOrWhiteSpace(processPath) || !Path.IsPathFullyQualified(processPath) ||
-            !string.Equals(Path.GetFileName(processPath), "LouderMe.exe", StringComparison.OrdinalIgnoreCase) ||
+            !Path.GetExtension(processPath).Equals(".exe", StringComparison.OrdinalIgnoreCase) ||
+            Path.GetFileNameWithoutExtension(processPath).Equals("dotnet", StringComparison.OrdinalIgnoreCase) ||
             !File.Exists(processPath))
             return false;
         executable = processPath;
@@ -68,6 +69,9 @@ internal static class EmbeddedNativeBridge
             ["--diagnose-route","--source-id","virtual\n","--output-id","physical"]
         })
             if (IsPermitted(bad)) throw new InvalidOperationException("Active or malformed native child accepted.");
+        // A renamed Portable is still the current executable, not a search
+        // for a named sidecar. Environment.ProcessPath is the only production
+        // caller; a dotnet host and relative/missing paths are never accepted.
         if (TryGetOwnExecutable(null, out _) || TryGetOwnExecutable("LouderMe.exe", out _) ||
             TryGetOwnExecutable(Environment.ProcessPath is null ? null :
                 Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, "dotnet.exe"), out _))

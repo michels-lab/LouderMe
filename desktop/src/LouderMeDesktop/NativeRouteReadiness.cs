@@ -233,9 +233,9 @@ internal static class NativeRouteReadiness
         return new NativeRouteStatus(code, false, code switch
         {
             "VIRTUAL_ENDPOINT_NOT_FOUND" =>
-                "LouderMe's own Windows virtual endpoint is not installed. No native Boost/EQ is active.",
+                "LouderMe's own Windows virtual endpoint is not installed. The native global route is not active.",
             "SELECTION_REQUIRED" =>
-                "A LouderMe virtual endpoint was detected. Native audio is NOT active; source/output selection and hardware verification are still required.",
+                "A LouderMe virtual endpoint was detected. The native global route is NOT active; source/output selection and hardware verification are still required.",
             _ =>
                 "Native route preflight: " + code + ". No audio processing was started."
         });

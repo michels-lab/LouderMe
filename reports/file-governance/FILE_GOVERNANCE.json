@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "7f0fe99af72bdb579ec68bcfbf1c30c48079ea54349f6b1949ca6610ec1e02c4",
-  "evidence_fingerprint": "aedd8e3d89ceef7bb301584884dd585e070a8237c3558935638b2aabf5796851",
+  "inventory_fingerprint": "9a1a5a25ed9c657659b2e89d6674f6652e7e6b836d0de8b54fac704953b24c64",
+  "evidence_fingerprint": "875da33df23d8cf58770107ce0c77ef41c68fec7407040f94f0c086540f8965c",
   "files": [
     {
       "path": ".gitattributes",
@@ -1237,14 +1237,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "6f8854931572220707de27a86597671280035bc4"
+      "blob": "7194d3f6167f270e5aab6e75407271cb2dd25e4c"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeDirectForm.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b7fff0bac6460c6b1ed4692cb6c3f4dcee1d00f9"
+      "blob": "c47968f1b108c3447d44aeb14a37de6270e69ae3"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteControlProtocol.cs",
@@ -3006,11 +3006,11 @@
   ],
   "findings": [
     {
-      "id": "c5f3acba0763c0ff",
+      "id": "17fcd6b39876f288",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "3 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/EqualizerApoEngine.cs, desktop/src/LouderMeDesktop/NativeRouteLabForm.cs, desktop/src/LouderMeDesktop/NativeRouteSession.cs",
+      "observation": "5 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/EqualizerApoEngine.cs, desktop/src/LouderMeDesktop/NativeDirectAudio.cs, desktop/src/LouderMeDesktop/NativeDirectForm.cs, desktop/src/LouderMeDesktop/NativeRouteLabForm.cs, desktop/src/LouderMeDesktop/NativeRouteSession.cs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

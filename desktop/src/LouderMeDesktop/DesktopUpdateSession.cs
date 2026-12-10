@@ -5,14 +5,25 @@ namespace LouderMeDesktop;
 // can release its lease. No network, WinForms, or process access in this gate.
 internal sealed class DesktopUpdateSession
 {
+    private readonly int _ownerThread = Environment.CurrentManagedThreadId;
+    private void RequireOwnerThread()
+    {
+        if (Environment.CurrentManagedThreadId != _ownerThread)
+            throw new InvalidOperationException("Desktop update state belongs to its UI dispatcher.");
+    }
+
     private Lease? _active;
     private DesktopUpdateCheck? _current;
     public bool LaunchIssued { get; private set; }
-    public bool IsCurrent(DesktopUpdateCheck? check) =>
-        check is not null && ReferenceEquals(check, _current);
+    public bool IsCurrent(DesktopUpdateCheck? check)
+    {
+        RequireOwnerThread();
+        return check is not null && ReferenceEquals(check, _current);
+    }
 
     public Lease? TryBegin()
     {
+        RequireOwnerThread();
         if (_active is not null || LaunchIssued) return null;
         return _active = new Lease(this);
     }
@@ -32,6 +43,7 @@ internal sealed class DesktopUpdateSession
         public CancellationToken Token { get; }
         public void Cancel()
         {
+            _session.RequireOwnerThread();
             if (_disposed || Token.IsCancellationRequested) return;
             if (_startedCheck) _session._current = null;
             try { _source.Cancel(); }
@@ -39,6 +51,7 @@ internal sealed class DesktopUpdateSession
         }
         private void RequireActive()
         {
+            _session.RequireOwnerThread();
             if (_disposed || !ReferenceEquals(_session._active, this))
                 throw new InvalidOperationException("Update operation no longer owns the session.");
             Token.ThrowIfCancellationRequested();
@@ -71,6 +84,7 @@ internal sealed class DesktopUpdateSession
         // both surfaces. Cancellation alone never transfers the lease.
         public void InvalidateInstall(DesktopUpdateCheck check)
         {
+            _session.RequireOwnerThread();
             if (_disposed || !ReferenceEquals(_session._active, this))
                 throw new InvalidOperationException("Update operation no longer owns the session.");
             if (_session.IsCurrent(check)) _session._current = null;
@@ -91,6 +105,7 @@ internal sealed class DesktopUpdateSession
         }
         public void Dispose()
         {
+            _session.RequireOwnerThread();
             if (_disposed) return;
             _disposed = true;
             if (ReferenceEquals(_session._active, this)) _session._active = null;
@@ -111,12 +126,26 @@ internal sealed class DesktopUpdateSession
             throw new Exception("Unsafe update operation accepted.");
         }
         var session = new DesktopUpdateSession();
+        // Cross-thread accidental state access must fail without creating a
+        // second owner. This is a deterministic regression, not a timing test.
+        Task.Run(() =>
+        {
+            Reject(() => session.TryBegin());
+            Reject(() => session.IsCurrent(null));
+        }).GetAwaiter().GetResult();
         var check = new DesktopUpdateCheck(true, new Version(0, 1, 20),
             new Version(0, 1, 21), manifest, "fixture");
         int launches = 0;
         using (var first = session.TryBegin()!)
         {
             first.StartCheck();
+            Task.Run(() =>
+            {
+                Reject(first.Cancel);
+                Reject(first.Dispose);
+                Reject(() => first.PublishCheck(check));
+            }).GetAwaiter().GetResult();
+            Check(!first.Token.IsCancellationRequested, "Worker altered active UI ownership.");
             Check(session.TryBegin() is null, "Home/About overlap accepted.");
             first.PublishCheck(check);
             first.Cancel();

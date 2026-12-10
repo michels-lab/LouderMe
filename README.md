@@ -6,9 +6,7 @@
 
 Windows includes actual embedded C++ DSP with direct A/B listening, Boost 100–300% and seven EQ bands. Owner reported excellent sound with Global Boost in other applications, then clarified this was not the native direct A/B test. Global third-party audio still uses configured Equalizer APO. Native direct physical listening and signed independent global routing remain unverified. See [PROJECT_LOG.md](PROJECT_LOG.md) for evidence and remaining validation.
 
-**Current source candidates (2026-12-10):** [#231](https://github.com/michels-lab/LouderMe/pull/231) preference recovery, [#232](https://github.com/michels-lab/LouderMe/pull/232) updater convergence and [#233](https://github.com/michels-lab/LouderMe/pull/233) exact signed integer PCM conversion. These are not new stable releases. See the [PCM transparency and convergence audit](docs/audits/GRANADA_2026-12-10_SIGNED_INTEGER_PCM_TRANSPARENCY.md).
-
-**Integration checkpoint (2026-12-10):** [#231](https://github.com/michels-lab/LouderMe/pull/231) integrated; [#232/#233](https://github.com/michels-lab/LouderMe/pull/232) combined candidate and [#234](https://github.com/michels-lab/LouderMe/pull/234) owned bridge lifecycle awaiting remaining exact CI. See [integration and native lifecycle audit](docs/audits/GRANADA_2026-12-10_NATIVE_BRIDGE_PIPE_LIFECYCLE.md).
+**Current source checkpoint (2026-12-10):** [#231](https://github.com/michels-lab/LouderMe/pull/231) preference recovery, [#232/#233](https://github.com/michels-lab/LouderMe/pull/232) shared updater and exact integer PCM, and [#234](https://github.com/michels-lab/LouderMe/pull/234) native bridge lifecycle integrated. [#235](https://github.com/michels-lab/LouderMe/pull/235) FIFO/clock and [#236](https://github.com/michels-lab/LouderMe/pull/236) shared direct route event fence are candidates, not stable releases. See [current transport and route audit](docs/audits/GRANADA_2026-12-10_FIFO_CLOCK_AND_DIRECT_ROUTE_EPOCH.md), [PCM audit](docs/audits/GRANADA_2026-12-10_SIGNED_INTEGER_PCM_TRANSPARENCY.md) and [lifecycle audit](docs/audits/GRANADA_2026-12-10_NATIVE_BRIDGE_PIPE_LIFECYCLE.md).
 
 ## Source status — December 9, 2026
 

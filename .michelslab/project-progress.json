@@ -8,9 +8,9 @@
   "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 33,
-  "current_phase": "Windows first; stable Windows 0.1.22 / Android 0.1.15 unchanged. #231 integrated 18d9ae83 after 3/3 exact PR workflows plus native push success; #232 and #233 individually passed 3/3 and 4/4 exact PR workflows, combined on current recovered source as fd5157e0; combined Windows, Android, MSIX and DSP passed, WDK pending. #234 068eca4f implements bounded native bridge pipe framing, route-owner shutdown on lost pipe and automatic reaping after confirmed exit; exact CI pending. Physical signed VM, native direct A/B, external-app independent gain/EQ/rollback and actual target upgrades remain open.",
-  "source_merge_sha": "18d9ae83dc3b8dca735a1146bde3e6f4d26fbfb2",
-  "candidate_source_sha": "fd5157e057b4b840fe529c3f810fa63210715c05",
+  "current_phase": "Windows first; stable Windows 0.1.22 / Android 0.1.15 unchanged. #232/#233 integrated dead1685 after all 5 combined PR workflows passed; #234 integrated 9c453eac after 3/3 refreshed exact PR workflows plus native push success. #235 0184677e fixes stalled FIFO render cohorts and idle/flush clock reacquisition, native DSP and MSIX PASS (2/4 PR workflows at checkpoint). #236 be5fdd27 shares direct audio event/snapshot safety across GUI and CLI, exact CI pending. Physical signed VM, native direct A/B, external-app independent gain/EQ/rollback and actual target upgrades remain open.",
+  "source_merge_sha": "9c453eacef1aa73c1793f698cec6ff7717db32ca",
+  "candidate_source_sha": "be5fdd2724db0a935c689dd568ed87ca17f216af",
   "owner_acceptance": false,
   "milestones": [
     {
@@ -245,9 +245,10 @@
         "https://github.com/michels-lab/LouderMe/actions/runs/48660856117",
         "https://github.com/michels-lab/LouderMe/commit/76528554e3eab70f6cbee21492e12f031e5246d3",
         "https://github.com/michels-lab/LouderMe/commit/fd5157e057b4b840fe529c3f810fa63210715c05",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48669966715"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48669966715",
+        "https://github.com/michels-lab/LouderMe/commit/dead1685faf317a08ef287ae388c7f57e4bf88d9"
       ],
-      "pending": "#194 integrated verified actual historical 0.1.19 Setup hash, installed candidate migration and uninstall preservation of synthetic 275% profile and two generations on hosted Windows. Physical target update, Android stable in-place update and signing acceptance remain pending. #200 integrated with 3/3 exact-head CI SUCCESS, actual hosted installed other-copy/stale launch and Setup/Portable upgrade/uninstall contracts PASS, Android installed compatibility PASS; physical sign-in/upgrade remains separate. #203 integrated 3/3 exact workflows SUCCESS; shared Home/About lease/cancellation/audio safety/strict manifest passed actual installed Setup and Portable contract with synthetic transport/launch; real target and Android stable in-place update remain pending. #213 integrated 17ec40d4 after exact Windows installed updater/Setup/Portable, MSIX and Android compatibility 3/3 PASS; publisher live withdrawal and physical stable target upgrade remain unverified. #232 prior exact candidate 3/3 green on older merge tree; refreshed base, fresh CI and physical update pending. #232 combined exact Windows installed/portable contract passed; WDK and physical target upgrade pending."
+      "pending": "#194 integrated verified actual historical 0.1.19 Setup hash, installed candidate migration and uninstall preservation of synthetic 275% profile and two generations on hosted Windows. Physical target update, Android stable in-place update and signing acceptance remain pending. #200 integrated with 3/3 exact-head CI SUCCESS, actual hosted installed other-copy/stale launch and Setup/Portable upgrade/uninstall contracts PASS, Android installed compatibility PASS; physical sign-in/upgrade remains separate. #203 integrated 3/3 exact workflows SUCCESS; shared Home/About lease/cancellation/audio safety/strict manifest passed actual installed Setup and Portable contract with synthetic transport/launch; real target and Android stable in-place update remain pending. #213 integrated 17ec40d4 after exact Windows installed updater/Setup/Portable, MSIX and Android compatibility 3/3 PASS; publisher live withdrawal and physical stable target upgrade remain unverified. #232 prior exact candidate 3/3 green on older merge tree; refreshed base, fresh CI and physical update pending. #232 combined exact Windows installed/portable contract passed; WDK and physical target upgrade pending. #232/#233 combined 5/5 exact PR workflows and integrated; actual stable target upgrades still pending."
     },
     {
       "id": "M11",
@@ -499,9 +500,14 @@
         "https://github.com/michels-lab/LouderMe/actions/runs/48663891952",
         "https://github.com/michels-lab/LouderMe/actions/runs/48669967273",
         "https://github.com/michels-lab/LouderMe/pull/234",
-        "https://github.com/michels-lab/LouderMe/commit/068eca4fcfd902095b588fe49ec082d13baeeda8"
+        "https://github.com/michels-lab/LouderMe/commit/068eca4fcfd902095b588fe49ec082d13baeeda8",
+        "https://github.com/michels-lab/LouderMe/commit/9c453eacef1aa73c1793f698cec6ff7717db32ca",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48674154125",
+        "https://github.com/michels-lab/LouderMe/pull/235",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48674596354",
+        "https://github.com/michels-lab/LouderMe/pull/236"
       ],
-      "pending": "Windows first; stable Windows 0.1.22 / Android 0.1.15 unchanged. #227 integrated aa31b0a3 (5/5 CI); combined #229/#230 integrated c85d55b9 after 4/4 exact CI, including native DSP, WDK, MSIX and Android. #231 491c98ef repeatable local repair with all-generation consent and read-only inspection on integrated DSP base; #232 f6d65857 shared updater state across Home/About. #231 0/3 exact-head workflows SUCCESS; #232 1/3 exact-head workflows SUCCESS. Physical signed VM, external-app gain/EQ/rollback, owner direct A/B and actual target preference/upgrade acceptance remain open. Converge #231/#232 exact CI and current product tree; verify Windows installed/portable, signed authorized VM and physical audio/upgrade acceptance. Distribution remains standby. #233 signed integer PCM lattice correction source candidate; independent numerical model verified, actual managed/native route CI and physical acceptance pending. Exact native Windows PCM regression passed; #234 process lifecycle candidate tests pending. Independent global route remains physically unverified."
+      "pending": "Windows first; stable Windows 0.1.22 / Android 0.1.15 unchanged. #227 integrated aa31b0a3 (5/5 CI); combined #229/#230 integrated c85d55b9 after 4/4 exact CI, including native DSP, WDK, MSIX and Android. #231 491c98ef repeatable local repair with all-generation consent and read-only inspection on integrated DSP base; #232 f6d65857 shared updater state across Home/About. #231 0/3 exact-head workflows SUCCESS; #232 1/3 exact-head workflows SUCCESS. Physical signed VM, external-app gain/EQ/rollback, owner direct A/B and actual target preference/upgrade acceptance remain open. Converge #231/#232 exact CI and current product tree; verify Windows installed/portable, signed authorized VM and physical audio/upgrade acceptance. Distribution remains standby. #233 signed integer PCM lattice correction source candidate; independent numerical model verified, actual managed/native route CI and physical acceptance pending. Exact native Windows PCM regression passed; #234 process lifecycle candidate tests pending. Independent global route remains physically unverified. #234 integrated 3/3 refreshed CI; #235 FIFO/clock native DSP and MSIX PASS; #236 event/snapshot candidate awaiting CI. Physical independent route remains unverified."
     },
     {
       "id": "M12",
@@ -512,6 +518,6 @@
     }
   ],
   "master_sync_status": "MASTER_SYNC_BLOCKED",
-  "master_sync_reason": "MASTER_SYNC_BLOCKED: canonical progress receipt preparation cannot run in this environment: git ls-remote against Michel-Software-Standards failed DNS (Could not resolve host github.com); no central write. Reconcile current master using canonical Python tool, preserving other projects.",
-  "next_action": "Converge combined #232/#233 exact WDK and #234 exact Windows/MSIX/Android, check integrated tree before merge, then physical native direct A/B, authorized signed disposable VM and real Windows preferences/upgrade acceptance. Distribution standby."
+  "master_sync_reason": "MASTER_SYNC_BLOCKED: local git ls-remote against Michel-Software-Standards returned Could not resolve host github.com in this invocation; canonical Python receipt was not executed; no central write. Reconcile only this row on current master and preserve other projects.",
+  "next_action": "Converge #235 WDK/Android and #236 Windows/MSIX/native DSP/WDK/Android; verify their combined tree on integrated #234. Then physical native direct A/B, authorized signed disposable VM and real Windows preferences/upgrade acceptance. Distribution standby."
 }

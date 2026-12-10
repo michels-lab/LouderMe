@@ -247,3 +247,130 @@ function Get-LouderMeEqPhase {
   return @{ Frequency = $freq; Cut = $cut; Gains = ($gains -join ',') }
 }
 
+
+# Compare measured selective response, not a mere increase/decrease in the
+# combined signal. All five phases must retain the same real route, formats,
+# volume, binaries, source frame count and independently measured lanes.
+function Test-LouderMeIndependentEq {
+  [CmdletBinding()]
+  param([Parameter(Mandatory)][System.Collections.IDictionary]$Records,
+        [Parameter(Mandatory)][ValidateSet(60,150,400,1000,2500,6000,12000)][int]$Band,
+        [Parameter(Mandatory)]$GainReference,
+        [Parameter(Mandatory)][string]$Session,
+        [AllowEmptyString()][string]$ExpectedDefaultRoles = '')
+  $phases = @('target-dry','target-cut','control-dry','control-cut','target-repeat')
+  if ($Records.Count -ne $phases.Count -or $Session -cnotmatch '\A[a-f0-9-]{36}\z' -or
+      $GainReference.session_id -cne $Session -or $GainReference.status -cne 'PASS' -or
+      $GainReference.boost_percent -ne 100) {
+    throw 'Selective EQ requires all five phases and the independently accepted gain reference.'
+  }
+  $baseline = $Records['target-dry']
+  $ids = @('virtual_endpoint_sha256','physical_endpoint_sha256','bridge_binary_sha256','source_binary_sha256')
+  foreach ($phase in $phases) {
+    $record = $Records[$phase]
+    $expected = Get-LouderMeEqPhase -Band $Band -Phase $phase
+    if ($null -eq $record -or $record.status -cne 'PASS' -or $record.session_id -cne $Session -or
+        $record.stimulus -cne 'separate Windows process' -or $record.eq_phase -cne $phase -or
+        $record.general_third_party_audio_proven -isnot [bool] -or $record.general_third_party_audio_proven -or
+        $record.acoustic_spl_proven -isnot [bool] -or $record.acoustic_spl_proven -or
+        $record.eq_route_sha256 -isnot [string] -or $record.eq_route_sha256 -cnotmatch '^[a-f0-9]{64}$' -or
+        $record.eq_route_sha256 -cne $baseline.eq_route_sha256) {
+      throw "Mixed, incomplete or overclaimed EQ phase: $phase."
+    }
+    foreach ($field in $ids) {
+      if ($record.$field -isnot [string] -or $record.$field -cnotmatch '^[a-f0-9]{64}$' -or
+          $record.$field -cne $GainReference.$field) {
+        throw "EQ and accepted independent gain route identity disagree: $field."
+      }
+    }
+    if ($record.virtual_endpoint_sha256 -ceq $record.physical_endpoint_sha256) {
+      throw 'EQ virtual and physical endpoints cannot be identical.'
+    }
+    if ($ExpectedDefaultRoles) {
+      if ($record.source_selection -cne 'windows-default-multimedia' -or
+          $record.default_render_roles -cne $ExpectedDefaultRoles -or
+          $record.default_source_sha256 -cne $record.virtual_endpoint_sha256) {
+        throw 'EQ phase lost the approved default multimedia selection.'
+      }
+    } elseif ($record.source_selection -cne 'explicit-virtual-endpoint' -or
+        $record.PSObject.Properties['default_render_roles']) {
+      throw 'EQ default source requires explicit approved role metadata.'
+    }
+    foreach ($field in @('boost_percent','frequency_hz','eq_band_hz','eq_cut_db',
+        'physical_monitor_frames','virtual_processed_frames','physical_queued_frames',
+        'render_consumed_frames','render_starved_reads','dropped_frames',
+        'independent_source_frames','independent_source_channels')) {
+      $v = $record.$field
+      if ($v -isnot [int] -and $v -isnot [long]) { throw "EQ integer counter missing: $field." }
+    }
+    if ($record.boost_percent -ne 100 -or $record.eq_band_hz -ne $Band -or
+        $record.frequency_hz -ne $expected.Frequency -or $record.eq_cut_db -ne $expected.Cut -or
+        $record.independent_source_channels -notin @(1,2) -or
+        $record.independent_source_channels -ne $GainReference.independent_source_channels -or
+        $record.independent_source_frames -ne $GainReference.independent_source_frames -or
+        $record.independent_source_frames -lt 88200 -or
+        $record.independent_source_frames -gt 384000 -or
+        $record.independent_source_frames % 2 -ne 0 -or
+        $record.virtual_processed_frames -lt 44100 -or
+        $record.render_consumed_frames -lt 44100 -or
+        $record.render_starved_reads -lt 0 -or $record.dropped_frames -ne 0 -or
+        $record.physical_monitor_frames -lt 44100 -or
+        $record.physical_monitor_frames / [double]$baseline.physical_monitor_frames -lt 0.90 -or
+        $record.physical_monitor_frames / [double]$baseline.physical_monitor_frames -gt 1.10) {
+      throw "Incomparable EQ source/monitor/counter evidence: $phase."
+    }
+    Assert-LouderMePhysicalTransport -Record $record
+    foreach ($field in @('physical_matched_amplitude','physical_rms','physical_peak','physical_coherence')) {
+      $v = $record.$field
+      if ($v -isnot [ValueType] -or $v -is [bool] -or -not [double]::IsFinite([double]$v)) {
+        throw "EQ numeric evidence missing: $field."
+      }
+    }
+    $amp = [double]$record.physical_matched_amplitude
+    $rms = [double]$record.physical_rms
+    $peak = [double]$record.physical_peak
+    $coherence = [double]$record.physical_coherence
+    if ($amp -lt 0.007 -or $amp -ge 0.15 -or $rms -lt 0.005 -or $rms -gt $peak -or
+        $peak -lt 0.012 -or $peak -gt 0.15 -or $amp -gt 2 * $peak -or
+        $coherence -lt 0.50 -or $coherence -gt 1.02 -or
+        [Math]::Abs($coherence - $amp / ([Math]::Sqrt(2) * $rms)) -gt 0.005) {
+      throw "Invalid EQ measurement: $phase."
+    }
+    if ($record.physical_lane_amplitudes -isnot [array] -or
+        $record.physical_lane_amplitudes.Count -notin @(1,2) -or
+        $record.physical_lane_amplitudes.Count -ne $baseline.physical_lane_amplitudes.Count) {
+      throw 'EQ physical lane count changed.'
+    }
+    foreach ($v in $record.physical_lane_amplitudes) {
+      if ($v -isnot [ValueType] -or $v -is [bool] -or -not [double]::IsFinite([double]$v) -or
+          $v -lt [Math]::Max(0.004, 0.40 * $amp) -or $v -gt 0.15) {
+        throw "Invalid independent physical speaker lane: $phase."
+      }
+    }
+  }
+  $comparisons = @(
+    @{ Dry = 'target-dry'; Wet = 'target-cut'; Min = 0.50; Max = 0.78; Key = 'target_ratio' },
+    @{ Dry = 'control-dry'; Wet = 'control-cut'; Min = 0.85; Max = 1.15; Key = 'control_ratio' },
+    @{ Dry = 'target-dry'; Wet = 'target-repeat'; Min = 0.85; Max = 1.15; Key = 'dry_repeat_ratio' }
+  )
+  $result = [ordered]@{
+    status = 'PASS'
+    session_id = $Session
+    eq_band_hz = $Band
+    source_selection = $baseline.source_selection
+    eq_route_sha256 = $baseline.eq_route_sha256
+    general_third_party_audio_proven = $false
+    acoustic_spl_proven = $false
+  }
+  foreach ($c in $comparisons) {
+    $dry = $Records[$c.Dry]; $wet = $Records[$c.Wet]
+    $ratio = $wet.physical_matched_amplitude / [double]$dry.physical_matched_amplitude
+    if ($ratio -lt $c.Min -or $ratio -gt $c.Max) { throw "Selective EQ $($c.Key) outside expected range." }
+    for ($i = 0; $i -lt $dry.physical_lane_amplitudes.Count; $i++) {
+      $laneRatio = $wet.physical_lane_amplitudes[$i] / [double]$dry.physical_lane_amplitudes[$i]
+      if ($laneRatio -lt $c.Min -or $laneRatio -gt $c.Max) { throw "Selective EQ lane $i failed $($c.Key)." }
+    }
+    $result[$c.Key] = $ratio
+  }
+  return $result
+}

@@ -350,7 +350,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "MASTER_SYNC_BLOCKED",
-  "master_sync_reason": "Final integrated checkpoint first; reconcile current master row.",
+  "master_sync_status": "synchronized",
+  "master_sync_reason": "Verified master main 14fbaec88a9ee2045722b43fac609f5cc8c9a497 readback; same integrated #213 source SHA, phase and 4/12.",
   "next_action": "Continue Windows P0 recovery and startup/installer gaps based on live evidence; verify integrated main CI. Actual stable target upgrade/audio, signed VM and distribution acceptance separate."
 }

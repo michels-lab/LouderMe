@@ -446,6 +446,6 @@
     }
   ],
   "master_sync_status": "MASTER_SYNC_BLOCKED",
-  "master_sync_reason": "Awaiting master row and generated dashboard readback for this checkpoint.",
+  "master_sync_reason": "Central update rejected non-fast-forward after concurrent master write; second safe attempt on 2372d0a9f053893c4281d136179b304af95cde90 found existing master generated table drift. No central update claimed; reconcile LouderMe row without overwriting other projects. Local source checkpoint d226a84535f72a0d4be94da7eea15379bbb6b17b.",
   "next_action": "Converge #227/#228 exact current-base CI and integrate safely; fix any remaining failures without weakening gates. Verify signed authorized disposable VM, real external-app PCM/gain/EQ and rollback; owner low-level direct A/B. Keep stable distribution unchanged."
 }

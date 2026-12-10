@@ -1,6 +1,18 @@
 # LouderMe — project progress (2026-12-10 Monterrey)
 
-**33% → 33% (4/12 acceptance milestones).** Native audio convergence: #214 (5/5 exact PR workflows) merged e7a0c060, #215 (3/3) merged 46f8e54c, #216 (3/3) merged f3ab2fa1. New #217 371f6446 bounded VM subprocess/rollback gate, native and catalog trust CI PASS, Android/WDK pending; #218 239b81f9 independent source completion and sticky endpoint/format continuity, corrected obsolete static checks, exact CI pending. Physical external-app DSP/EQ, production driver signing and release acceptance remain unverified.
+**33% → 33% (4/12 acceptance milestones).** Native direct Windows 0.1.22: #217/#218 integrated; #219 merged 014e45e9 after 5/5 exact PR CI. Stable source release desktop-v0.1.22 exists with exact installed/portable C++ DSP and nine rendered screenshot hashes validated by release run 48584992919. Parallel main build 48584991128 failed at updater self-test after WINDOWS_UPDATE_SESSION_CONTRACT_PASS; rerun requested, public transfer held pending exact recheck. Global independent application audio and signed driver remain unverified.
+
+## 2026-12-10 Monterrey — Windows native direct v0.1.22 source release
+
+**33% → 33% (4/12).** Native direct Windows 0.1.22: #217/#218 integrated; #219 merged 014e45e9 after 5/5 exact PR CI. Stable source release desktop-v0.1.22 exists with exact installed/portable C++ DSP and nine rendered screenshot hashes validated by release run 48584992919. Parallel main build 48584991128 failed at updater self-test after WINDOWS_UPDATE_SESSION_CONTRACT_PASS; rerun requested, public transfer held pending exact recheck. Global independent application audio and signed driver remain unverified.
+
+- #217 and #218 completed and merged; #219 introduces normal-product direct PCM playback, six Boost levels, seven EQ bands, and bundled native C++ in installed/portable Windows. PR CI passed all five workflows.
+- Stable source release run 48584992919 succeeded on exact merge SHA; verified actual installed/isolated portable native checks and nine running-form screenshots. Windows Setup SHA-256 f215e650429b4956c1e3205d738c337b5a4d9db8b5a8168f2ac84ba18eb1783e; Portable SHA-256 4f09a1b7fee70033ac727e51ca9334ce4a04cc9e4dbe4ab7f88fc35b6c2f53fb. No public feed update yet. No hardware or global native driver acceptance.
+- Parallel Windows build failed at verify_release_identity.ps1 line 37 after update session PASS. Exact cause not established; source release and PR passed same gate. Requested failed-job rerun, not a bypass. Confirm exact main build rerun 48584991128, then transfer source Windows 0.1.22 with unchanged Android 0.1.15 to official unified distribution; verify all six assets and feeds. Owner direct listening and global driver acceptance remain separate.
+
+Evidence: [pull/217](https://github.com/michels-lab/LouderMe/pull/217) · [pull/218](https://github.com/michels-lab/LouderMe/pull/218) · [pull/219](https://github.com/michels-lab/LouderMe/pull/219) · [commit/014e45e904b9c92752a7b98d5beb498bc57d562d](https://github.com/michels-lab/LouderMe/commit/014e45e904b9c92752a7b98d5beb498bc57d562d) · [runs/48578398310](https://github.com/michels-lab/LouderMe/actions/runs/48578398310) · [runs/48584992919](https://github.com/michels-lab/LouderMe/actions/runs/48584992919) · [runs/48584991128](https://github.com/michels-lab/LouderMe/actions/runs/48584991128) · [tag/desktop-v0.1.22](https://github.com/michels-lab/LouderMe/releases/tag/desktop-v0.1.22)
+
+---
 
 ## 2026-12-10 Monterrey — Granada native route convergence and external-source evidence
 

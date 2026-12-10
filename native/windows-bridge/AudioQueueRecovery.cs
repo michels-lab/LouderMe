@@ -1,208 +1,255 @@
 using System.Diagnostics;
-using System.Threading;
 using NAudio.Wave;
 
 namespace LouderMeAudioBridge;
 
 /// <summary>
-/// Bounded queue recovery for an isolated experimental render path.
-/// A run of overflows discards stale PCM only twice within 30 seconds;
-/// continued overflow fails closed instead of replaying increasingly stale
-/// sound, silently overriding a physical device or spinning forever.
+/// Recovery budgets are based on a rolling window, not a tumbling interval
+/// or just consecutive failures. Sporadic successful writes must not mask
+/// sustained loss. Only the transport owner mutates this policy.
 /// </summary>
 internal sealed class AudioQueueRecovery
 {
     internal enum Action { DropNewest, FlushStaleAndAccept, AbortRoute }
+    private long _lastTicks = -1;
+    private readonly long[] _losses = new long[6];
+    private readonly long[] _resets = new long[2];
+    private int _lossCount, _resetCount, _consecutiveOverflows;
 
-    private long _windowStartTicks = -1;
-    private int _consecutiveOverflows;
-    private int _resetsInWindow;
-
-    public Action OnOverflow(long nowTicks)
+    private static void Expire(long[] events, ref int count, long now, long window)
     {
-        if (nowTicks < 0) throw new ArgumentOutOfRangeException(nameof(nowTicks));
-        if (_windowStartTicks < 0 || nowTicks - _windowStartTicks >=
-            30L * Stopwatch.Frequency)
-        {
-            _windowStartTicks = nowTicks;
-            _consecutiveOverflows = 0;
-            _resetsInWindow = 0;
-        }
-
-        if (++_consecutiveOverflows < 3)
-            return Action.DropNewest;
-
-        _consecutiveOverflows = 0;
-        if (++_resetsInWindow <= 2)
-            return Action.FlushStaleAndAccept;
-        return Action.AbortRoute;
+        int remaining = 0;
+        for (int i = 0; i < count; i++)
+            if (now - events[i] < window) events[remaining++] = events[i];
+        count = remaining;
     }
 
-    public void OnHealthyWrite() => _consecutiveOverflows = 0;
+    internal Action OnOverflow(long nowTicks)
+    {
+        if (nowTicks < 0 || nowTicks < _lastTicks)
+            throw new ArgumentOutOfRangeException(nameof(nowTicks));
+        _lastTicks = nowTicks;
+        Expire(_losses, ref _lossCount, nowTicks, 3L * Stopwatch.Frequency);
+        Expire(_resets, ref _resetCount, nowTicks, 30L * Stopwatch.Frequency);
+        // The sixth loss in three seconds triggers recovery even when every
+        // intervening healthy packet reset the consecutive-burst counter.
+        if (_lossCount < _losses.Length) _losses[_lossCount++] = nowTicks;
+        if (++_consecutiveOverflows < 3 && _lossCount < _losses.Length)
+            return Action.DropNewest;
+        _consecutiveOverflows = 0;
+        _lossCount = 0;
+        if (_resetCount == _resets.Length) return Action.AbortRoute;
+        _resets[_resetCount++] = nowTicks;
+        return Action.FlushStaleAndAccept;
+    }
+
+    internal void OnHealthyWrite() => _consecutiveOverflows = 0;
 
     public static void RunSelfTests()
     {
+        static void Check(bool ok, string message)
+        { if (!ok) throw new InvalidOperationException(message); }
+        long t = Stopwatch.Frequency;
         var policy = new AudioQueueRecovery();
-        long now = Stopwatch.Frequency;
-        for (int i = 0; i < 2; i++)
-            if (policy.OnOverflow(now) != Action.DropNewest)
-                throw new InvalidOperationException("Overflow burst should first drop incoming PCM.");
-        if (policy.OnOverflow(now) != Action.FlushStaleAndAccept)
-            throw new InvalidOperationException("Three contiguous overflow events must flush stale PCM.");
+        Check(policy.OnOverflow(t) == Action.DropNewest &&
+            policy.OnOverflow(t) == Action.DropNewest &&
+            policy.OnOverflow(t) == Action.FlushStaleAndAccept, "Burst recovery failed.");
         policy.OnHealthyWrite();
-        if (policy.OnOverflow(now) != Action.DropNewest)
-            throw new InvalidOperationException("Healthy writes must reset burst counter.");
-        policy.OnOverflow(now);
-        if (policy.OnOverflow(now) != Action.FlushStaleAndAccept)
-            throw new InvalidOperationException("Second bounded flush was unavailable.");
-        policy.OnHealthyWrite();
-        if (policy.OnOverflow(now) != Action.DropNewest ||
-            policy.OnOverflow(now) != Action.DropNewest ||
-            policy.OnOverflow(now) != Action.AbortRoute)
-            throw new InvalidOperationException("Persistent overflow must fail closed after two flushes.");
-        if (policy.OnOverflow(now + 31L * Stopwatch.Frequency) != Action.DropNewest)
-            throw new InvalidOperationException("Recovery window was not reset after 30 seconds.");
-        try
+        Check(policy.OnOverflow(t * 29) == Action.DropNewest &&
+            policy.OnOverflow(t * 29) == Action.DropNewest &&
+            policy.OnOverflow(t * 29) == Action.FlushStaleAndAccept, "Second bounded reset failed.");
+        Check(policy.OnOverflow(t * 30) == Action.DropNewest &&
+            policy.OnOverflow(t * 30) == Action.DropNewest &&
+            policy.OnOverflow(t * 30) == Action.AbortRoute, "Rolling reset limit was bypassed.");
+        Check(policy.OnOverflow(t * 31) == Action.DropNewest, "Expired recovery budget not released.");
+        var intermittent = new AudioQueueRecovery();
+        for (int i = 0; i < 6; i++)
         {
-            policy.OnOverflow(-1);
-            throw new InvalidOperationException("Negative timestamp accepted.");
+            Check(intermittent.OnOverflow(t + i * t / 4) ==
+                (i == 5 ? Action.FlushStaleAndAccept : Action.DropNewest), "Intermittent loss escaped recovery.");
+            intermittent.OnHealthyWrite();
         }
-        catch (ArgumentOutOfRangeException) { }
-
-        var format = WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);
-        var queued = new BufferedWaveProvider(
-            format, TimeSpan.FromMilliseconds(250))
-        {
-            ReadFully = false
-        };
-        var monitor = new MonitoredRenderBuffer(queued);
-        byte[] read = new byte[format.BlockAlign * 10];
-        if (monitor.Read(read, 0, read.Length) != read.Length ||
-            monitor.ReadsWithInsufficientPcm != 1)
-            throw new InvalidOperationException("Playback underflow was not observed.");
-        byte[] input = new byte[read.Length];
-        if (monitor.PayloadFramesRead != 0)
-            throw new InvalidOperationException("Zero-padded render read was misreported as actual queued PCM.");
-        queued.AddSamples(input, 0, input.Length);
-        monitor.Read(read, 0, read.Length);
-        if (monitor.ReadsWithInsufficientPcm != 1 || monitor.PayloadFramesRead != 10)
-            throw new InvalidOperationException("Fully supplied render read did not consume ten real queued frames.");
-        queued.AddSamples(input, 0, format.BlockAlign * 4);
-        monitor.Read(read.AsSpan());
-        if (monitor.ReadsWithInsufficientPcm != 2 || monitor.PayloadFramesRead != 14)
-            throw new InvalidOperationException("Span-based partial read counted silence padding as emitted PCM.");
-        monitor.Read(read.AsSpan());
-        if (monitor.PayloadFramesRead != 14 || monitor.ReadsWithInsufficientPcm != 3)
-            throw new InvalidOperationException("Empty render callback cannot create physical PCM proof.");
-        // Race a producer's clear/write with rendering. Each real queued
-        // byte is 0x55, so zero padding must never increment payload proof.
-        Array.Fill(input, (byte)0x55);
-        using var ready = new ManualResetEventSlim(false);
-        var producer = Task.Run(() =>
-        {
-            ready.Set();
-            for (int i = 0; i < 1000; ++i)
-            {
-                queued.ClearBuffer();
-                queued.AddSamples(input, 0, input.Length);
-            }
-        });
-        if (!ready.Wait(TimeSpan.FromSeconds(10)))
-            throw new InvalidOperationException("Queue race producer did not start.");
-        long observedBytes = 0;
-        long initialFrames = monitor.PayloadFramesRead;
-        for (int i = 0; i < 1000; ++i)
-        {
-            Array.Fill(read, (byte)0x77);
-            if (monitor.Read(read.AsSpan()) != read.Length)
-                throw new InvalidOperationException("Render must keep returning padded complete requests.");
-            observedBytes += read.Count(value => value == 0x55);
-            if (read.Any(value => value != 0 && value != 0x55))
-                throw new InvalidOperationException("Stale bytes escaped render padding.");
-        }
-        if (!producer.Wait(TimeSpan.FromSeconds(10)))
-            throw new InvalidOperationException("Queue race producer did not finish.");
-        if (monitor.PayloadFramesRead - initialFrames != observedBytes / format.BlockAlign)
-            throw new InvalidOperationException("Concurrent flush produced false payload evidence.");
-        var fencedQueue = new BufferedWaveProvider(format, TimeSpan.FromMilliseconds(250)) { ReadFully = false };
-        fencedQueue.AddSamples(input, 0, input.Length);
-        var closed = new MonitoredRenderBuffer(fencedQueue, () => false);
-        Array.Fill(read, (byte)0x77);
-        closed.Read(read.AsSpan());
-        if (read.Any(x => x != 0) || closed.PayloadFramesRead != 0 ||
-            fencedQueue.BufferedBytes != input.Length)
-            throw new InvalidOperationException("Closed route emitted or consumed stale payload.");
-        int checks = 0;
-        var raced = new MonitoredRenderBuffer(fencedQueue, () => ++checks == 1);
-        raced.Read(read.AsSpan());
-        if (read.Any(x => x != 0) || raced.PayloadFramesRead != 0 ||
-            raced.SuppressedPayloadFrames != 10 || fencedQueue.BufferedBytes != 0)
-            throw new InvalidOperationException("Route change during render leaked PCM or forged payload count.");
+        bool backward = false;
+        try { intermittent.OnOverflow(t); }
+        catch (ArgumentOutOfRangeException) { backward = true; }
+        Check(backward, "Backward overflow clock accepted.");
+        MonitoredRenderBuffer.RunSelfTests();
         Console.WriteLine("PASS: bounded queue flush, exact payload counting, concurrent flush/write and PCM shutdown gate.");
     }
 }
 
 /// <summary>
-/// Counts actual queued PCM returned by NAudio before explicit silence
-/// padding. A separate BufferedBytes snapshot is racy with ClearBuffer
-/// and producer writes, and can falsely certify physical payload.
-/// This is not a measured WASAPI hardware underrun or acoustic proof.
+/// One owner for the bounded PCM ring and every output counter. The short
+/// critical section contains only memory copies, gate reads and accounting:
+/// no COM, DSP, I/O, allocation, waits or user callback on the live path.
+/// A completed snapshot is coherent even while capture and render run.
+/// Bytes already handed to WASAPI cannot be recalled.
 /// </summary>
 internal sealed class MonitoredRenderBuffer : IWaveProvider
 {
-    private readonly BufferedWaveProvider _source;
-    private long _readsWithInsufficientPcm;
-    private long _realPayloadBytesRead;
-    private long _suppressedPayloadBytes;
+    internal enum Admission { Accepted, Dropped, Closed }
+    internal readonly record struct Snapshot(long Enqueued, long Submitted, long Suppressed,
+        long Retained, long Flushed, long Resets, long Overflows, long Starved);
+    private readonly object _gate = new();
+    private readonly byte[] _ring;
     private readonly Func<bool>? _canRender;
+    private readonly AudioQueueRecovery _recovery = new();
+    private int _read, _write, _count;
+    private long _enqueued, _submitted, _suppressed, _flushed, _resets, _overflows, _starved;
 
-    public MonitoredRenderBuffer(BufferedWaveProvider source, Func<bool>? canRender = null)
+    internal MonitoredRenderBuffer(WaveFormat format, TimeSpan duration, Func<bool>? canRender = null)
     {
-        _source = source ?? throw new ArgumentNullException(nameof(source));
+        WaveFormat = format ?? throw new ArgumentNullException(nameof(format));
+        if (format.BlockAlign <= 0 || format.SampleRate <= 0 ||
+            duration <= TimeSpan.Zero || duration > TimeSpan.FromSeconds(1))
+            throw new ArgumentOutOfRangeException(nameof(duration));
+        int frames = checked((int)Math.Ceiling(format.SampleRate * duration.TotalSeconds));
+        _ring = new byte[checked(frames * format.BlockAlign)];
         _canRender = canRender;
-        // Own padding at this boundary; never count NAudio's padded return.
-        _source.ReadFully = false;
     }
 
-    public WaveFormat WaveFormat => _source.WaveFormat;
-    public long ReadsWithInsufficientPcm => Interlocked.Read(ref _readsWithInsufficientPcm);
-    public long PayloadFramesRead =>
-        Interlocked.Read(ref _realPayloadBytesRead) / WaveFormat.BlockAlign;
-    public long SuppressedPayloadFrames =>
-        Interlocked.Read(ref _suppressedPayloadBytes) / WaveFormat.BlockAlign;
+    public WaveFormat WaveFormat { get; }
+    internal Snapshot Observe()
+    {
+        lock (_gate)
+            return new(_enqueued, _submitted, _suppressed, _count / WaveFormat.BlockAlign,
+                _flushed, _resets, _overflows, _starved);
+    }
+    private bool Open => _canRender?.Invoke() != false;
 
-    public int Read(byte[] data, int offset, int count) =>
-        Read(data.AsSpan(offset, count));
+    internal Admission Enqueue(ReadOnlySpan<byte> data, long nowTicks)
+    {
+        if (data.Length == 0 || data.Length % WaveFormat.BlockAlign != 0 ||
+            data.Length > _ring.Length)
+            throw new InvalidDataException("Invalid or oversized output PCM packet.");
+        lock (_gate)
+        {
+            if (!Open) return Admission.Closed;
+            if (data.Length > _ring.Length - _count)
+            {
+                _overflows++;
+                switch (_recovery.OnOverflow(nowTicks))
+                {
+                    case AudioQueueRecovery.Action.DropNewest: return Admission.Dropped;
+                    case AudioQueueRecovery.Action.AbortRoute:
+                        throw new AudioRouteRecoverableException("Output queue overflow persisted despite bounded resets.");
+                    case AudioQueueRecovery.Action.FlushStaleAndAccept:
+                        // Actual removed frames, counted at the same boundary
+                        // as render reads. No external ClearBuffer or estimate.
+                        _flushed += _count / WaveFormat.BlockAlign;
+                        _read = _write = _count = 0;
+                        _resets++;
+                        break;
+                }
+            }
+            if (!Open) return Admission.Closed;
+            int first = Math.Min(data.Length, _ring.Length - _write);
+            data[..first].CopyTo(_ring.AsSpan(_write, first));
+            data[first..].CopyTo(_ring);
+            _write = (_write + data.Length) % _ring.Length;
+            _count += data.Length;
+            _enqueued += data.Length / WaveFormat.BlockAlign;
+            _recovery.OnHealthyWrite();
+            return Admission.Accepted;
+        }
+    }
 
-    // NAudio 3 IWaveProvider also supports Span<byte> reads.
+    public int Read(byte[] data, int offset, int count) => Read(data.AsSpan(offset, count));
+
     public int Read(Span<byte> data)
     {
         if (data.Length % WaveFormat.BlockAlign != 0)
             throw new ArgumentException("Render request contains a partial PCM frame.");
-        if (_source.ReadFully)
-            throw new InvalidOperationException("Only the monitor may pad render underflow.");
-        if (_canRender?.Invoke() == false)
+        lock (_gate)
         {
-            data.Clear();
+            if (!Open) { data.Clear(); return data.Length; }
+            int read = Math.Min(data.Length, _count);
+            int first = Math.Min(read, _ring.Length - _read);
+            _ring.AsSpan(_read, first).CopyTo(data);
+            _ring.AsSpan(0, read - first).CopyTo(data[first..]);
+            _read = (_read + read) % _ring.Length;
+            _count -= read;
+            if (!Open)
+            {
+                _suppressed += read / WaveFormat.BlockAlign;
+                data.Clear();
+                return data.Length;
+            }
+            _submitted += read / WaveFormat.BlockAlign;
+            if (read < data.Length) { data[read..].Clear(); _starved++; }
             return data.Length;
         }
-        int read = _source.Read(data);
-        if (read < 0 || read > data.Length || read % WaveFormat.BlockAlign != 0)
-            throw new InvalidDataException("Invalid unpadded PCM count.");
-        if (_canRender?.Invoke() == false)
+    }
+
+    internal static void RunSelfTests()
+    {
+        static void Check(bool ok, string message)
+        { if (!ok) throw new InvalidOperationException(message); }
+        var f = WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);
+        int align = f.BlockAlign;
+        var queue = new MonitoredRenderBuffer(f, TimeSpan.FromMilliseconds(1));
+        byte[] input = new byte[align * 30], read = new byte[align * 40];
+        Array.Fill(input, (byte)0x55);
+        long t = Stopwatch.Frequency;
+        Check(queue.Read(read, 0, read.Length) == read.Length &&
+            queue.Observe().Starved == 1 && read.All(x => x == 0), "Idle padding failed.");
+        Check(queue.Enqueue(input, t) == Admission.Accepted, "First packet rejected.");
+        queue.Read(read.AsSpan(0, align * 20));
+        Check(queue.Enqueue(input, t) == Admission.Accepted, "Wrapped write rejected.");
+        queue.Read(read.AsSpan());
+        Check(read.All(x => x == 0x55), "Wrapped ring corrupted payload.");
+        var snap = queue.Observe();
+        Check(snap.Enqueued == 60 && snap.Submitted == 60 && snap.Retained == 0, "Wrap accounting failed.");
+        queue.Enqueue(input, t);
+        Check(queue.Enqueue(input, t) == Admission.Dropped &&
+            queue.Enqueue(input, t) == Admission.Dropped &&
+            queue.Enqueue(input, t) == Admission.Accepted, "Bounded queue recovery failed.");
+        snap = queue.Observe();
+        Check(snap.Flushed == 30 && snap.Retained == 30 && snap.Resets == 1 && snap.Overflows == 3,
+            "Flush accounting is not exact.");
+        Check(PcmTransportReceipt.Validate(snap.Enqueued, snap.Submitted, snap.Suppressed,
+            snap.Retained, snap.Flushed, snap.Resets).Flushed == 30, "Flush receipt failed.");
+        bool open = true;
+        var closed = new MonitoredRenderBuffer(f, TimeSpan.FromMilliseconds(1), () => open);
+        closed.Enqueue(input, t); open = false;
+        Array.Fill(read, (byte)0x77); closed.Read(read.AsSpan());
+        Check(read.All(x => x == 0) && closed.Observe().Retained == 30 &&
+            closed.Enqueue(input, t) == Admission.Closed, "Closed gate admitted or emitted PCM.");
+        int checks = 0;
+        var raced = new MonitoredRenderBuffer(f, TimeSpan.FromMilliseconds(1), () => ++checks <= 3);
+        raced.Enqueue(input, t); raced.Read(read.AsSpan());
+        Check(read.All(x => x == 0) && raced.Observe().Suppressed == 30 &&
+            raced.Observe().Submitted == 0, "Gate closure during read leaked PCM.");
+
+        // Exercise the actual shared queue with independent producer/reader.
+        // Use spaced logical time so a deliberately fast fixture cannot
+        // exhaust the production rolling reset budget merely by scheduling.
+        var concurrent = new MonitoredRenderBuffer(f, TimeSpan.FromMilliseconds(1));
+        using var started = new ManualResetEventSlim(false);
+        var producer = Task.Run(() =>
         {
-            Interlocked.Add(ref _suppressedPayloadBytes, read);
-            data.Clear();
-            return data.Length;
-        }
-        if (read > 0)
-            Interlocked.Add(ref _realPayloadBytesRead, read);
-        if (read < data.Length)
+            started.Set();
+            for (int i = 0; i < 1000; i++)
+                concurrent.Enqueue(input, (1L + i * 31L) * t);
+        });
+        Check(started.Wait(TimeSpan.FromSeconds(10)), "Producer did not start.");
+        long observed = 0;
+        for (int i = 0; i < 1000; i++)
         {
-            data[read..].Clear();
-            Interlocked.Increment(ref _readsWithInsufficientPcm);
+            Array.Fill(read, (byte)0x77);
+            concurrent.Read(read.AsSpan());
+            observed += read.Count(x => x == 0x55) / align;
+            Check(read.All(x => x == 0 || x == 0x55), "Stale bytes escaped ring.");
+            var live = concurrent.Observe();
+            PcmTransportReceipt.Validate(live.Enqueued, live.Submitted, live.Suppressed,
+                live.Retained, live.Flushed, live.Resets);
         }
-        return data.Length;
+        Check(producer.Wait(TimeSpan.FromSeconds(10)), "Producer did not finish.");
+        snap = concurrent.Observe();
+        Check(snap.Submitted == observed, "Concurrent receipt counted silence as payload.");
+        PcmTransportReceipt.Validate(snap.Enqueued, snap.Submitted, snap.Suppressed,
+            snap.Retained, snap.Flushed, snap.Resets);
+        Console.WriteLine("PASS: single PCM ring owner, coherent live snapshots, exact flush/suppression and concurrent accounting.");
     }
 }
 

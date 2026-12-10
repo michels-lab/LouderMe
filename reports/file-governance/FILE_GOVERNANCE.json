@@ -21,12 +21,10 @@
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1
-  },
-  "finding_total": 1,
-  "inventory_fingerprint": "06cb02ddfff1313bdaaab369dcdc9d99488b3128ab2adddd1ac41ec6190584be",
-  "evidence_fingerprint": "cc1286c8f650da61d54f35edaa1a9ead22835059c2f98b509619bc794c5471f9",
+  "finding_counts": {},
+  "finding_total": 0,
+  "inventory_fingerprint": "d831db3df755fb02affe501928d29cc2ba5534ef8bd5398c0f7da3815d2d25c5",
+  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "files": [
     {
       "path": ".gitattributes",
@@ -236,7 +234,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "7d8856b604b9ef85aea4b694ab66ff73917e2f03"
+      "blob": "982af900253561213c2f5b172d244367657fba82"
     },
     {
       "path": ".michelslab/project.yml",
@@ -278,7 +276,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "cdc4410a05dba0517e4a6aeeb8ae55cce9da6f07"
+      "blob": "9d3a5eb9218313260abb350591493a3b484757b4"
     },
     {
       "path": "README.md",
@@ -1440,7 +1438,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "f21ede410a11eae90a82e2db0280b5fd4bbc26a9"
+      "blob": "232aca70d8deafbc50bd348885f508eb217e6a68"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -2948,17 +2946,7 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [
-    {
-      "id": "882c5f9a5b9b640c",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "PROJECT_LOG.md",
-      "observation": "1 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    }
-  ],
+  "findings": [],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

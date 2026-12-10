@@ -428,7 +428,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "MASTER_SYNC_BLOCKED",
-  "master_sync_reason": "Awaiting verified central row readback for this source checkpoint.",
+  "master_sync_status": "synchronized",
+  "master_sync_reason": "Verified exact LouderMe row and generated Markdown table on master main commit fcea26a3dc6f136760bce4c49f0b802e26d03401, source checkpoint 677a036f33892987e246ad8ae6ef40fc60e30159.",
   "next_action": "Finish #226 exact current-base CI and integrate only after passing; signed authorized disposable VM for native global routing, external-app audio/gain/EQ and rollback; owner low-volume direct A/B. Keep legacy fallback and stable distribution unchanged until gates."
 }

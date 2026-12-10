@@ -21,10 +21,12 @@
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {},
-  "finding_total": 0,
-  "inventory_fingerprint": "3e0d517820abe38531d1e4b11add06ba4baf016181a2bb0e7a505d9d78b323da",
-  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1
+  },
+  "finding_total": 1,
+  "inventory_fingerprint": "47e8731d264560f1deb5df284c3b9315b5605cf2ba156cb50ac0582b96913ca3",
+  "evidence_fingerprint": "621541ba83e8cdfb8808720b9057aad95519afb559d2c6f40bf107bd5ce6dbd5",
   "files": [
     {
       "path": ".gitattributes",
@@ -1123,7 +1125,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "170ed61f72b8b4c6bf24ac44d56fa497bd59418e"
+      "blob": "11ba32e894144311d3989cdf0003bb3a711f5ad0"
     },
     {
       "path": "desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs",
@@ -1228,7 +1230,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "c89e11c80b8b99058cc9bc466c4433383492b7a7"
+      "blob": "e5cfa543cd4b6e75ecd137c9a5ae47f7a3ef1b80"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeDirectAudio.cs",
@@ -3009,7 +3011,17 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [],
+  "findings": [
+    {
+      "id": "57488330186a152f",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "PROJECT_LOG.md",
+      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/DesktopAudioSettings.cs, desktop/src/LouderMeDesktop/MainForm.cs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    }
+  ],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

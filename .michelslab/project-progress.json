@@ -8,7 +8,7 @@
   "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 33,
-  "current_phase": "Windows first; stable Windows 0.1.22 / Android 0.1.15 unchanged. #227 integrated aa31b0a3 (5/5 combined CI). #229 previous 7b74dbe0 4/4 and #230 19ea90d6 4/4 exact CI SUCCESS; combined #229 84a9c6d4 contains both unmodified candidate trees and integrated transport. #231 5e90ed5b repeated preference corruption recovery, immutable bounded archives and consented local recovery UI; no effects enabled or live audio writes. #229 0/4 exact-head workflows SUCCESS; #230 4/4 exact-head workflows SUCCESS; #231 0/3 exact-head workflows SUCCESS. Signed disposable VM, physical independent external-app gain/EQ/rollback, owner direct A/B and actual target preference/upgrade acceptance remain open.",
+  "current_phase": "Windows first; stable Windows 0.1.22 / Android 0.1.15 unchanged. #227 integrated aa31b0a3 (5/5 CI). Combined DSP #229 84a9c6d4 includes #230 19ea90d6 and integrated ring; native C++/C# Windows CI PASS, MSIX/Android PASS. #231 939bca24 repeatable preference repair with all-generation consent fence and read-only locked preview. #232 f6d65857 shared updater session drives both Home/About views. #229 4/4 exact-head workflows SUCCESS; #230 4/4 exact-head workflows SUCCESS; #231 0/3 exact-head workflows SUCCESS; #232 0/3 exact-head workflows SUCCESS. Signed disposable VM, physical independent external-app gain/EQ/rollback, owner direct A/B and actual target preference/upgrade acceptance remain open.",
   "source_merge_sha": "aa31b0a30785c683e29d2e6bde74437252af2b4e",
   "candidate_source_sha": "84a9c6d463df63cf3302aa979ed2b12bb5ba6675",
   "owner_acceptance": false,
@@ -470,9 +470,19 @@
         "https://github.com/michels-lab/LouderMe/actions/runs/48658214746",
         "https://github.com/michels-lab/LouderMe/actions/runs/48659067315",
         "https://github.com/michels-lab/LouderMe/actions/runs/48659067245",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48659067256"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48659067256",
+        "https://github.com/michels-lab/LouderMe/pull/232",
+        "https://github.com/michels-lab/LouderMe/commit/d26f107888ccb7350d8767250e24522b63ca3f40",
+        "https://github.com/michels-lab/LouderMe/commit/939bca2455f194d9b2f121d8efd14782a3c89d97",
+        "https://github.com/michels-lab/LouderMe/commit/f6d6585705df53e6a013b733334aa8f810ab73cb",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48661189885",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48661189761",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48661189784",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48660856089",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48660856117",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48660856200"
       ],
-      "pending": "Windows first; stable Windows 0.1.22 / Android 0.1.15 unchanged. #227 integrated aa31b0a3 (5/5 combined CI). #229 previous 7b74dbe0 4/4 and #230 19ea90d6 4/4 exact CI SUCCESS; combined #229 84a9c6d4 contains both unmodified candidate trees and integrated transport. #231 5e90ed5b repeated preference corruption recovery, immutable bounded archives and consented local recovery UI; no effects enabled or live audio writes. #229 0/4 exact-head workflows SUCCESS; #230 4/4 exact-head workflows SUCCESS; #231 0/3 exact-head workflows SUCCESS. Signed disposable VM, physical independent external-app gain/EQ/rollback, owner direct A/B and actual target preference/upgrade acceptance remain open. Converge exact combined #229/#230 CI, integrate both together preserving source ancestry and verify normal installed/portable build; finish #231 Windows installed CI and Android compatibility, then integrate on current product tree. No distribution reactivation. Signed authorized VM and owner physical validation remain open."
+      "pending": "Windows first; stable Windows 0.1.22 / Android 0.1.15 unchanged. #227 integrated aa31b0a3 (5/5 CI). Combined DSP #229 84a9c6d4 includes #230 19ea90d6 and integrated ring; native C++/C# Windows CI PASS, MSIX/Android PASS. #231 939bca24 repeatable preference repair with all-generation consent fence and read-only locked preview. #232 f6d65857 shared updater session drives both Home/About views. #229 4/4 exact-head workflows SUCCESS; #230 4/4 exact-head workflows SUCCESS; #231 0/3 exact-head workflows SUCCESS; #232 0/3 exact-head workflows SUCCESS. Signed disposable VM, physical independent external-app gain/EQ/rollback, owner direct A/B and actual target preference/upgrade acceptance remain open. Finish combined #229 WDK exact CI and integrate both #229/#230 with ancestry preserved, verify installed/portable Windows; complete #231 and #232 exact Windows and mandatory compatibility CI and converge without overwriting source. Signed authorized VM and owner acceptance still required; distribution remains standby."
     },
     {
       "id": "M12",
@@ -483,6 +493,6 @@
     }
   ],
   "master_sync_status": "MASTER_SYNC_BLOCKED",
-  "master_sync_reason": "At master e1f97b5ac7cece3ec40b12bc1079c4a123f4c5dd generated dashboard differs from current JSON for Michel's Life; no safe whole-table synchronization without reconciling another active project. Preserve concurrent work; local checkpoint is authoritative.",
-  "next_action": "Converge exact combined #229/#230 CI, integrate both together preserving source ancestry and verify normal installed/portable build; finish #231 Windows installed CI and Android compatibility, then integrate on current product tree. No distribution reactivation. Signed authorized VM and owner physical validation remain open."
+  "master_sync_reason": "Master e3b7934e79d43655682aa2ff421bec77aaae3a5e generated dashboard has existing IG Cleaner Pro row drift against JSON; central LouderMe row stale. Preserve concurrent other-project reports; no central update claimed.",
+  "next_action": "Finish combined #229 WDK exact CI and integrate both #229/#230 with ancestry preserved, verify installed/portable Windows; complete #231 and #232 exact Windows and mandatory compatibility CI and converge without overwriting source. Signed authorized VM and owner acceptance still required; distribution remains standby."
 }

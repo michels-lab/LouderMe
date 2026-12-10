@@ -42,16 +42,40 @@ try {
     if ($null -ne $child) { Stop-LouderMeLabChild -Child $child }
   }
 
-  # Timeout must kill only this worker, not wait for workflow cancellation.
-  $pidFile = Join-Path $root 'timed-out-child.pid'
-  $expression = '[IO.File]::WriteAllText(' + "'$($pidFile.Replace("'","''"))'" + ', $PID.ToString()); Start-Sleep -Seconds 20'
-  $started = [Diagnostics.Stopwatch]::StartNew()
-  Assert-Fails 'local 1.2s deadline' {
-    Invoke-LouderMeLabFiniteProcess -Executable $pwshPath -Arguments (New-PwshArguments $expression) -TimeoutMs 1200
+  # Test a known-running child against the short execution deadline.
+  # Cold pwsh startup on a busy hosted runner can exceed 1.2 seconds;
+  # requiring a PID file from that unstarted fixture confounds two contracts.
+  $child = $null
+  try {
+    $child = Start-LouderMeLabChild -Executable $pwshPath -DeferStdOutDrain -Arguments (
+      New-PwshArguments '[Console]::Out.WriteLine("TIMEOUT_READY"); [Console]::Out.Flush(); Start-Sleep -Seconds 20')
+    $ready = $child.Process.StandardOutput.ReadLineAsync()
+    if (-not $ready.Wait(15000) -or $ready.Result -cne 'TIMEOUT_READY') {
+      throw 'Timeout fixture failed its independent startup deadline.'
+    }
+    $deadPid = $child.Process.Id
+    $child.StdOutTask = $child.Process.StandardOutput.ReadToEndAsync()
+    $started = [Diagnostics.Stopwatch]::StartNew()
+    $timedOut = $false
+    try { Receive-LouderMeLabChildOutput -Child $child -TimeoutMs 1200 | Out-Null }
+    catch { $timedOut = $_.Exception.Message -eq 'LAB child exceeded bounded execution time. Owned process will be terminated.' }
+    if (-not $timedOut -or $started.Elapsed.TotalSeconds -gt 5 -or $child.Process.HasExited) {
+      throw 'Known-running child did not reach its expected local timeout.'
+    }
+  } finally {
+    if ($null -ne $child) { Stop-LouderMeLabChild -Child $child }
   }
-  if ($started.Elapsed.TotalSeconds -gt 10 -or -not (Test-Path -LiteralPath $pidFile)) { throw 'Local bounded timeout not enforced.' }
-  $deadPid = [int](Get-Content -LiteralPath $pidFile -Raw)
   if (Get-Process -Id $deadPid -ErrorAction SilentlyContinue) { throw 'Timed-out child remains after owned tree cleanup.' }
+
+  # Separately test the real end-to-end wrapper, including cold launch.
+  $pidFile = Join-Path $root 'timed-out-child.pid'
+  $expression = '[IO.File]::WriteAllText(' + "'$($pidFile.Replace("'","''"))'" + ', $PID.ToString()); Start-Sleep -Seconds 30'
+  $started = [Diagnostics.Stopwatch]::StartNew()
+  $timedOut = $false
+  try { Invoke-LouderMeLabFiniteProcess -Executable $pwshPath -Arguments (New-PwshArguments $expression) -TimeoutMs 8000 | Out-Null }
+  catch { $timedOut = $_.Exception.Message -eq 'LAB child exceeded bounded execution time. Owned process will be terminated.' }
+  if (-not $timedOut -or $started.Elapsed.TotalSeconds -gt 15 -or -not (Test-Path -LiteralPath $pidFile)) { throw 'Whole finite child timeout or fixture startup failed.' }
+  if (Get-Process -Id ([int](Get-Content -LiteralPath $pidFile -Raw)) -ErrorAction SilentlyContinue) { throw 'Finite wrapper left its timed-out child alive.' }
 
   # Failed launch must not produce an unrelated HasExited exception.
   $launchRejected = $false
@@ -79,10 +103,10 @@ param([string]$Destination,[string]$Value)
   [IO.File]::WriteAllText($scriptPath, 'param([string]$Marker) [IO.File]::WriteAllText($Marker, $PID.ToString()); Start-Sleep -Seconds 30')
   $probePid = Join-Path $root 'nested-probe.pid'
   $timer = [Diagnostics.Stopwatch]::StartNew()
-  Assert-Fails 'whole isolated subprobe deadline' {
-    Invoke-LouderMeLabProbeScript -ScriptPath $scriptPath -Arguments @('-Marker',$probePid) -TimeoutMs 1800
-  }
-  if ($timer.Elapsed.TotalSeconds -gt 12 -or -not (Test-Path -LiteralPath $probePid)) {
+  $nestedTimedOut = $false
+  try { Invoke-LouderMeLabProbeScript -ScriptPath $scriptPath -Arguments @('-Marker',$probePid) -TimeoutMs 8000 }
+  catch { $nestedTimedOut = $_.Exception.Message -eq 'LAB child exceeded bounded execution time. Owned process will be terminated.' }
+  if (-not $nestedTimedOut -or $timer.Elapsed.TotalSeconds -gt 15 -or -not (Test-Path -LiteralPath $probePid)) {
     throw 'Outer subprobe deadline did not execute or was unbounded.'
   }
   if (Get-Process -Id ([int][IO.File]::ReadAllText($probePid)) -ErrorAction SilentlyContinue) {

@@ -360,6 +360,9 @@ void exactDryAfterActiveBoost() {
         engine.process(warm.data(), warm.size()/2);
         check(std::abs(warm.back()-0.3f) < 0.000001f, "Active Boost failed to settle");
         engine.setBoostEnabled(false);
+        // 85 ms reaches the existing 1e-7 snap threshold, but still
+        // distinguishes the old asymptotic residual from true unity.
+        warm.resize(static_cast<size_t>(rate * 85 / 1000) * 2);
         std::fill(warm.begin(), warm.end(), 0.0f);
         engine.process(warm.data(), warm.size()/2);
         std::array<float, 10> dry{ -0.0f, 0.0f, -1.0f, 1.0f, -0.99f, 0.99f,

@@ -1,6 +1,12 @@
-# LouderMe — project progress (2026-12-09 Monterrey)
+# LouderMe — project progress (2026-12-10 Monterrey)
 
-**33% → 33% (4/12 acceptance milestones).** #212 integrated 72557d45 and #213 integrated 17ec40d4 after 3/3 exact PR workflows each SUCCESS. Windows APO consent/config recovery and stable update feed revalidation before transfer/launch, exact Windows installed Setup/Portable and render QA PASS; MSIX and Android installed compatibility PASS. File Steward protective publication race recovered 48468937934 SUCCESS. Physical cleanup/audio, signed VM, actual stable target upgrade/store acceptance pending.
+**33% → 33% (4/12 acceptance milestones).** Native audio Granada: #214 b77d21ac and #215 0e493ffe open, four functional commits, DSP CI 48567341077 and catalog trust CI 48567532760 SUCCESS at exact heads; remaining exact PR workflows pending at checkpoint. Stale session/consent fences, render stall detection, per-channel gain/EQ verification and signed VM staging safeguards implemented. Independent Windows physical audio, production signing and stable release gates remain unverified.
+
+## 2026-12-10 Monterrey — Granada independent native Windows audio checkpoint
+
+**33% → 33% (4/12).** Native audio Granada: #214 b77d21ac and #215 0e493ffe open, four functional commits, DSP CI 48567341077 and catalog trust CI 48567532760 SUCCESS at exact heads; remaining exact PR workflows pending at checkpoint. Stale session/consent fences, render stall detection, per-channel gain/EQ verification and signed VM staging safeguards implemented. Independent Windows physical audio, production signing and stable release gates remain unverified. [PR #214](https://github.com/michels-lab/LouderMe/pull/214), [PR #215](https://github.com/michels-lab/LouderMe/pull/215). [DSP CI](https://github.com/michels-lab/LouderMe/actions/runs/48567341077), [catalog CI](https://github.com/michels-lab/LouderMe/actions/runs/48567532760). No physical device, real signing certificate, production driver, merge, or new release claimed. Converge #214/#215 after exact required CI and combined diff checks; run authorized signed disposable VM and actual external-app PCM/audio measurement, cleanup and rollback. Release only after stable gates, no Developer Edition.
+
+---
 
 ## 2026-12-09 Monterrey — Granada final convergence: #212 and #213 integrated
 

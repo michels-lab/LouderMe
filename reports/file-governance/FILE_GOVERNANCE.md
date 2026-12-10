@@ -27,7 +27,7 @@ Tracked: 430; classified: 425; readable documents: 145; above read cap: 1; findi
 
 ## Findings (human review required)
 
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 3 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, desktop/src/LouderMeDesktop/NativeDirectAudio.cs, desktop/src/LouderMeDesktop/NativeDirectForm.cs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID f12a00c17829814d)
+- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 6 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/NativeRouteTelemetry.cs, native/virtual-driver/test_LabProcessGuard.ps1, native/virtual-driver/tests/test_independent_source_contract.py, native/windows-bridge/AudioQueueRecovery.cs, native/windows-bridge/PcmTransportReceipt.cs, native/windows-bridge/Program.cs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID a8abd268e1d25a0f)
 
 Complete path → purpose/role/certainty list lives in FILE_GOVERNANCE.json. SUMMARY.json has counts only for master polling.
 A dated file, duplicate, or suspicious name is an **investigation candidate**, not unwanted material.

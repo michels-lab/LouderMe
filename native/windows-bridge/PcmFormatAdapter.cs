@@ -268,6 +268,9 @@ internal sealed class PcmFormatAdapter
         // Never allocate, resize, or wait for a larger output buffer here.
         int capacityFrames = output.Length / _output.BlockAlign;
         int emitted = 0;
+        // One fixed-size frame on the stack, not one allocation per sample.
+        // Conversion can overshoot even when the native DSP was bounded.
+        Span<float> mapped = stackalloc float[8];
         while (_nextPosition <= frames - 1)
         {
             int leftIndex = (int)Math.Floor(_nextPosition);
@@ -281,6 +284,7 @@ internal sealed class PcmFormatAdapter
                 break;
             if (emitted >= capacityFrames)
                 throw new InvalidDataException("Preallocated output scratch overflow; stop unsafe route.");
+            float framePeak = 0;
             for (int channel = 0; channel < _outputChannels; channel++)
             {
                 float left = leftIndex < 0
@@ -289,10 +293,22 @@ internal sealed class PcmFormatAdapter
                 float right = leftIndex + 1 >= frames
                     ? left
                     : ReadMappedFloat(floatPcm, leftIndex + 1, channel);
-                float value = left + (right - left) * fraction;
+                // Preserve exact dry float samples when no interpolation is
+                // required. Double intermediate avoids finite float overflow.
+                float value = fraction == 0f ? left :
+                    (float)((double)left + ((double)right - left) * fraction);
                 if (!float.IsFinite(value))
                     throw new InvalidDataException("Nonfinite native DSP output.");
-                value = Math.Clamp(value, -1f, 1f);
+                mapped[channel] = value;
+                framePeak = Math.Max(framePeak, Math.Abs(value));
+            }
+            // FIR ringing can raise one channel above full scale after the
+            // C++ linked limiter. Do not undo that limiter's stereo/surround
+            // balance by independently clipping the encoded mixer lanes.
+            double linkedGain = framePeak > 1f ? 1.0 / framePeak : 1.0;
+            for (int channel = 0; channel < _outputChannels; channel++)
+            {
+                float value = Math.Clamp((float)(mapped[channel] * linkedGain), -1f, 1f);
                 int byteOffset = emitted * _output.BlockAlign +
                     channel * (_output.BitsPerSample / 8);
                 if (_outputFloat)
@@ -507,6 +523,8 @@ internal sealed class PcmFormatAdapter
         TestDownsampleAntiAlias(96000, 48000, 30000);
         TestDownsampleAntiAlias(48000, 44100, 23500);
         TestDownsampleChannelIsolation();
+        TestFinalLinkedPeakAndDryBits();
+        StreamingDownsampleLowPass.RunResponseSelfTests();
         TestAdjustableRateContinuity();
         TestSameRateFastPath();
         RunScratchSelfTests();
@@ -1034,6 +1052,59 @@ internal sealed class PcmFormatAdapter
         if (leftPower < 1 || rightPower > 1e-10)
             throw new InvalidOperationException(
                 "Streaming anti-alias filter leaked audio across channels.");
+    }
+
+    private static void TestFinalLinkedPeakAndDryBits()
+    {
+        var stereo = WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);
+        // No DSP compression or extra filtering on an ordinary unity path.
+        byte[] dry = new byte[32];
+        float[] exact = [-0f, +0f, -1f, 1f, .88f, -.92f, .125f, -.25f];
+        for (int i = 0; i < exact.Length; i++)
+            BinaryPrimitives.WriteSingleLittleEndian(dry.AsSpan(i * 4), exact[i]);
+        if (!new PcmFormatAdapter(stereo, stereo).Encode(dry, dry.Length).AsSpan().SequenceEqual(dry))
+            throw new InvalidOperationException("Final limiter altered bit-exact dry PCM.");
+
+        // The actual filtered step has an overshoot, not an invented
+        // unbounded DSP input. A correlated secondary lane must retain its
+        // amplitude ratio across those crests in every supported encoding.
+        var source = WaveFormat.CreateIeeeFloatWaveFormat(192000, 2);
+        foreach (var sink in new WaveFormat[] {
+            stereo, new WaveFormat(48000, 16, 2),
+            new WaveFormatExtensible(48000, 24, 2, false, 24, 3),
+            new WaveFormatExtensible(48000, 32, 2, false, 24, 3)
+        })
+        {
+            byte[] packet = new byte[4096 * source.BlockAlign];
+            for (int frame = 0; frame < 4096; frame++)
+            {
+                float left = (frame / 256 % 2 == 0) ? -1f : 1f;
+                BinaryPrimitives.WriteSingleLittleEndian(packet.AsSpan(frame * 8), left);
+                BinaryPrimitives.WriteSingleLittleEndian(packet.AsSpan(frame * 8 + 4), -left * .25f);
+            }
+            var filter = new PcmFormatAdapter(source, sink);
+            byte[] encoded = filter.Encode(packet, packet.Length);
+            // Encode mutates the input via its FIR. Prove that the fixture
+            // really challenged the post-FIR ceiling.
+            bool overshoot = false;
+            for (int f = 0; f < 4096; f += 4)
+                if (Math.Abs(BinaryPrimitives.ReadSingleLittleEndian(packet.AsSpan(f * 8))) > 1.01f)
+                    overshoot = true;
+            byte[] decoded = new PcmFormatAdapter(sink, stereo).Decode(encoded, encoded.Length);
+            bool limited = false;
+            for (int i = 0; i < decoded.Length; i += 8)
+            {
+                float left = BinaryPrimitives.ReadSingleLittleEndian(decoded.AsSpan(i));
+                float right = BinaryPrimitives.ReadSingleLittleEndian(decoded.AsSpan(i + 4));
+                if (Math.Abs(left) > 1f || Math.Abs(right) > 1f ||
+                    Math.Abs(right + .25f * left) > .00008f)
+                    throw new InvalidOperationException("Final encoding clipped lanes independently.");
+                limited |= Math.Abs(left) > .999f;
+            }
+            if (!overshoot || !limited)
+                throw new InvalidOperationException("Step fixture did not exercise the final peak ceiling.");
+        }
+        Console.WriteLine("PASS: actual FIR step overshoot preserves linked stereo peaks in float, PCM16, PCM24 and PCM24-in-32; dry PCM exact.");
     }
 
     private static void TestSameRateFastPath()

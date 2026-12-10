@@ -8,7 +8,7 @@
   "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 33,
-  "current_phase": "#212 integrated 72557d45 after 3/3 exact PR workflows SUCCESS; Windows settings/APO/installed Setup-Portable upgrade-uninstall and rendered QA PASS. File Steward protective publication race recovered on main 48468937934 SUCCESS. #213 candidate 7ead228b Windows stable update consent revalidation before download and launch, revoke on changed/unreachable manifest, pending audio edit/gesture gate; exact CI 48469247199 in_progress; 48469247255 in_progress; 48469247307 in_progress. Physical cleanup/audio, signed VM and actual stable update/store acceptance pending.",
+  "current_phase": "#212 integrated 72557d45 after 3/3 exact PR workflows SUCCESS; Windows settings/APO/installed upgrade-uninstall and render QA PASS. File Steward race recovered 48468937934 SUCCESS with matching source-bound receipt. #213 candidate 7ead228b exact Windows updater consent tests and installed Setup/Portable PASS, MSIX PASS; exact CI 48469247307 in_progress; 48469247255 success; 48469247199 success. Physical cleanup/audio, signed VM, actual stable target update/store acceptance pending.",
   "source_merge_sha": "72557d456d08804de6744cab90996b17390033ef",
   "candidate_source_sha": "7ead228b828b07b7ffbc2ce49a36846472c4ba57",
   "owner_acceptance": false,
@@ -223,9 +223,10 @@
         "https://github.com/michels-lab/LouderMe/commit/7ead228b828b07b7ffbc2ce49a36846472c4ba57",
         "https://github.com/michels-lab/LouderMe/actions/runs/48469247199",
         "https://github.com/michels-lab/LouderMe/actions/runs/48469247255",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48469247307"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48469247307",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48469247199/job/148888991294"
       ],
-      "pending": "#194 integrated verified actual historical 0.1.19 Setup hash, installed candidate migration and uninstall preservation of synthetic 275% profile and two generations on hosted Windows. Physical target update, Android stable in-place update and signing acceptance remain pending. #200 integrated with 3/3 exact-head CI SUCCESS, actual hosted installed other-copy/stale launch and Setup/Portable upgrade/uninstall contracts PASS, Android installed compatibility PASS; physical sign-in/upgrade remains separate. #203 integrated 3/3 exact workflows SUCCESS; shared Home/About lease/cancellation/audio safety/strict manifest passed actual installed Setup and Portable contract with synthetic transport/launch; real target and Android stable in-place update remain pending. #213 candidate adds consent revalidation across transfer/launch and pending audio edit gates; exact CI pending, actual stable target upgrade unverified."
+      "pending": "#194 integrated verified actual historical 0.1.19 Setup hash, installed candidate migration and uninstall preservation of synthetic 275% profile and two generations on hosted Windows. Physical target update, Android stable in-place update and signing acceptance remain pending. #200 integrated with 3/3 exact-head CI SUCCESS, actual hosted installed other-copy/stale launch and Setup/Portable upgrade/uninstall contracts PASS, Android installed compatibility PASS; physical sign-in/upgrade remains separate. #203 integrated 3/3 exact workflows SUCCESS; shared Home/About lease/cancellation/audio safety/strict manifest passed actual installed Setup and Portable contract with synthetic transport/launch; real target and Android stable in-place update remain pending. #213 exact Windows installed updater contracts and MSIX PASS; Android installed gate tracked above; actual stable target upgrade unverified."
     },
     {
       "id": "M11",
@@ -348,7 +349,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "synchronized",
-  "master_sync_reason": "Verified master main 96c731db25a220005218d92dcc92dbcda79b10e5 readback; same candidate, merge, phase and 4/12.",
-  "next_action": "Verify exact #213 Windows installer/updater tests, MSIX and Android compatibility; fix failures and converge before another branch. Physical target cleanup, upgrade/audio, signed VM and distribution acceptance separate."
+  "master_sync_status": "MASTER_SYNC_BLOCKED",
+  "master_sync_reason": "Exact Windows/MSIX evidence recorded locally; synchronize latest master row.",
+  "next_action": "Recheck #213 exact installed Android compatibility; merge only all green and safe main drift. Physical target update, audio and signed VM separate."
 }

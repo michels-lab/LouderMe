@@ -6,6 +6,72 @@ endpoint changes, audio capture, or physical QA is performed by this module.
 #>
 Set-StrictMode -Version Latest
 
+# Both the observed terminal wire receipt and the persisted evidence must
+# independently conserve the actual stopped queue. In the 5-second isolated
+# probe there may be a bounded tail at stop, but no suppressed/flushed PCM.
+# This is transport accounting, never acoustic evidence.
+function Assert-LouderMePhysicalTransport {
+  param([Parameter(Mandatory)]$Record, [switch]$Silence)
+  $values = @{}
+  foreach ($field in @('physical_queued_frames','render_consumed_frames',
+      'transport_suppressed_frames','transport_retained_frames','transport_flushed_frames')) {
+    $value = $Record.$field
+    if ($value -isnot [int] -and $value -isnot [long]) {
+      throw "Expected exact integer terminal PCM counter: $field."
+    }
+    if ($value -lt 0 -or $value -gt 2000000) {
+      throw "Terminal PCM counter outside bounded LAB window: $field."
+    }
+    $values[$field] = [long]$value
+  }
+  if ($values.transport_suppressed_frames -ne 0 -or
+      $values.transport_flushed_frames -ne 0 -or
+      $values.transport_retained_frames -gt 48000 -or
+      $values.physical_queued_frames -ne ($values.render_consumed_frames +
+        $values.transport_suppressed_frames + $values.transport_retained_frames +
+        $values.transport_flushed_frames) -or
+      ($Silence -and $values.physical_queued_frames -ne 0)) {
+    throw 'Terminal PCM receipt inconsistent, suppressed/flushed data or unsafe retained tail.'
+  }
+}
+
+function Get-LouderMePhysicalTransportReceipt {
+  param([Parameter(Mandatory)][string]$StdOut,
+        [Parameter(Mandatory)][long]$Queued,
+        [Parameter(Mandatory)][long]$Submitted,
+        [switch]$Silence)
+  $pattern = '(?m)^NATIVE_PCM_TRANSPORT_RECEIPT queued=(?<queued>[0-9]{1,19}) submitted=(?<submitted>[0-9]{1,19}) suppressed=(?<suppressed>[0-9]{1,19}) retained=(?<retained>[0-9]{1,19}) flushed=(?<flushed>[0-9]{1,19})\r?$'
+  $matches = [regex]::Matches($StdOut, $pattern)
+  if ($matches.Count -ne 1 -or
+      [regex]::Matches($StdOut, '(?m)^NATIVE_PCM_TRANSPORT_RECEIPT').Count -ne 1) {
+    throw 'Exactly one complete terminal PCM transport receipt is required.'
+  }
+  $receipt = $matches[0]
+  $ready = [regex]::Match($StdOut, '(?m)^EXTERNAL_SOURCE_READY\r?$')
+  $measurement = [regex]::Match($StdOut, '(?m)^Physical LAB proof:')
+  if (-not $ready.Success -or -not $measurement.Success -or
+      $receipt.Index -le $ready.Index -or $receipt.Index -ge $measurement.Index) {
+    throw 'Terminal PCM receipt appeared outside the observed source session.'
+  }
+  $counters = @{}
+  foreach ($field in @('queued','submitted','suppressed','retained','flushed')) {
+    $counters[$field] = [long]::Parse($receipt.Groups[$field].Value,
+      [Globalization.CultureInfo]::InvariantCulture)
+  }
+  if ($counters.queued -ne $Queued -or $counters.submitted -ne $Submitted) {
+    throw 'Stopped PCM receipt disagrees with the physical monitor report.'
+  }
+  $record = [ordered]@{
+    physical_queued_frames = $counters.queued
+    render_consumed_frames = $counters.submitted
+    transport_suppressed_frames = $counters.suppressed
+    transport_retained_frames = $counters.retained
+    transport_flushed_frames = $counters.flushed
+  }
+  Assert-LouderMePhysicalTransport -Record $record -Silence:$Silence
+  return $record
+}
+
 function Test-LouderMePositiveSourceRoute {
   [CmdletBinding()]
   param(
@@ -65,6 +131,13 @@ function Test-LouderMePositiveSourceRoute {
       throw "Invalid physical monitor measurement: $field"
     }
   }
+  if ($success[0].Index -le $metric.Index) {
+    throw 'Independent route PASS must follow the terminal physical measurement.'
+  }
+  # These counters originate as decimal digits, not floating point estimates.
+  $queued = [long]::Parse($metric.Groups['queued'].Value, $culture)
+  $submitted = [long]::Parse($metric.Groups['consumed'].Value, $culture)
+  $transport = Get-LouderMePhysicalTransportReceipt -StdOut $StdOut -Queued $queued -Submitted $submitted
   $sourceFrames = [double]::Parse($finished[0].Groups['frames'].Value, $culture)
   $sourceChannels = [double]::Parse($finished[0].Groups['channels'].Value, $culture)
   if (-not [double]::IsFinite($sourceFrames) -or
@@ -100,7 +173,10 @@ function Test-LouderMePositiveSourceRoute {
     physical_monitor_frames = [long]$number.frames
     virtual_processed_frames = [long]$number.virtual
     physical_queued_frames = [long]$number.queued
-    render_consumed_frames = [long]$number.consumed
+    render_consumed_frames = $submitted
+    transport_suppressed_frames = $transport.transport_suppressed_frames
+    transport_retained_frames = $transport.transport_retained_frames
+    transport_flushed_frames = $transport.transport_flushed_frames
     render_starved_reads = [long]$number.starved
     dropped_frames = [long]$number.drops
     independent_source_frames = [long]$sourceFrames

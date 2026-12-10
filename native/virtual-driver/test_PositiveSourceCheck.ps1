@@ -6,6 +6,7 @@ Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'PositiveSourceCheck.ps1')
 
 $goodOut = "EXTERNAL_SOURCE_READY`r`n" +
+  "NATIVE_PCM_TRANSPORT_RECEIPT queued=96000 submitted=90000 suppressed=0 retained=6000 flushed=0`r`n" +
   "Physical LAB proof: frames=192000 RMS=0.01746 peak=0.03400 " +
   "matched440=0.02000 coherence=0.810 virtualProcessed=96000 physicalQueued=96000 renderConsumed=90000 starvedRenderReads=8 dropped=0`r`n" +
   "PASS: LAB independent source Windows process -> selected virtual endpoint -> own C++ DSP -> " +
@@ -22,6 +23,9 @@ if ($passed.physical_matched440_amplitude -ne 0.020 -or
     $passed.independent_source_frames -ne 96000 -or
     $passed.physical_queued_frames -ne 96000 -or
     $passed.render_consumed_frames -ne 90000 -or
+    $passed.transport_retained_frames -ne 6000 -or
+    $passed.transport_suppressed_frames -ne 0 -or
+    $passed.transport_flushed_frames -ne 0 -or
     $passed.render_starved_reads -ne 8 -or
     $passed.dropped_frames -ne 0) {
   throw 'Valid independent app + physical measurement was rejected or misparsed.'
@@ -110,5 +114,13 @@ foreach ($bad in @($goodSource, $selected.Replace($expected, ('b' * 64)), "$mark
   if (-not $defaultCaseRejected) { throw 'False default-selected source receipt accepted.' }
 }
 Assert-Rejected -Reason 'default receipt cannot masquerade as explicit source' -ToneOutput $selected
-if ($script:rejected -ne 45) { throw 'Explicit source negative-case counter changed unexpectedly.' }
+Assert-Rejected -Reason 'missing terminal queue receipt' -BridgeOutput ($goodOut.Replace('NATIVE_PCM_TRANSPORT_RECEIPT','LEGACY_RECEIPT'))
+Assert-Rejected -Reason 'duplicated terminal queue receipt' -BridgeOutput ($goodOut + "NATIVE_PCM_TRANSPORT_RECEIPT queued=96000 submitted=90000 suppressed=0 retained=6000 flushed=0")
+Assert-Rejected -Reason 'receipt does not conserve PCM' -BridgeOutput ($goodOut.Replace('retained=6000','retained=5999'))
+Assert-Rejected -Reason 'receipt disagrees with monitor' -BridgeOutput ($goodOut.Replace('submitted=90000','submitted=89999').Replace('retained=6000','retained=6001'))
+Assert-Rejected -Reason 'suppressed samples hidden behind successful measurement' -BridgeOutput ($goodOut.Replace('suppressed=0 retained=6000','suppressed=1 retained=5999'))
+Assert-Rejected -Reason 'flushed samples hidden behind successful measurement' -BridgeOutput ($goodOut.Replace('retained=6000 flushed=0','retained=5999 flushed=1'))
+Assert-Rejected -Reason 'overflowed counter' -BridgeOutput ($goodOut.Replace('retained=6000','retained=9999999999999999999'))
+Assert-Rejected -Reason 'stale receipt before readiness' -BridgeOutput ($goodOut.Replace("EXTERNAL_SOURCE_READY`r`n", '').Replace('Physical LAB proof:',"EXTERNAL_SOURCE_READY`r`nPhysical LAB proof:"))
+if ($script:rejected -ne 53) { throw 'Explicit source negative-case counter changed unexpectedly.' }
 Write-Host 'PASS: independent OS-default source marker required; five adversarial scope/identity cases rejected.'

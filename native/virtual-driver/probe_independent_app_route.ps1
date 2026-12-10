@@ -190,6 +190,9 @@ try {
     virtual_processed_frames = $checked.virtual_processed_frames
     physical_queued_frames = $checked.physical_queued_frames
     render_consumed_frames = $checked.render_consumed_frames
+    transport_suppressed_frames = $checked.transport_suppressed_frames
+    transport_retained_frames = $checked.transport_retained_frames
+    transport_flushed_frames = $checked.transport_flushed_frames
     render_starved_reads = $checked.render_starved_reads
     dropped_frames = $checked.dropped_frames
     independent_source_frames = $checked.independent_source_frames

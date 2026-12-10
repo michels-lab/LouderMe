@@ -5,6 +5,7 @@ This module only validates observed process logs; it does not access audio
 devices, create PCM, generate fake sound or install virtual endpoints.
 #>
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'PositiveSourceCheck.ps1')
 
 function Test-LouderMeNoSourceControl {
   [CmdletBinding()]
@@ -50,6 +51,7 @@ function Test-LouderMeNoSourceControl {
       $starved -lt 0) {
     throw 'No physical monitor data, lost packets, or external audio contamination detected.'
   }
+  $transport = Get-LouderMePhysicalTransportReceipt -StdOut $StdOut -Queued $queued -Submitted $consumed -Silence
   return [ordered]@{
     status = 'PASS'
     control = 'negative: virtual bridge capture active, independent source absent'
@@ -64,6 +66,9 @@ function Test-LouderMeNoSourceControl {
     virtual_processed_frames = $virtual
     physical_queued_frames = $queued
     render_consumed_frames = $consumed
+    transport_suppressed_frames = $transport.transport_suppressed_frames
+    transport_retained_frames = $transport.transport_retained_frames
+    transport_flushed_frames = $transport.transport_flushed_frames
     render_starved_reads = $starved
     general_third_party_audio_proven = $false
     acoustic_spl_proven = $false

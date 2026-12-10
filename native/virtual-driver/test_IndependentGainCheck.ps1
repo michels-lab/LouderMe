@@ -28,6 +28,9 @@ function Get-Baseline([int]$boost) {
     virtual_processed_frames = 96000
     physical_queued_frames = 96000
     render_consumed_frames = 90000
+    transport_suppressed_frames = 0
+    transport_retained_frames = 6000
+    transport_flushed_frames = 0
     render_starved_reads = 8
     dropped_frames = 0
     independent_source_frames = 96000
@@ -52,6 +55,9 @@ function Get-Control([string]$phase) {
     virtual_processed_frames = 0
     physical_queued_frames = 0
     render_consumed_frames = 0
+    transport_suppressed_frames = 0
+    transport_retained_frames = 0
+    transport_flushed_frames = 0
     render_starved_reads = 20
     general_third_party_audio_proven = $false
     acoustic_spl_proven = $false
@@ -216,6 +222,26 @@ try {
   $a = Get-Baseline 100; $b = Get-Baseline 150
   $b.dropped_frames = 7
   Assert-Rejected 'gain contaminated by dropped samples' $a $b
+
+  $a = Get-Baseline 100; $b = Get-Baseline 150
+  $b.Remove('transport_retained_frames')
+  Assert-Rejected 'legacy persisted PCM record without stopped queue receipt' $a $b
+
+  $a = Get-Baseline 100; $b = Get-Baseline 150
+  $b.transport_retained_frames = 5999
+  Assert-Rejected 'persisted stopped PCM fails conservation' $a $b
+
+  $a = Get-Baseline 100; $b = Get-Baseline 150
+  $b.transport_retained_frames = 5999; $b.transport_suppressed_frames = 1
+  Assert-Rejected 'persisted PCM hides suppressed output' $a $b
+
+  $a = Get-Baseline 100; $b = Get-Baseline 150
+  $b.transport_retained_frames = 5999; $b.transport_flushed_frames = 1
+  Assert-Rejected 'persisted PCM hides flushed output' $a $b
+
+  $before = Get-Control before; $after = Get-Control after
+  $after.transport_retained_frames = 1
+  Assert-ControlRejected 'persisted silent control contains terminal PCM' $before $after
 
   $a = Get-Baseline 100; $b = Get-Baseline 150
   $b.independent_source_frames = 1

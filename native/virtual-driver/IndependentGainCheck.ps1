@@ -6,6 +6,7 @@ opens a device, changes system volume, or claims acoustic SPL.
 #>
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'VirtualSourceSilenceCheck.ps1')
+. (Join-Path $PSScriptRoot 'PositiveSourceCheck.ps1')
 
 function Test-LouderMeIndependentGain {
   [CmdletBinding()]
@@ -260,6 +261,7 @@ function Test-LouderMeIndependentGain {
         throw "Missing no-source callback/queue counter: $field at $phase."
       }
     }
+    Assert-LouderMePhysicalTransport -Record $record -Silence
     if ([double]$record.virtual_processed_frames -ne 0 -or
         [double]$record.physical_queued_frames -ne 0 -or
         [double]$record.render_consumed_frames -ne 0 -or
@@ -324,6 +326,7 @@ function Test-LouderMeIndependentGain {
         $pcmCounters.independent_source_channels -notin @(1, 2, 6, 8)) {
       throw "Incomplete independent-source and physical-output PCM at $boost."
     }
+    Assert-LouderMePhysicalTransport -Record $record
     # A/B from different channel layouts or rates is not a gain comparison:
     # 5.1/7.1->stereo downmix can change the measured amplitude on its own.
     if ($null -eq $referenceSource) {

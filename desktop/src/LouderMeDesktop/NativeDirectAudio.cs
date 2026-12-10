@@ -31,7 +31,7 @@ internal static class NativeDirectAudio
         int frameBytes = channels * sizeof(float);
         var floatMix = WaveFormat.CreateIeeeFloatWaveFormat(rate, channels);
 
-        (byte[] Pcm, double Rms, double Peak) Phase(int gain, int? cut)
+        (byte[] Pcm, double[] Rms, double Peak) Phase(int gain, int? cut)
         {
             var pcm = new byte[checked(phaseFrames * frameBytes)];
             int ramp = Math.Max(1, rate / 50);
@@ -64,34 +64,60 @@ internal static class NativeDirectAudio
             if (encoded.LongLength != (long)phaseFrames * mix.BlockAlign)
                 throw new InvalidDataException("Native output lost PCM frame alignment.");
             pcm = new PcmFormatAdapter(mix, floatMix).Decode(encoded, encoded.Length);
-            double peak = 0, energy = 0;
+            double peak = 0;
+            var energy = new double[channels];
             int count = 0;
             for (int f = 0; f < phaseFrames; f++)
             for (int ch = 0; ch < channels; ch++)
             {
+                if ((f & 4095) == 0) token.ThrowIfCancellationRequested();
                 float v = BinaryPrimitives.ReadSingleLittleEndian(pcm.AsSpan(f * frameBytes + ch * 4));
                 if (!float.IsFinite(v) || Math.Abs(v) > 0.10f)
                     throw new InvalidDataException("Native direct PCM exceeded the quiet test peak ceiling.");
                 peak = Math.Max(peak, Math.Abs(v));
                 if (f >= pad + rate / 2 && f < pad + rate * 3 / 2)
                 {
-                    energy += (double)v * v;
-                    count++;
+                    energy[ch] += (double)v * v;
+                    if (ch == 0) count++;
                 }
             }
-            return (encoded, Math.Sqrt(energy / count), peak);
+            if (count != rate) throw new InvalidDataException("Native RMS window is incomplete.");
+            return (encoded, energy.Select(x => Math.Sqrt(x / count)).ToArray(), peak);
         }
 
         var dry = Phase(100, null);
         var wet = Phase(boost, eqBand);
-        double ratio = wet.Rms / dry.Rms;
-        if (!double.IsFinite(ratio) || dry.Rms <= 0 || ratio <= 0)
-            throw new InvalidDataException("Native comparison has no valid PCM amplitude.");
+        double ratio = RequireComparison(dry.Rms, wet.Rms, boost, eqBand.HasValue);
         var all = new byte[checked(dry.Pcm.Length + wet.Pcm.Length)];
         dry.Pcm.CopyTo(all, 0);
         wet.Pcm.CopyTo(all, dry.Pcm.Length);
         token.ThrowIfCancellationRequested();
         return new(all, ratio, Math.Max(dry.Peak, wet.Peak), phaseFrames * 2);
+    }
+
+    // A valid aggregate can hide a silent or incorrectly amplified channel.
+    // Validate each encoded lane before submitting audio to Windows.
+    internal static double RequireComparison(double[] dry, double[] wet, int boost, bool cut)
+    {
+        if (dry.Length is < 1 or > 2 || dry.Length != wet.Length)
+            throw new InvalidDataException("Native comparison channel layout changed.");
+        double expected = boost / 100.0 * (cut ? Math.Pow(10, -4.0 / 20) : 1);
+        foreach (int ch in Enumerable.Range(0, dry.Length))
+        {
+            double reference = dry[ch], ratio = wet[ch] / reference;
+            if (!double.IsFinite(reference) || Math.Abs(reference - 0.025 / Math.Sqrt(2)) > 0.001 ||
+                !double.IsFinite(ratio) || Math.Abs(ratio - expected) > (cut ? 0.13 * expected : 0.03))
+                throw new InvalidDataException("Native gain/EQ or channel amplitude is outside its contract.");
+        }
+        return Math.Sqrt(wet.Sum(x => x * x) / dry.Sum(x => x * x));
+    }
+
+    internal static int RequireCompletedPlayback(long read, long expected, int align, bool stopped, Exception? failure)
+    {
+        if (failure is not null) throw new IOException("Windows direct playback failed.", failure);
+        if (!stopped || align <= 0 || expected <= 0 || read != expected || read % align != 0)
+            throw new IOException("Direct playback stopped before all aligned native PCM was consumed.");
+        return checked((int)(read / align));
     }
 
     internal static Result Play(string outputId, int boost, int? eqBand, CancellationToken token)
@@ -137,10 +163,11 @@ internal static class NativeDirectAudio
         using var playback = new WasapiOut(output, AudioClientShareMode.Shared, true, 75);
         EventHandler<StoppedEventArgs> onStopped = (_, e) => completion.TrySetResult(e.Exception);
         playback.PlaybackStopped += onStopped;
-        playback.Init(reader);
-        Verify();
+        int consumedFrames;
         try
         {
+            playback.Init(reader);
+            Verify();
             playback.Play();
             long started = Stopwatch.GetTimestamp();
             while (!completion.Task.Wait(75))
@@ -150,10 +177,10 @@ internal static class NativeDirectAudio
                     throw new TimeoutException("Direct native playback timed out.");
             }
             Verify();
-            if (completion.Task.GetAwaiter().GetResult() is { } callbackFailure)
-                throw new IOException("Windows direct playback failed.", callbackFailure);
-            if (reader.Position != prepared.Pcm.LongLength)
-                throw new IOException("Direct playback stopped before all native PCM was consumed.");
+            consumedFrames = RequireCompletedPlayback(reader.Position, prepared.Pcm.LongLength,
+                mix.BlockAlign, completion.Task.IsCompletedSuccessfully, completion.Task.GetAwaiter().GetResult());
+            if (consumedFrames != prepared.Frames)
+                throw new IOException("Native playback completion frame count changed.");
         }
         finally
         {
@@ -161,7 +188,7 @@ internal static class NativeDirectAudio
             playback.Stop();
         }
         Verify();
-        return new(prepared.Ratio, prepared.Peak, prepared.Frames);
+        return new(prepared.Ratio, prepared.Peak, consumedFrames);
     }
 
     internal static void RunSelfTests()
@@ -205,6 +232,27 @@ internal static class NativeDirectAudio
             if (a.Frames != 960000 || a.Pcm.LongLength != (long)a.Frames * mix.BlockAlign ||
                 Math.Abs(a.Ratio - 3) > 0.03 || a.Peak > 0.10)
                 throw new InvalidDataException("192 kHz stereo A/B phase regression.");
+        }
+        double reference = 0.025 / Math.Sqrt(2);
+        RequireComparison([reference, reference], [reference * 2, reference * 2], 200, false);
+        foreach (double[] invalid in new double[][] { [reference * 2, 0], [reference * 2, reference], [double.NaN, reference * 2] })
+        {
+            try { RequireComparison([reference, reference], invalid, 200, false); }
+            catch (InvalidDataException) { continue; }
+            throw new InvalidDataException("Incorrect or missing channel passed native comparison.");
+        }
+        if (RequireCompletedPlayback(768000, 768000, 8, true, null) != 96000)
+            throw new InvalidDataException("Actual playback completion count incorrect.");
+        foreach (var (read, expected, align, stopped, failure) in new (long, long, int, bool, Exception?)[] {
+            (768000, 768000, 8, false, null), (767992, 768000, 8, true, null),
+            (768008, 768000, 8, true, null), (767999, 767999, 8, true, null),
+            (0, 0, 8, true, null), (768000, 768000, 0, true, null),
+            (768000, 768000, 8, true, new IOException("fixture"))
+        })
+        {
+            try { RequireCompletedPlayback(read, expected, align, stopped, failure); }
+            catch (IOException) { continue; }
+            throw new InvalidDataException("Incomplete native playback was accepted.");
         }
         using (var cancelled = new CancellationTokenSource())
         {

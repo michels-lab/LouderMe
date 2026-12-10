@@ -11,7 +11,7 @@ namespace LouderMeAudioBridge;
 internal static class RoutePreflight
 {
     internal sealed record Endpoint(
-        string Id, string Name, WaveFormat? Format, bool Active);
+        string Id, string Name, WaveFormat? Format, bool Active, OwnedVirtualEndpoint.Identity Identity);
 
     internal sealed record Result(bool Ready, string Code, string Explanation);
 
@@ -28,7 +28,7 @@ internal static class RoutePreflight
                 "Windows returned an incomplete audio-device identity.");
 
         if (!endpoints.Any(x => x.Active &&
-            x.Name.Contains("LouderMe Virtual", StringComparison.OrdinalIgnoreCase)))
+            x.Identity.Type == OwnedVirtualEndpoint.Kind.OwnedLab))
             return Reject("VIRTUAL_ENDPOINT_NOT_FOUND",
                 "No active LouderMe Virtual render endpoint is installed. Do not use a physical output as capture source.");
 
@@ -53,10 +53,11 @@ internal static class RoutePreflight
         if (!source.Active || !sink.Active)
             return Reject("ENDPOINT_INACTIVE",
                 "A selected Windows endpoint is not active.");
-        if (!source.Name.Contains("LouderMe Virtual", StringComparison.OrdinalIgnoreCase))
+        if (source.Identity.Type != OwnedVirtualEndpoint.Kind.OwnedLab)
             return Reject("SOURCE_NOT_VIRTUAL",
                 "Capture source must be the selected LouderMe Virtual render endpoint.");
-        if (sink.Name.Contains("LouderMe Virtual", StringComparison.OrdinalIgnoreCase))
+        if (sink.Identity.Type != OwnedVirtualEndpoint.Kind.Other ||
+            sink.Name.Contains("LouderMe Virtual", StringComparison.OrdinalIgnoreCase))
             return Reject("SINK_NOT_PHYSICAL",
                 "The sink must be a distinct physical render endpoint, never another LouderMe Virtual endpoint.");
         if (source.Format is null || sink.Format is null)
@@ -87,8 +88,11 @@ internal static class RoutePreflight
     {
         var stereo = WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);
         var mono = new WaveFormat(44100, 16, 1);
-        var virtualSource = new Endpoint("virtual-A", "LouderMe Virtual (Lab)", stereo, true);
-        var physical = new Endpoint("physical-B", "Speakers", mono, true);
+        var owned = new OwnedVirtualEndpoint.Identity(OwnedVirtualEndpoint.Kind.OwnedLab, new string('a', 64));
+        var other = new OwnedVirtualEndpoint.Identity(OwnedVirtualEndpoint.Kind.Other, null);
+        var unknown = new OwnedVirtualEndpoint.Identity(OwnedVirtualEndpoint.Kind.Unknown, null);
+        var virtualSource = new Endpoint("virtual-A", "LouderMe Virtual (Lab)", stereo, true, owned);
+        var physical = new Endpoint("physical-B", "Speakers", mono, true, other);
         Endpoint[] pair = [virtualSource, physical];
 
         static void Expect(string expected, IReadOnlyCollection<Endpoint> items,
@@ -102,6 +106,10 @@ internal static class RoutePreflight
         }
 
         Expect("STATIC_PREFLIGHT_READY", pair, "virtual-A", "physical-B");
+        Expect("STATIC_PREFLIGHT_READY", [virtualSource with { Name = "Renamed source" }, physical], "virtual-A", "physical-B");
+        Expect("VIRTUAL_ENDPOINT_NOT_FOUND", [virtualSource with { Identity = other }, physical], "virtual-A", "physical-B");
+        Expect("VIRTUAL_ENDPOINT_NOT_FOUND", [virtualSource with { Identity = unknown }, physical], "virtual-A", "physical-B");
+        Expect("SINK_NOT_PHYSICAL", [virtualSource, physical with { Identity = unknown }], "virtual-A", "physical-B");
         Expect("SELECTION_REQUIRED", pair, null, "physical-B");
         Expect("SELECTION_REQUIRED", pair, "virtual-A", null);
         Expect("SAME_ENDPOINT", pair, "virtual-A", "virtual-A");
@@ -111,7 +119,7 @@ internal static class RoutePreflight
             [virtualSource, physical, physical], "virtual-A", "physical-B");
         Expect("SOURCE_NOT_VIRTUAL", pair, "physical-B", "virtual-A");
         Expect("SINK_NOT_PHYSICAL",
-            [virtualSource, new Endpoint("virtual-B", "LouderMe Virtual (Lab)", stereo, true)],
+            [virtualSource, new Endpoint("virtual-B", "LouderMe Virtual (Lab)", stereo, true, owned)],
             "virtual-A", "virtual-B");
         Expect("ENDPOINT_INACTIVE",
             [virtualSource, physical with { Active = false }],

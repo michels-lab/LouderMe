@@ -31,7 +31,8 @@ class IndependentSourceBoundaryTests(unittest.TestCase):
         text = APP.read_text()
         self.assertIn('class Program', text)
         self.assertIn('new WasapiOut(device, AudioClientShareMode.Shared', text)
-        self.assertIn('LouderMe Virtual', text)
+        self.assertIn('OwnedVirtualEndpoint.RequireSource(device)', text)
+        self.assertIn('OwnedVirtualEndpoint.RequireSameSource(current, sourceIdentity)', text)
         self.assertIn('EXTERNAL_APP_TONE_FINISHED', text)
         self.assertIn('CreateTone(WaveFormat format)', text)
         # A notification guard may explicitly ignore capture-device events.

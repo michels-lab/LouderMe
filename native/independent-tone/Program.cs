@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
+using LouderMeAudioBridge;
 
 namespace LouderMeIndependentTone;
 
@@ -47,6 +48,7 @@ internal static class Program
             {
                 TestTone();
                 TestSpeakerMap();
+                OwnedVirtualEndpoint.RunSelfTests();
                 TestDefaultSelection();
                 TestPlaybackCompletion();
                 TestFormatContinuity();
@@ -80,7 +82,8 @@ internal static class Program
                 : enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active)
                     .SingleOrDefault(x => x.ID == id)
                     ?? throw new InvalidOperationException("Selected virtual endpoint is not active.");
-            ValidateSelection(id, device.ID, device.FriendlyName, device.State);
+            var sourceIdentity = OwnedVirtualEndpoint.RequireSource(device);
+            ValidateSelection(id, device.ID, sourceIdentity.Type, device.State);
             // The independent process must itself fail closed, rather than
             // depending on the bridge to observe every source interruption.
             var continuity = new SourceRouteEpoch(id, useDefault);
@@ -96,12 +99,14 @@ internal static class Program
             void RequireRouteUnchanged()
             {
                 continuity.RequireSafe();
-                ValidateSelection(id, device.ID, device.FriendlyName, device.State);
+                OwnedVirtualEndpoint.RequireSameSource(device, sourceIdentity);
+                ValidateSelection(id, device.ID, sourceIdentity.Type, device.State);
                 RequireSameFormat(format, device.AudioClient.MixFormat);
                 if (useDefault)
                 {
                     using var current = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
-                    ValidateSelection(id, current.ID, current.FriendlyName, current.State);
+                    OwnedVirtualEndpoint.RequireSameSource(current, sourceIdentity);
+                    ValidateSelection(id, current.ID, sourceIdentity.Type, current.State);
                 }
                 continuity.RequireSafe();
             }
@@ -276,29 +281,31 @@ internal static class Program
     private static string HashId(string id) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)));
 
-    private static void ValidateSelection(string expected, string observed, string name, DeviceState state)
+    private static void ValidateSelection(string expected, string observed, OwnedVirtualEndpoint.Kind identity, DeviceState state)
     {
         if (string.IsNullOrWhiteSpace(expected) || observed != expected ||
             state != DeviceState.Active ||
-            !name.Contains("LouderMe Virtual", StringComparison.OrdinalIgnoreCase))
+            identity != OwnedVirtualEndpoint.Kind.OwnedLab)
             throw new InvalidOperationException("Approved virtual render identity is missing or changed.");
     }
 
     private static void TestDefaultSelection()
     {
-        ValidateSelection("virtual-A", "virtual-A", "LouderMe Virtual Render", DeviceState.Active);
-        foreach (var (id, name, state) in new[] {
-            ("virtual-B", "LouderMe Virtual Render", DeviceState.Active),
-            ("VIRTUAL-A", "LouderMe Virtual Render", DeviceState.Active),
-            ("virtual-A", "Speakers", DeviceState.Active),
-            ("virtual-A", "LouderMe Virtual Render", DeviceState.Unplugged)
+        var own = OwnedVirtualEndpoint.Kind.OwnedLab;
+        ValidateSelection("virtual-A", "virtual-A", own, DeviceState.Active);
+        foreach (var (id, identity, state) in new[] {
+            ("virtual-B", own, DeviceState.Active),
+            ("VIRTUAL-A", own, DeviceState.Active),
+            ("virtual-A", OwnedVirtualEndpoint.Kind.Other, DeviceState.Active),
+            ("virtual-A", OwnedVirtualEndpoint.Kind.Unknown, DeviceState.Active),
+            ("virtual-A", own, DeviceState.Unplugged)
         })
         {
-            try { ValidateSelection("virtual-A", id, name, state); }
+            try { ValidateSelection("virtual-A", id, identity, state); }
             catch (InvalidOperationException) { continue; }
             throw new Exception("Unapproved default selection accepted.");
         }
-        Console.WriteLine("PASS: independent Multimedia default selection refuses mismatched, renamed and inactive routes (no devices).");
+        Console.WriteLine("PASS: independent Multimedia default selection refuses mismatched, unowned and inactive routes (no devices).");
     }
 
     // Preserve the original normal 440-Hz standalone test/signal API.

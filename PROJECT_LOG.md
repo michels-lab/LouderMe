@@ -1,3 +1,9 @@
+## 2026-12-10 — Owner listening clarification
+
+Owner clarified on 2026-12-10: the excellent sound and external-app listening were with Global Boost, not the native direct A/B panel. Native direct physical listening and independent global C++ route are not yet accepted; positive existing Global Boost listening is retained. The reported observation is not a native C++ physical test. No milestone or version change. The published 0.1.22 still has verified synthetic packaged native PCM contracts; owner direct listening is pending.
+
+---
+
 ## 2026-12-10 — Official native direct Windows release and owner listening feedback
 
 **33% (4/12 full milestones).** Windows 0.1.22 officially published; six public asset digests and both manifests verified. Owner reported excellent listening quality and confirmed testing other apps on 2026-12-10. This is positive real-user audio feedback; exact apps, endpoint, APO state and native global route are not established. #220 98af77ea: 1/5 workflows passed at checkpoint; #221 ade19424: 0/3 workflows passed at checkpoint. External native selective EQ and signed-driver route remain under development; updater dispatcher regression addressed in separate PR.

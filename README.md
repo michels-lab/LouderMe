@@ -4,7 +4,7 @@
 
 **[Download the official unified LouderMe stable release](https://github.com/michels-lab/LouderME-Releases/releases/tag/louderme-android-v0.1.15-desktop-v0.1.22)**: Android Direct v0.1.15 (versionCode 16) and Windows Desktop v0.1.22 (Setup x64 + Portable). Six assets and exact SHA-256 digests verified against the original Windows source release and unchanged Android assets. Both [Android Direct](https://github.com/michels-lab/LouderME-Releases/blob/main/louderme/latest.json) and [Windows Desktop](https://github.com/michels-lab/LouderME-Releases/blob/main/louderme-desktop/latest.json) manifests verified.
 
-Windows includes actual embedded C++ DSP with direct A/B listening, Boost 100–300% and seven EQ bands. Owner reported excellent sound and testing other apps after publication. The global third-party route still uses configured Equalizer APO; direct native DSP and external app qualitative acceptance do not establish signed native global routing. See [PROJECT_LOG.md](PROJECT_LOG.md) for evidence and remaining validation.
+Windows includes actual embedded C++ DSP with direct A/B listening, Boost 100–300% and seven EQ bands. Owner reported excellent sound with Global Boost in other applications, then clarified this was not the native direct A/B test. Global third-party audio still uses configured Equalizer APO. Native direct physical listening and signed independent global routing remain unverified. See [PROJECT_LOG.md](PROJECT_LOG.md) for evidence and remaining validation.
 
 ## Source status — December 9, 2026
 

@@ -15,6 +15,7 @@ internal sealed record NativeRouteTelemetry(
     long DroppedSourceFrames,
     long Overflows,
     long QueueResets,
+    long FlushedOutputFrames,
     long StarvedRenderReads,
     long CommandsPublished,
     long CommandsApplied,
@@ -23,12 +24,12 @@ internal sealed record NativeRouteTelemetry(
     private static readonly string[] RequiredKeys =
     [
         "sourceFrames", "queuedPhysicalFrames", "renderConsumedFrames",
-        "droppedSourceFrames", "overflows", "queueResets",
+        "droppedSourceFrames", "overflows", "queueResets", "flushedOutputFrames",
         "starvedRenderReads", "liveCommandsPublished",
         "liveCommandsApplied", "liveCommandsSuperseded"
     ];
 
-    internal bool HasLoss => DroppedSourceFrames > 0 || Overflows > 0 || QueueResets > 0;
+    internal bool HasLoss => DroppedSourceFrames > 0 || Overflows > 0 || QueueResets > 0 || FlushedOutputFrames > 0;
 
     internal string DisplayText =>
         "Captured PCM frames (may include silence): " + SourceFrames.ToString("N0", CultureInfo.InvariantCulture) +
@@ -37,6 +38,7 @@ internal sealed record NativeRouteTelemetry(
         "\nDropped source frames: " + DroppedSourceFrames.ToString("N0", CultureInfo.InvariantCulture) +
         "  |  Overflows: " + Overflows.ToString("N0", CultureInfo.InvariantCulture) +
         "  |  Queue resets: " + QueueResets.ToString("N0", CultureInfo.InvariantCulture) +
+        "  |  Flushed output frames: " + FlushedOutputFrames.ToString("N0", CultureInfo.InvariantCulture) +
         "\nUnderfilled renderer reads: " + StarvedRenderReads.ToString("N0", CultureInfo.InvariantCulture) +
         " (also expected during silence)" +
         "\nDSP commands: " + CommandsApplied.ToString("N0", CultureInfo.InvariantCulture) +
@@ -68,12 +70,16 @@ internal sealed record NativeRouteTelemetry(
                 return false;
             counters[key] = value;
         }
-        if (counters.Count != RequiredKeys.Length) return false;
+        if (counters.Count != RequiredKeys.Length ||
+            counters["renderConsumedFrames"] > counters["queuedPhysicalFrames"] ||
+            counters["flushedOutputFrames"] > counters["queuedPhysicalFrames"] - counters["renderConsumedFrames"] ||
+            (counters["flushedOutputFrames"] != 0 && counters["queueResets"] == 0))
+            return false;
         sample = new NativeRouteTelemetry(
             counters["sourceFrames"], counters["queuedPhysicalFrames"],
             counters["renderConsumedFrames"], counters["droppedSourceFrames"],
             counters["overflows"], counters["queueResets"],
-            counters["starvedRenderReads"], counters["liveCommandsPublished"],
+            counters["flushedOutputFrames"], counters["starvedRenderReads"], counters["liveCommandsPublished"],
             counters["liveCommandsApplied"], counters["liveCommandsSuperseded"]);
         return true;
     }
@@ -98,6 +104,9 @@ internal sealed record NativeRouteTelemetry(
         if (!TryParse(lossy, out var loss) || loss is null || !loss.HasLoss ||
             !loss.DisplayText.Contains("WARNING", StringComparison.Ordinal))
             throw new InvalidOperationException("PCM loss not visible in native transport status.");
+        var flushed = valid.Replace("queueResets=0 flushedOutputFrames=0", "queueResets=1 flushedOutputFrames=300");
+        if (!TryParse(flushed, out var flush) || flush is null || flush.FlushedOutputFrames != 300 || !flush.HasLoss)
+            throw new InvalidOperationException("Exact queue flush not visible.");
         var silent = valid.Replace("sourceFrames=48000", "sourceFrames=0");
         if (!TryParse(silent, out var idle) || idle is null ||
             !idle.DisplayText.Contains("Waiting for virtual capture", StringComparison.Ordinal))
@@ -110,6 +119,9 @@ internal sealed record NativeRouteTelemetry(
             valid.Replace("sourceFrames=48000", "sourceFrames=99999999999999999999999"),
             valid + " sourceFrames=1",
             valid.Replace("renderConsumedFrames=43500", "renderConsumedFrames=0xFF"),
+            valid.Replace("renderConsumedFrames=43500", "renderConsumedFrames=44101"),
+            valid.Replace("flushedOutputFrames=0", "flushedOutputFrames=1"),
+            flushed.Replace("flushedOutputFrames=300", "flushedOutputFrames=601"),
             valid.Replace("liveCommandsApplied=2", "somethingElse=2"),
             valid + new string(' ', 1601)
         })

@@ -53,6 +53,51 @@ try {
   $deadPid = [int](Get-Content -LiteralPath $pidFile -Raw)
   if (Get-Process -Id $deadPid -ErrorAction SilentlyContinue) { throw 'Timed-out child remains after owned tree cleanup.' }
 
+  # Failed launch must not produce an unrelated HasExited exception.
+  $launchRejected = $false
+  try {
+    Start-LouderMeLabChild -Executable (Join-Path $root 'no-such-executable') -Arguments @('x')
+  } catch {
+    $launchRejected = $_.Exception.Message -eq 'Could not start bounded isolated lab subprocess.'
+  }
+  if (-not $launchRejected) { throw 'Missing executable masked the bounded launch error.' }
+
+  # Real child script invocation: preserve arguments with spaces and shell
+  # metacharacters, and enforce the parent deadline even when nested steps hang.
+  $scriptPath = Join-Path $root 'isolated probe.ps1'
+  $resultFile = Join-Path $root 'result with spaces.txt'
+  [IO.File]::WriteAllText($scriptPath, @'
+param([string]$Destination,[string]$Value)
+[IO.File]::WriteAllText($Destination,$Value)
+'@)
+  $literalValue = 'value with spaces ; & | $()'
+  Invoke-LouderMeLabProbeScript -ScriptPath $scriptPath -Arguments @('-Destination',$resultFile,'-Value',$literalValue) -TimeoutMs 15000
+  if ([IO.File]::ReadAllText($resultFile) -cne $literalValue) {
+    throw 'Parent subprobe invocation interpreted arguments as shell syntax.'
+  }
+
+  [IO.File]::WriteAllText($scriptPath, 'param([string]$Marker) [IO.File]::WriteAllText($Marker, $PID.ToString()); Start-Sleep -Seconds 30')
+  $probePid = Join-Path $root 'nested-probe.pid'
+  $timer = [Diagnostics.Stopwatch]::StartNew()
+  Assert-Fails 'whole isolated subprobe deadline' {
+    Invoke-LouderMeLabProbeScript -ScriptPath $scriptPath -Arguments @('-Marker',$probePid) -TimeoutMs 1800
+  }
+  if ($timer.Elapsed.TotalSeconds -gt 12 -or -not (Test-Path -LiteralPath $probePid)) {
+    throw 'Outer subprobe deadline did not execute or was unbounded.'
+  }
+  if (Get-Process -Id ([int][IO.File]::ReadAllText($probePid)) -ErrorAction SilentlyContinue) {
+    throw 'Timed-out nested probe still exists.'
+  }
+
+  [IO.File]::WriteAllText($scriptPath, 'param([string]$Value) [Console]::Error.Write("unexpected"); exit 0')
+  Assert-Fails 'child stderr cannot certify acceptance' {
+    Invoke-LouderMeLabProbeScript -ScriptPath $scriptPath -Arguments @('-Value','x') -TimeoutMs 15000
+  }
+  [IO.File]::WriteAllText($scriptPath, 'param([string]$Value) exit 23')
+  Assert-Fails 'subprobe nonzero cannot certify acceptance' {
+    Invoke-LouderMeLabProbeScript -ScriptPath $scriptPath -Arguments @('-Value','x') -TimeoutMs 15000
+  }
+
   # Ensure the REAL VM runner uses the same tested code.
   $runner = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'run_disposable_lab.ps1') -Raw
   $independent = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'probe_independent_app_route.ps1') -Raw
@@ -61,6 +106,12 @@ try {
   }
   foreach ($marker in @("Start-LouderMeLabChild -Executable 'dotnet' -DeferStdOutDrain", '$bridge.StdOutTask = $bridge.Process.StandardOutput.ReadToEndAsync()', 'Receive-LouderMeLabChildOutput -Child $source', 'Receive-LouderMeLabChildOutput -Child $bridge', 'Stop-LouderMeLabChild -Child $child')) {
     if (-not $independent.Contains($marker)) { throw "Independent app lacks deadline/pipe handling: $marker" }
+  }
+  if (-not $runner.Contains('Invoke-LouderMeLabProbeScript -ScriptPath $isolatedVirtualProof -TimeoutMs 120000') -or
+      -not $runner.Contains('Invoke-LouderMeLabProbeScript -ScriptPath $separateProbe -Arguments $probeArgs -TimeoutMs 45000') -or
+      $runner.Contains('pwsh -NoProfile -File $separateProbe') -or
+      $runner.Contains('pwsh -NoProfile -File $isolatedVirtualProof')) {
+    throw 'Real VM runner lost its complete nested-probe deadline.'
   }
   if ($runner.Contains('& dotnet $script:BridgeDll') -or $independent.Contains('Make-Process') -or $independent.Contains('StandardError.ReadToEnd()')) {
     throw 'Unbounded pipe process mode returned to physical lab.'

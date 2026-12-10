@@ -22,8 +22,10 @@ function Start-LouderMeLabChild {
   $start.RedirectStandardError = $true
   $child = [Diagnostics.Process]::new()
   $child.StartInfo = $start
+  $started = $false
   try {
-    if (-not $child.Start()) { throw 'LAB child process could not start.' }
+    $started = $child.Start()
+    if (-not $started) { throw 'LAB child process could not start.' }
     # Read stderr from the FIRST instruction after Start; stdout can only
     # be deferred by the independent-tone readiness state machine.
     $errTask = $child.StandardError.ReadToEndAsync()
@@ -36,10 +38,13 @@ function Start-LouderMeLabChild {
       StdErrTask = $errTask
     }
   } catch {
-    if (-not $child.HasExited) {
-      try { $child.Kill($true); [void]$child.WaitForExit(3000) } catch {}
-    }
-    $child.Dispose()
+    # HasExited itself throws when Start never obtained a process handle.
+    # Do not mask the original launch failure or skip disposal.
+    try {
+      if ($started -and -not $child.HasExited) {
+        try { $child.Kill($true); [void]$child.WaitForExit(3000) } catch {}
+      }
+    } finally { $child.Dispose() }
     throw 'Could not start bounded isolated lab subprocess.'
   }
 }
@@ -65,7 +70,7 @@ function Receive-LouderMeLabChildOutput {
   [CmdletBinding()]
   param(
     [Parameter(Mandatory)]$Child,
-    [Parameter(Mandatory)][ValidateRange(1000, 60000)][int]$TimeoutMs,
+    [Parameter(Mandatory)][ValidateRange(1000, 180000)][int]$TimeoutMs,
     [ValidateRange(128, 262144)][int]$MaximumCharacters = 65536
   )
   $process = $Child.Process
@@ -96,7 +101,7 @@ function Invoke-LouderMeLabFiniteProcess {
   param(
     [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Executable,
     [Parameter(Mandatory)][string[]]$Arguments,
-    [Parameter(Mandatory)][ValidateRange(1000,60000)][int]$TimeoutMs,
+    [Parameter(Mandatory)][ValidateRange(1000,180000)][int]$TimeoutMs,
     [ValidateRange(128,262144)][int]$MaximumCharacters = 65536
   )
   $child = $null
@@ -105,5 +110,31 @@ function Invoke-LouderMeLabFiniteProcess {
     return Receive-LouderMeLabChildOutput -Child $child -TimeoutMs $TimeoutMs -MaximumCharacters $MaximumCharacters
   } finally {
     if ($null -ne $child) { Stop-LouderMeLabChild -Child $child }
+  }
+}
+
+# Parent deadline spans the whole isolated subprobe (including all its
+# readiness/negative-control phases and child cleanup), not just each child.
+# Never forward private endpoint IDs or arbitrary child logs to the host.
+function Invoke-LouderMeLabProbeScript {
+  [CmdletBinding()]
+  param([Parameter(Mandatory)][string]$ScriptPath,
+        [Parameter(Mandatory)][string[]]$Arguments,
+        [Parameter(Mandatory)][ValidateRange(1000,180000)][int]$TimeoutMs)
+  $scriptFile = Get-Item -LiteralPath $ScriptPath -ErrorAction Stop
+  if ($scriptFile -isnot [IO.FileInfo] -or $scriptFile.Extension -ine '.ps1' -or
+      ($scriptFile.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+    throw 'Isolated probe requires a non-redirected PowerShell script.'
+  }
+  $pwsh = [Environment]::ProcessPath
+  if ([string]::IsNullOrWhiteSpace($pwsh) -or
+      [IO.Path]::GetFileNameWithoutExtension($pwsh) -ine 'pwsh') {
+    throw 'The isolated probe must run under the current PowerShell executable.'
+  }
+  $result = Invoke-LouderMeLabFiniteProcess -Executable $pwsh -Arguments (
+    @('-NoLogo','-NoProfile','-NonInteractive','-File',$scriptFile.FullName) + $Arguments
+  ) -TimeoutMs $TimeoutMs -MaximumCharacters 65536
+  if ($result.ExitCode -ne 0 -or -not [string]::IsNullOrWhiteSpace($result.StdErr)) {
+    throw 'Isolated audio subprobe failed; no acceptance. See its session evidence, then restore the VM snapshot.'
   }
 }

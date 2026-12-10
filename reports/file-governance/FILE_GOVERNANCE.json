@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "154f16a8ce8aa4618a6ac768537cc96ea67d17c19577f7ec1af12e92eaa5b47e",
-  "evidence_fingerprint": "614495223affce7605e185d545d0010ce7d0999665d02a701138acd93176fbd1",
+  "inventory_fingerprint": "befbb216a8a963613081c7fef20e40bbe5243164c7ad7814729a802cca8721d8",
+  "evidence_fingerprint": "ab87e6727bf035bb200da8fe320ea9f028c29192da9f5179d6056d122100a5d3",
   "files": [
     {
       "path": ".gitattributes",
@@ -2259,7 +2259,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "04844199c98d9e6d486587d4ab713891c306b797"
+      "blob": "29577d643db96fe2180696fc0c00f8349d620b44"
     },
     {
       "path": "native/virtual-driver/DefaultRenderGuard.ps1",
@@ -2497,7 +2497,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b396cd4807b003e776dd52dd5bd9ab04cdb5112c"
+      "blob": "18e8f776250083928f6e6ef994b97827e0e3ace2"
     },
     {
       "path": "native/virtual-driver/tests/test_package_wdk_lab.py",
@@ -2957,11 +2957,11 @@
   ],
   "findings": [
     {
-      "id": "c1b4b3d50fcc81c4",
+      "id": "1f0f113822c7d32f",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "5 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, native/virtual-driver/LabProcessGuard.ps1, native/virtual-driver/run_disposable_lab.ps1, native/virtual-driver/test_LabInputIntegrity.ps1, native/virtual-driver/test_LabProcessGuard.ps1",
+      "observation": "7 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, native/independent-tone/Program.cs, native/virtual-driver/LabProcessGuard.ps1, native/virtual-driver/run_disposable_lab.ps1, native/virtual-driver/test_LabInputIntegrity.ps1, native/virtual-driver/test_LabProcessGuard.ps1",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

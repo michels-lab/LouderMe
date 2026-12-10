@@ -27,7 +27,7 @@ Tracked: 423; classified: 418; readable documents: 144; above read cap: 1; findi
 
 ## Findings (human review required)
 
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 5 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, native/virtual-driver/LabProcessGuard.ps1, native/virtual-driver/run_disposable_lab.ps1, native/virtual-driver/test_LabInputIntegrity.ps1, native/virtual-driver/test_LabProcessGuard.ps1. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID c1b4b3d50fcc81c4)
+- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 7 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, native/independent-tone/Program.cs, native/virtual-driver/LabProcessGuard.ps1, native/virtual-driver/run_disposable_lab.ps1, native/virtual-driver/test_LabInputIntegrity.ps1, native/virtual-driver/test_LabProcessGuard.ps1. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 1f0f113822c7d32f)
 
 Complete path → purpose/role/certainty list lives in FILE_GOVERNANCE.json. SUMMARY.json has counts only for master polling.
 A dated file, duplicate, or suspicious name is an **investigation candidate**, not unwanted material.

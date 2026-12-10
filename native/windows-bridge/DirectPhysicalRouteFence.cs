@@ -14,12 +14,14 @@ internal sealed class DirectPhysicalRouteFence
     private readonly string _id;
     private readonly float _volume;
     private readonly RouteFormatEpoch _epoch;
+    private readonly OwnedVirtualEndpoint.Identity _identity;
 
     internal DirectPhysicalRouteFence(MMDevice output)
     {
         ArgumentNullException.ThrowIfNull(output);
         _output = output;
         _id = output.ID;
+        _identity = OwnedVirtualEndpoint.RequireOutput(output);
         _volume = output.AudioEndpointVolume.MasterVolumeLevelScalar;
         var mix = output.AudioClient.MixFormat;
         _epoch = new RouteFormatEpoch(mix, mix);
@@ -41,6 +43,7 @@ internal sealed class DirectPhysicalRouteFence
 
     internal void Verify()
     {
+        OwnedVirtualEndpoint.RequireSameOutput(_output, _identity);
         RequireSnapshot(_id, _volume, _output.ID,
             _output.AudioEndpointVolume.MasterVolumeLevelScalar,
             _output.AudioEndpointVolume.Mute, _output.State == DeviceState.Active,

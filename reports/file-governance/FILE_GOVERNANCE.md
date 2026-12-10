@@ -5,7 +5,7 @@ No file is auto-deleted or declared unused.
 
 ## Coverage
 
-Tracked: 430; classified: 425; readable documents: 145; above read cap: 1; findings: 0.
+Tracked: 430; classified: 425; readable documents: 145; above read cap: 1; findings: 1.
 
 ## File roles
 
@@ -27,6 +27,7 @@ Tracked: 430; classified: 425; readable documents: 145; above read cap: 1; findi
 
 ## Findings (human review required)
 
+- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 3 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/EqualizerApoEngine.cs, desktop/src/LouderMeDesktop/NativeRouteLabForm.cs, desktop/src/LouderMeDesktop/NativeRouteSession.cs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID c5f3acba0763c0ff)
 
 Complete path → purpose/role/certainty list lives in FILE_GOVERNANCE.json. SUMMARY.json has counts only for master polling.
 A dated file, duplicate, or suspicious name is an **investigation candidate**, not unwanted material.

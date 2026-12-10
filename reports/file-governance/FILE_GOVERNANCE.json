@@ -21,10 +21,12 @@
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {},
-  "finding_total": 0,
-  "inventory_fingerprint": "a3ed2efb96c8fd02e2357d763c956e169f98e852c92b141f38f8e84d6fa62511",
-  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1
+  },
+  "finding_total": 1,
+  "inventory_fingerprint": "7f0fe99af72bdb579ec68bcfbf1c30c48079ea54349f6b1949ca6610ec1e02c4",
+  "evidence_fingerprint": "aedd8e3d89ceef7bb301584884dd585e070a8237c3558935638b2aabf5796851",
   "files": [
     {
       "path": ".gitattributes",
@@ -234,7 +236,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "1b6c6b9e5b3504cf1820269113ff74a383351515"
+      "blob": "10739342798a035b6071650cdaeebff859136119"
     },
     {
       "path": ".michelslab/project.yml",
@@ -276,7 +278,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "cd679fffd9f500380021e1f8934e4b871969a773"
+      "blob": "ab1f2bdf3aa2a2c39a2760ede58012e9941b1950"
     },
     {
       "path": "README.md",
@@ -1200,7 +1202,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f9630672e1f44bd9dc26b03fdcf3abf177f0c0c8"
+      "blob": "8f3a9391f71f79b267919f18be04b41e34bd2cff"
     },
     {
       "path": "desktop/src/LouderMeDesktop/EqualizerCommitPolicy.cs",
@@ -1256,7 +1258,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "578cba0e9323a9eccc752aeea840c6979c7b1b0d"
+      "blob": "85aa562a8414fb1dd0cff4eb562d5a0f5cf67737"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteReadiness.cs",
@@ -1270,7 +1272,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "374af4c59db3b85004c63ceb9931abed094eb399"
+      "blob": "215141b4061ecdb3df7911a0d04590a6b805f964"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteTelemetry.cs",
@@ -1480,7 +1482,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "dfcc0c8a97bb19c86d788fc7285d6f655df140d3"
+      "blob": "7479c4ce78683eef3a0a38ff2fbeb5f0d44a36fc"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -3002,7 +3004,17 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [],
+  "findings": [
+    {
+      "id": "c5f3acba0763c0ff",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "PROJECT_LOG.md",
+      "observation": "3 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/EqualizerApoEngine.cs, desktop/src/LouderMeDesktop/NativeRouteLabForm.cs, desktop/src/LouderMeDesktop/NativeRouteSession.cs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    }
+  ],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

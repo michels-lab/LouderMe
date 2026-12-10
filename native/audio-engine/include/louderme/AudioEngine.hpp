@@ -35,7 +35,9 @@ private:
         void clear() noexcept { z1 = z2 = 0; }
         double tick(double x) noexcept;
     };
-    void configureFilters() noexcept;
+    // Preserve recursive state for unchanged coefficients when retargeting
+    // a live bank. A null previous configuration requests a full rebuild.
+    void configureFilters(const std::array<float, BandCount>* previous = nullptr) noexcept;
     void configureLimiterTarget() noexcept;
     void startBandTransition(const std::array<float, BandCount>& gains) noexcept;
     int sampleRate_;

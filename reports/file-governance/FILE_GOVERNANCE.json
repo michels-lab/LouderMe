@@ -23,7 +23,7 @@
   },
   "finding_counts": {},
   "finding_total": 0,
-  "inventory_fingerprint": "e0504be590c5198ece8bf9b189ca316f18eb74ac45017fa77946bf1590ab1aa6",
+  "inventory_fingerprint": "0dc2219775ae35d09ac63d101b32a1eaf168497c3f38b9b9b89a8c4f3ae7006f",
   "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "files": [
     {
@@ -234,7 +234,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "a269f0d54554a7adc9838974ebbdeb599c8a703b"
+      "blob": "85df0a55d9312c370907c4fb888916581e9d7e43"
     },
     {
       "path": ".michelslab/project.yml",
@@ -276,7 +276,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "e41d4b0481fccd259354d1fc7d415e46f24a992f"
+      "blob": "8edd42c93f4ac468fac38c19b3fca90819fd8c54"
     },
     {
       "path": "README.md",
@@ -1452,7 +1452,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "e374a79e515afe7bc00ea392234cfb4dfe11ba97"
+      "blob": "a8efad70c59c99d09053b44c867c2a624574e053"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",
@@ -1480,7 +1480,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "22b804c4bb8ef972e09e8f63fe34d3dfea74b4b4"
+      "blob": "9e76a0bbb5aad77bac70ecd9e58180641078567a"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",

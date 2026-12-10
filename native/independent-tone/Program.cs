@@ -21,6 +21,19 @@ internal static class Program
         new("00000001-0000-0010-8000-00aa00389b71");
 
     internal const int Frequency = 440;
+    private static readonly int[] EqFrequencies = [60, 150, 400, 1000, 2500, 6000, 12000];
+    internal static int ParseFrequency(string[] args)
+    {
+        int index = Array.IndexOf(args, "--frequency-hz");
+        if (index < 0) return Frequency;
+        if (index != args.Length - 2 || args.Contains("--speaker-map") ||
+            !int.TryParse(args[index + 1], System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out int hz) ||
+            args[index + 1] != hz.ToString(System.Globalization.CultureInfo.InvariantCulture) ||
+            !EqFrequencies.Contains(hz))
+            throw new ArgumentException("Only the seven exact EQ frequencies are supported.");
+        return hz;
+    }
     internal const float Amplitude = 0.025f;
     internal const int DurationSeconds = 2;
     // Distinct integral-Hz speaker identities, never used in physical Boost A/B.
@@ -37,6 +50,7 @@ internal static class Program
                 TestDefaultSelection();
                 TestPlaybackCompletion();
                 TestFormatContinuity();
+                TestEqFrequencies();
                 return 0;
             }
             if (!args.Contains("--confirm-experimental") ||
@@ -47,8 +61,9 @@ internal static class Program
             bool useDefault = args.Contains("--expected-default-id");
             bool explicitId = args.Contains("--device-id");
             bool speakerMap = args.Contains("--speaker-map");
+            int frequency = ParseFrequency(args);
             if (useDefault == explicitId || (useDefault && speakerMap) ||
-                args.Length != (speakerMap ? 5 : 4) ||
+                args.Length != (speakerMap ? 5 : 4) + (frequency != Frequency ? 2 : 0) ||
                 args.Distinct(StringComparer.Ordinal).Count() != args.Length)
                 throw new ArgumentException("Use exactly one approved endpoint selection mode.");
             var index = Array.IndexOf(args, useDefault ? "--expected-default-id" : "--device-id");
@@ -91,7 +106,7 @@ internal static class Program
                 continuity.RequireSafe();
             }
             RequireRouteUnchanged();
-            var pcm = CreateTone(format, speakerMap);
+            var pcm = CreateTone(format, speakerMap, frequency);
             using var reader = new RawSourceWaveStream(
                 new MemoryStream(pcm, writable: false), format);
             // Keep the callback signal alive until playback has been disposed,
@@ -130,7 +145,7 @@ internal static class Program
                     $"channels={format.Channels}; virtual speaker mapping is verified only by the separate bridge.");
             else
                 Console.WriteLine(
-                    $"EXTERNAL_APP_TONE_FINISHED 440Hz frames={completedFrames} " +
+                    $"EXTERNAL_APP_TONE_FINISHED {frequency}Hz frames={completedFrames} " +
                     $"channels={format.Channels}; physical loopback is verified only by the separate bridge.");
             return 0;
         }
@@ -290,9 +305,17 @@ internal static class Program
     internal static byte[] CreateTone(WaveFormat format) =>
         CreateTone(format, speakerMap: false);
 
-    internal static byte[] CreateTone(WaveFormat format, bool speakerMap)
+    internal static byte[] CreateTone(WaveFormat format, bool speakerMap,
+        int frequency = Frequency)
     {
         ArgumentNullException.ThrowIfNull(format);
+        if (frequency != Frequency &&
+            (!EqFrequencies.Contains(frequency) || speakerMap || format.Channels is < 1 or > 2 ||
+             frequency >= format.SampleRate * 0.45))
+            throw new NotSupportedException("Selective EQ stimulus requires a supported mono/stereo frequency.");
+        // Five-second physical monitor includes silence. A quiet 0.035 FS
+        // EQ tone leaves enough measurable headroom after the -4 dB cut.
+        float amplitude = frequency == Frequency ? Amplitude : 0.035f;
         bool isPcm16 = format.BitsPerSample == 16 &&
             (format.Encoding == WaveFormatEncoding.Pcm ||
              format is WaveFormatExtensible e1 && e1.SubFormat == PcmSubtype);
@@ -333,10 +356,10 @@ internal static class Program
                 // Channel-map mode gives each Windows speaker position a
                 // different 440+53*n Hz signature. The default mode keeps
                 // every lane at 440 Hz for the existing physical Boost A/B.
-                float v = Amplitude * MathF.Sin(
-                    2f * MathF.PI *
-                    (speakerMap ? SpeakerFrequency(channel) : Frequency) *
-                    frame / format.SampleRate);
+                float v = (float)(amplitude * Math.Sin(
+                    2.0 * Math.PI *
+                    (speakerMap ? SpeakerFrequency(channel) : frequency) *
+                    frame / format.SampleRate));
                 var dest = pcm.AsSpan(frame * format.BlockAlign +
                     channel * (format.BitsPerSample / 8));
                 if (isFloat32)
@@ -359,6 +382,41 @@ internal static class Program
             }
         }
         return pcm;
+    }
+
+    private static void TestEqFrequencies()
+    {
+        var mix = WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);
+        foreach (int hz in EqFrequencies)
+        {
+            if (ParseFrequency(["--frequency-hz", hz.ToString()]) != hz)
+                throw new Exception("Frequency argument changed.");
+            var pcm = CreateTone(mix, false, hz);
+            double sine = 0, cosine = 0, other = 0;
+            int frames = pcm.Length / mix.BlockAlign;
+            for (int frame = 0; frame < frames; frame++)
+            {
+                float sample = BinaryPrimitives.ReadSingleLittleEndian(pcm.AsSpan(frame * mix.BlockAlign));
+                if (!float.IsFinite(sample) || Math.Abs(sample) > 0.0351)
+                    throw new Exception("EQ source peak exceeded bound.");
+                sine += sample * Math.Sin(2 * Math.PI * hz * frame / mix.SampleRate);
+                cosine += sample * Math.Cos(2 * Math.PI * hz * frame / mix.SampleRate);
+                other += sample * Math.Sin(2 * Math.PI * Frequency * frame / mix.SampleRate);
+            }
+            if (Math.Abs(2 * Math.Sqrt(sine*sine + cosine*cosine) / frames - 0.035) > 0.0001 ||
+                Math.Abs(2 * other / frames) > 0.0001)
+                throw new Exception("EQ stimulus frequency is not the independently requested one.");
+        }
+        foreach (string[] bad in new string[][] {
+            ["--frequency-hz", "440"], ["--frequency-hz", "060"], ["--frequency-hz", "123"],
+            ["--frequency-hz"], ["--speaker-map", "--frequency-hz", "60"],
+            ["--frequency-hz", "60", "--frequency-hz", "150"] })
+        {
+            try { ParseFrequency(bad); }
+            catch (ArgumentException) { continue; }
+            throw new Exception("Invalid EQ frequency CLI accepted.");
+        }
+        Console.WriteLine("PASS: seven independent selective-EQ frequencies, exact spectral projections and quiet peak.");
     }
 
     private static void TestSpeakerMap()

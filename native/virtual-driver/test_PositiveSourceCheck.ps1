@@ -124,3 +124,88 @@ Assert-Rejected -Reason 'overflowed counter' -BridgeOutput ($goodOut.Replace('re
 Assert-Rejected -Reason 'stale receipt before readiness' -BridgeOutput ($goodOut.Replace("EXTERNAL_SOURCE_READY`r`n", '').Replace('Physical LAB proof:',"EXTERNAL_SOURCE_READY`r`nPhysical LAB proof:"))
 if ($script:rejected -ne 53) { throw 'Explicit source negative-case counter changed unexpectedly.' }
 Write-Host 'PASS: independent OS-default source marker required; five adversarial scope/identity cases rejected.'
+
+
+# Real bridge wire is frequency-tagged. A fixture cannot move a 440 Hz PASS
+# into EQ, change a cut, drop a speaker or substitute an unrelated source.
+$eqOut = "EXTERNAL_EQ_CONFIGURATION frequencyHz=1000 bandHz=1000 cutDb=-4 routeSha256=" + ('a' * 64) + [Environment]::NewLine +
+  $goodOut.Replace('matched440=', 'matched1000=').Replace('440 Hz identity', '1000 Hz identity').Replace(
+    'PASS: LAB independent source', "EXTERNAL_EQ_LANES frequencyHz=1000 amplitudes=0.020000,0.020000" + [Environment]::NewLine + 'PASS: LAB independent source')
+$eqSource = $goodSource.Replace('440Hz','1000Hz')
+$eqArgs = @{ ExitCode=0; StdErr=''; SourceExitCode=0; SourceStdErr=''; SourceStdOut=$eqSource;
+  ExpectedFrequency=1000; ExpectedEqBand=1000; ExpectedCut=-4 }
+$eqRecord = Test-LouderMePositiveSourceRoute @eqArgs -StdOut $eqOut
+if ($eqRecord.physical_matched_amplitude -ne 0.02 -or $eqRecord.frequency_hz -ne 1000 -or
+    $eqRecord.physical_lane_amplitudes.Count -ne 2 -or $eqRecord.Contains('physical_matched440_amplitude')) {
+  throw 'Frequency-specific receipt misparsed.'
+}
+foreach ($badEq in @($eqOut.Replace('cutDb=-4','cutDb=0'),
+    $eqOut.Replace('matched1000=','matched440='), $eqOut.Replace('frequencyHz=1000 amplitudes','frequencyHz=60 amplitudes'),
+    $eqOut.Replace('0.020000,0.020000','0.020000,0.000000'),
+    $eqOut.Replace('EXTERNAL_EQ_CONFIGURATION','FAKE_CONFIGURATION'),
+    $eqOut.Replace('EXTERNAL_EQ_LANES','FAKE_LANES'),
+    ($eqOut + "EXTERNAL_EQ_LANES frequencyHz=1000 amplitudes=0.020000"))) {
+  $rejectedEq = $false
+  try { [void](Test-LouderMePositiveSourceRoute @eqArgs -StdOut $badEq) }
+  catch { $rejectedEq = $true }
+  if (-not $rejectedEq) { throw 'Invalid selective EQ wire accepted.' }
+}
+$session = '12345678-1234-1234-1234-123456789abc'
+function New-EqFixture([string]$Phase, [double]$Amplitude) {
+  $expected = Get-LouderMeEqPhase -Band 1000 -Phase $Phase
+  $record = [ordered]@{}
+  foreach ($key in $eqRecord.Keys) { $record[$key] = $eqRecord[$key] }
+  $record['status'] = 'PASS'
+  $record['session_id'] = $session
+  $record['boost_percent'] = 100
+  $record['eq_band_hz'] = 1000
+  $record['frequency_hz'] = $expected.Frequency
+  $record['eq_cut_db'] = $expected.Cut
+  $record['eq_phase'] = $Phase
+  $record['stimulus'] = 'separate Windows process'
+  $record['source_selection'] = 'explicit-virtual-endpoint'
+  $record['virtual_endpoint_sha256'] = 'b' * 64
+  $record['physical_endpoint_sha256'] = 'c' * 64
+  $record['bridge_binary_sha256'] = 'd' * 64
+  $record['source_binary_sha256'] = 'e' * 64
+  $record['general_third_party_audio_proven'] = $false
+  $record['acoustic_spl_proven'] = $false
+  $record['physical_matched_amplitude'] = $Amplitude
+  $record['physical_rms'] = $Amplitude / ([Math]::Sqrt(2) * 0.81)
+  $record['physical_lane_amplitudes'] = @($Amplitude,$Amplitude)
+  return ($record | ConvertTo-Json -Depth 6 | ConvertFrom-Json)
+}
+$reference = New-EqFixture 'target-dry' 0.020
+$phases = @{'target-dry' = (New-EqFixture 'target-dry' 0.020);
+  'target-cut' = (New-EqFixture 'target-cut' 0.0126);
+  'control-dry' = (New-EqFixture 'control-dry' 0.020);
+  'control-cut' = (New-EqFixture 'control-cut' 0.020);
+  'target-repeat' = (New-EqFixture 'target-repeat' 0.020)}
+$proof = Test-LouderMeIndependentEq -Records $phases -Band 1000 -GainReference $reference -Session $session
+if ([Math]::Abs($proof.target_ratio - 0.63) -gt 0.001 -or $proof.control_ratio -ne 1 -or $proof.dry_repeat_ratio -ne 1) {
+  throw 'Selective EQ A/B arithmetic incorrect.'
+}
+foreach ($mutation in @(
+    @{phase='target-cut'; key='eq_cut_db'; value=0},
+    @{phase='target-cut'; key='frequency_hz'; value=60},
+    @{phase='target-cut'; key='physical_lane_amplitudes'; value=@(0.02,0.0052)},
+    @{phase='control-cut'; key='physical_lane_amplitudes'; value=@(0.015,0.025)},
+    @{phase='target-repeat'; key='eq_route_sha256'; value=('f'*64)},
+    @{phase='target-repeat'; key='physical_monitor_frames'; value=96000},
+    @{phase='control-dry'; key='dropped_frames'; value=1},
+    @{phase='target-cut'; key='bridge_binary_sha256'; value=('f'*64)},
+    @{phase='target-cut'; key='transport_retained_frames'; value=5999},
+    @{phase='target-dry'; key='acoustic_spl_proven'; value=$true},
+    @{phase='target-repeat'; key='independent_source_frames'; value=96002}
+  )) {
+  $copy = ($phases | ConvertTo-Json -Depth 8 | ConvertFrom-Json -AsHashtable)
+  # Use actual JSON round trip to reproduce the persisted record.
+  $copy[$mutation.phase][$mutation.key] = $mutation.value
+  $bad = @{}
+  foreach ($key in $copy.Keys) { $bad[$key] = ($copy[$key] | ConvertTo-Json -Depth 8 | ConvertFrom-Json) }
+  $rejectedEq = $false
+  try { [void](Test-LouderMeIndependentEq -Records $bad -Band 1000 -GainReference $reference -Session $session) }
+  catch { $rejectedEq = $true }
+  if (-not $rejectedEq) { throw "Selective EQ comparison accepted $($mutation.key)." }
+}
+Write-Host 'PASS: independent selective EQ target cut, distant control, dry repeat, physical lane identity and persisted negative cases (no hardware).'

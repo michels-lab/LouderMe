@@ -18,13 +18,22 @@ param(
   [Parameter(Mandatory)][ValidateSet(100, 150)][int]$BoostPercent,
   [switch]$ExpectNoSource,
   [ValidateSet('before', 'after')][string]$ControlPhase = 'before',
-  [AllowEmptyString()][string]$ExpectedDefaultRoles = ''
+  [AllowEmptyString()][string]$ExpectedDefaultRoles = '',
+  [ValidateSet(0,60,150,400,1000,2500,6000,12000)][int]$EqBandHz = 0,
+  [ValidateSet('none','target-dry','target-cut','control-dry','control-cut','target-repeat')][string]$EqPhase = 'none'
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'LabEvidenceDirectory.ps1')
 . (Join-Path $PSScriptRoot 'LabProcessGuard.ps1')
 . (Join-Path $PSScriptRoot 'DefaultRenderGuard.ps1')
+. (Join-Path $PSScriptRoot 'PositiveSourceCheck.ps1')
+if (($EqBandHz -eq 0) -ne ($EqPhase -eq 'none') -or
+    ($EqBandHz -ne 0 -and ($ExpectNoSource -or $BoostPercent -ne 100))) {
+  throw 'Selective EQ requires a positive 100% probe with an exact phase and band.'
+}
+$eq = if ($EqBandHz) { Get-LouderMeEqPhase -Band $EqBandHz -Phase $EqPhase } else { $null }
+
 
 $vm = Get-CimInstance -ClassName Win32_ComputerSystem
 $who = "$($vm.Manufacturer) $($vm.Model)"
@@ -78,7 +87,8 @@ if (-not (Test-Path -LiteralPath (Join-Path $folder 'lab-session.lock') -PathTyp
 $recordFile = if ($ExpectNoSource) {
   Join-Path $folder "no-source-control-$ControlPhase.json"
 } else {
-  Join-Path $folder "independent-source-result-$BoostPercent.json"
+  if ($eq) { Join-Path $folder "independent-eq-$EqBandHz-$EqPhase.json" }
+  else { Join-Path $folder "independent-source-result-$BoostPercent.json" }
 }
 if (Test-Path -LiteralPath $recordFile) {
   throw "Refusing to overwrite stale LAB phase evidence: $recordFile"
@@ -93,6 +103,10 @@ try {
     '--confirm-experimental'
   )
   if ($ExpectedDefaultRoles) { $bridgeArgs += @('--expected-default-roles', $ExpectedDefaultRoles) }
+  if ($eq) {
+    $bridgeArgs += @('--frequency-hz', [string]$eq.Frequency, '--eq-test-band-hz', [string]$EqBandHz)
+    if ($eq.Cut) { $bridgeArgs += @('--eq-db', $eq.Gains) }
+  }
   $bridge = Start-LouderMeLabChild -Executable 'dotnet' -DeferStdOutDrain -Arguments $bridgeArgs
   # These are real lines from the separately running bridge; do not infer
   # readiness from a PID or from the presence of a Windows sound icon.
@@ -144,10 +158,12 @@ try {
   # Bridge pins the approved tuple before opening audio and latches route
   # changes. Avoid another process startup in the five-second audio window.
   $sourceSelection = if ($ExpectedDefaultRoles) { '--expected-default-id' } else { '--device-id' }
-  $source = Start-LouderMeLabChild -Executable 'dotnet' -Arguments @(
+  $sourceArgs = @(
     $IndependentToneDll, $sourceSelection, $VirtualEndpointId, '--external-app-source',
     '--confirm-experimental'
   )
+  if ($eq) { $sourceArgs += @('--frequency-hz', [string]$eq.Frequency) }
+  $source = Start-LouderMeLabChild -Executable 'dotnet' -Arguments $sourceArgs
   $sourceResult = Receive-LouderMeLabChildOutput -Child $source -TimeoutMs 6000
   $sourceOutput = $sourceResult.StdOut
   $sourceError = $sourceResult.StdErr
@@ -164,12 +180,16 @@ try {
   foreach ($endpoint in @($VirtualEndpointId, $PhysicalEndpointId)) {
     $all = $all.Replace($endpoint, '[REDACTED_ENDPOINT_ID]')
   }
-  Write-LouderMeLabTextOnce -Path (Join-Path $folder "independent-source-route-$BoostPercent.log") -Content $all
+  $logName = if ($eq) { "independent-eq-$EqBandHz-$EqPhase.log" } else { "independent-source-route-$BoostPercent.log" }
+  Write-LouderMeLabTextOnce -Path (Join-Path $folder $logName) -Content $all
   # Success banners alone are not proof. Require exactly one readiness,
   # separate-source completion, complete physical WASAPI frame counters,
   # coherent numeric 440 Hz identity, and zero dropped frames.
   . (Join-Path $PSScriptRoot 'PositiveSourceCheck.ps1')
-  $checked = Test-LouderMePositiveSourceRoute -ExitCode $bridgeResult.ExitCode `
+  $eqExpectation = if ($eq) {
+    @{ ExpectedFrequency = $eq.Frequency; ExpectedEqBand = $EqBandHz; ExpectedCut = $eq.Cut }
+  } else { @{} }
+  $checked = Test-LouderMePositiveSourceRoute @eqExpectation -ExitCode $bridgeResult.ExitCode `
     -StdOut $all -StdErr $bridgeStdErr -SourceExitCode $sourceResult.ExitCode `
     -SourceStdOut $sourceOutput -SourceStdErr $sourceError -ExpectedDefaultSourceHash $defaultSourceHash
   Assert-RequestedDefaultRoles
@@ -182,7 +202,6 @@ try {
     physical_endpoint_sha256 = $proofIdentity.physical_endpoint_sha256
     bridge_binary_sha256 = $proofIdentity.bridge_binary_sha256
     source_binary_sha256 = $proofIdentity.source_binary_sha256
-    physical_matched440_amplitude = $checked.physical_matched440_amplitude
     physical_coherence = $checked.physical_coherence
     physical_rms = $checked.physical_rms
     physical_peak = $checked.physical_peak
@@ -201,11 +220,18 @@ try {
     acoustic_spl_proven = $false
     source_selection = $(if ($ExpectedDefaultRoles) { 'windows-default-multimedia' } else { 'explicit-virtual-endpoint' })
   }
+  if ($eq) {
+    $result['eq_phase'] = $EqPhase
+    foreach ($field in @('physical_matched_amplitude','frequency_hz','eq_band_hz','eq_cut_db',
+                         'eq_route_sha256','physical_lane_amplitudes')) {
+      $result[$field] = $checked[$field]
+    }
+  } else { $result['physical_matched440_amplitude'] = $checked.physical_matched440_amplitude }
   if ($ExpectedDefaultRoles) {
     $result['default_render_roles'] = $ExpectedDefaultRoles
     $result['default_source_sha256'] = $defaultSourceHash
   }
-  Write-LouderMeLabJsonOnce -Path (Join-Path $folder "independent-source-result-$BoostPercent.json") -Record $result
+  Write-LouderMeLabJsonOnce -Path $recordFile -Record $result
   Write-Host 'PASS: independent Windows app process -> real installed virtual render -> own DSP -> physical WASAPI monitor.'
   Write-Warning 'NOT proof of production driver signing, universal third-party audio or acoustic SPL.'
 } finally {

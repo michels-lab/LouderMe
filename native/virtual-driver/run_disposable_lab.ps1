@@ -33,7 +33,8 @@ param(
   [string]$LabConsent,
   [string]$EvidenceDir = (Join-Path $PWD 'louderme-physical-lab-evidence'),
   [ValidateSet('I_WILL_MANUALLY_SELECT_AND_RESTORE_VM_DEFAULT_PLAYBACK')]
-  [string]$DefaultRouteConsent
+  [string]$DefaultRouteConsent,
+  [ValidateSet(0,60,150,400,1000,2500,6000,12000)][int]$IndependentEqBandHz = 0
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -49,6 +50,9 @@ $restoredDefaultRoles = ''
 $afterCleanupRoles = ''
 $defaultRouteArgs = @()
 $measurementDigests = $null
+$eqDigests = $null
+$eqProof = $null
+$eqNames = @()
 . (Join-Path $PSScriptRoot 'LabProcessGuard.ps1')
 
 # Run only from a separately trusted source checkout. The full kit digest,
@@ -328,12 +332,14 @@ try {
   function Invoke-IndependentPhysicalProbe {
     param([ValidateSet(100,150)][int]$BoostPercent,
           [switch]$ExpectNoSource,
-          [ValidateSet('before','after')][string]$ControlPhase = 'before')
+          [ValidateSet('before','after')][string]$ControlPhase = 'before',
+          [ValidateSet('none','target-dry','target-cut','control-dry','control-cut','target-repeat')][string]$EqPhase = 'none')
     $probeArgs = @('-BridgeDll', $BridgeDll, '-IndependentToneDll', $IndependentToneDll,
       '-VirtualEndpointId', $virtualId, '-PhysicalEndpointId', $PhysicalEndpointId,
       '-LabConsent', $LabConsent, '-EvidenceDir', $evidence, '-SessionId', $sessionId,
       '-BoostPercent', [string]$BoostPercent)
     if ($ExpectNoSource) { $probeArgs += @('-ExpectNoSource','-ControlPhase',$ControlPhase) }
+    if ($EqPhase -ne 'none') { $probeArgs += @('-EqBandHz',[string]$IndependentEqBandHz,'-EqPhase',$EqPhase) }
     $probeArgs += $defaultRouteArgs
     Invoke-LouderMeLabProbeScript -ScriptPath $separateProbe -Arguments $probeArgs -TimeoutMs 45000
   }
@@ -354,6 +360,18 @@ try {
   }
   Assert-LouderMeKitRuntime 'after both independent source probes'
   Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase 'after both independent source probes'
+  # Five genuinely independent source processes, on the same selected
+  # endpoints, exercise native selective EQ rather than another gain ratio.
+  if ($IndependentEqBandHz) {
+    foreach ($phase in @('target-dry','target-cut','control-dry','control-cut','target-repeat')) {
+      Assert-LouderMeKitRuntime "before independent EQ $phase"
+      Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase "before independent EQ $phase"
+      Invoke-IndependentPhysicalProbe -BoostPercent 100 -EqPhase $phase
+      $name = "independent-eq-$IndependentEqBandHz-$phase.json"
+      Require-File (Join-Path $evidence $name)
+      $eqNames += $name
+    }
+  }
   # The SAME real virtual and physical devices must reject silence again
   # after the sources exit, or 440Hz contamination makes the ratio suspect.
   Assert-LouderMeKitRuntime 'before final silence control'
@@ -374,6 +392,17 @@ try {
   $ratio = Test-LouderMeIndependentGain -EvidenceDir $evidence -ExpectedSessionId $sessionId -RequireVirtualProof -ExpectedDefaultRoles $approvedDefaultRoles
   if ($DefaultRouteConsent) {
     Assert-LouderMeLabEvidenceDigests -Expected $measurementDigests -Actual (Get-LouderMeLabEvidenceDigests -EvidenceDir $evidence -Names @(Get-LouderMeDefaultRouteEvidenceNames))
+  }
+  if ($IndependentEqBandHz) {
+    $eqNames += @('no-source-control-before.json','no-source-control-after.json','independent-source-result-100.json','independent-source-result-150.json')
+    $eqDigests = Get-LouderMeLabEvidenceDigests -EvidenceDir $evidence -Names $eqNames
+    $eqRecords = @{}
+    foreach ($phase in @('target-dry','target-cut','control-dry','control-cut','target-repeat')) {
+      $eqRecords[$phase] = Get-Content -LiteralPath (Join-Path $evidence "independent-eq-$IndependentEqBandHz-$phase.json") -Raw | ConvertFrom-Json
+    }
+    $reference = Get-Content -LiteralPath (Join-Path $evidence 'independent-source-result-100.json') -Raw | ConvertFrom-Json
+    $eqProof = Test-LouderMeIndependentEq -Records $eqRecords -Band $IndependentEqBandHz -GainReference $reference -Session $sessionId -ExpectedDefaultRoles $approvedDefaultRoles
+    Assert-LouderMeLabEvidenceDigests -Expected $eqDigests -Actual (Get-LouderMeLabEvidenceDigests -EvidenceDir $evidence -Names $eqNames)
   }
   Write-LouderMeLabTextOnce -Path (Join-Path $evidence 'independent-app-boost-ratio.txt') -Content ($ratio.ToString('F3', [Globalization.CultureInfo]::InvariantCulture) + [Environment]::NewLine)
   if ($operatorRoutePending) {
@@ -479,6 +508,18 @@ if ($DefaultRouteConsent) {
   Assert-LouderMeLabEvidenceDigests -Expected $measurementDigests -Actual (Get-LouderMeLabEvidenceDigests -EvidenceDir $evidence -Names @(Get-LouderMeDefaultRouteEvidenceNames))
   Write-LouderMeLabJsonOnce -Path (Join-Path $evidence 'default-route-session-proof.json') -Record $receipt
   Write-Host 'LAB_DEFAULT_SELECTED_MULTIMEDIA_SOURCE_100_150_GAIN=PASS; synthetic external Windows process, manual original roles restored; NOT universal third-party apps, EQ, or acoustic SPL.'
+}
+
+if ($IndependentEqBandHz) {
+  # Commit EQ evidence only after owned-device cleanup and original route
+  # restoration. No existing physical gain receipt is silently upgraded.
+  Assert-LouderMeLabEvidenceDigests -Expected $eqDigests -Actual (Get-LouderMeLabEvidenceDigests -EvidenceDir $evidence -Names $eqNames)
+  $eqProof['kit_sha256'] = $KitSha256
+  $eqProof['kit_source_sha'] = $KitSourceSha
+  $eqProof['kit_run_id'] = $KitRunId
+  $eqProof['evidence_sha256'] = Get-LouderMeLabEvidenceDigests -EvidenceDir $evidence -Names ($eqNames + @('default-render-identity-after-cleanup.txt','lab-input-integrity-after-cleanup.txt','kit-provenance-after-cleanup.txt'))
+  Write-LouderMeLabJsonOnce -Path (Join-Path $evidence "independent-eq-$IndependentEqBandHz-proof.json") -Record $eqProof
+  Write-Host "LAB_ROUTE_INDEPENDENT_APP_SELECTIVE_EQ=PASS bandHz=$IndependentEqBandHz; physical WASAPI loopback, NOT acoustic SPL."
 }
 
 Write-Host (("LAB_ROUTE_INDEPENDENT_APP_100_150_GAIN=PASS ratio={0:F3}; " +

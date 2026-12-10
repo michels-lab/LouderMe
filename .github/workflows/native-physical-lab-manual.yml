@@ -63,6 +63,11 @@ on:
         description: "Exact physical playback ID from --list-devices INSIDE that VM"
         required: true
         type: string
+      independent_eq_band_hz:
+        description: "Independent app selective EQ band (0 skips; mono/stereo required for EQ)"
+        type: choice
+        default: '1000'
+        options: ['0', '60', '150', '400', '1000', '2500', '6000', '12000']
 
 permissions:
   contents: read
@@ -102,6 +107,7 @@ jobs:
           LAB_BRIDGE: ${{ inputs.bridge_dll }}
           LAB_APP_TONE: ${{ inputs.independent_tone_dll }}
           LAB_PHYSICAL: ${{ inputs.physical_endpoint_id }}
+          LAB_EQ_BAND: ${{ inputs.independent_eq_band_hz }}
         run: |
           $ErrorActionPreference = 'Stop'
           $arguments = @(
@@ -111,6 +117,7 @@ jobs:
             '-BridgeDll', $env:LAB_BRIDGE,
             '-IndependentToneDll', $env:LAB_APP_TONE,
             '-PhysicalEndpointId', $env:LAB_PHYSICAL,
+            '-IndependentEqBandHz', $env:LAB_EQ_BAND,
             '-UnsignedLabZip', $env:LAB_ORIGINAL_WDK_ZIP,
             '-UnsignedLabSha256', $env:LAB_ORIGINAL_WDK_SHA256,
             '-KitZip', $env:LAB_KIT_ZIP,

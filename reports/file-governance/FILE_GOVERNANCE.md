@@ -5,7 +5,7 @@ No file is auto-deleted or declared unused.
 
 ## Coverage
 
-Tracked: 431; classified: 426; readable documents: 146; above read cap: 1; findings: 1.
+Tracked: 432; classified: 427; readable documents: 147; above read cap: 1; findings: 0.
 
 ## File roles
 
@@ -16,7 +16,7 @@ Tracked: 431; classified: 426; readable documents: 146; above read cap: 1; findi
 | bitacora | 2 |
 | build_script | 7 |
 | config | 23 |
-| document | 138 |
+| document | 139 |
 | index | 7 |
 | installer_metadata | 1 |
 | license | 1 |
@@ -27,7 +27,6 @@ Tracked: 431; classified: 426; readable documents: 146; above read cap: 1; findi
 
 ## Findings (human review required)
 
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 2 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/DesktopAudioSettings.cs, desktop/src/LouderMeDesktop/MainForm.cs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 57488330186a152f)
 
 Complete path → purpose/role/certainty list lives in FILE_GOVERNANCE.json. SUMMARY.json has counts only for master polling.
 A dated file, duplicate, or suspicious name is an **investigation candidate**, not unwanted material.

@@ -21,12 +21,10 @@
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1
-  },
-  "finding_total": 1,
-  "inventory_fingerprint": "96e33eba989287e427168881450a8c89e70ac2389199ca462e571e3250f74681",
-  "evidence_fingerprint": "7b70bef6789da6251be03c4fe2bed01da2a7ba8fdb4544c6d21610ff5931803f",
+  "finding_counts": {},
+  "finding_total": 0,
+  "inventory_fingerprint": "a3ed2efb96c8fd02e2357d763c956e169f98e852c92b141f38f8e84d6fa62511",
+  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "files": [
     {
       "path": ".gitattributes",
@@ -236,7 +234,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "a9145d3edc76315acb97ce89e8b61febe45b6503"
+      "blob": "1b6c6b9e5b3504cf1820269113ff74a383351515"
     },
     {
       "path": ".michelslab/project.yml",
@@ -278,7 +276,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "f8c4a4356128ddac0d134b7169e7535e94f21ddd"
+      "blob": "cd679fffd9f500380021e1f8934e4b871969a773"
     },
     {
       "path": "README.md",
@@ -1454,7 +1452,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "4ce72e55694b9b21445643db245a9bea62d089e1"
+      "blob": "0fb1dfb495a2347565a4dde3bcf19206d8738060"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",
@@ -1482,7 +1480,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "5bc0004dc19b389710049055055fae640c39e9bd"
+      "blob": "dfcc0c8a97bb19c86d788fc7285d6f655df140d3"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -3004,17 +3002,7 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [
-    {
-      "id": "1d04818f4f519bba",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "PROJECT_LOG.md",
-      "observation": "23 implementation/config paths changed since this log's last commit; examples: .github/workflows/native-physical-lab-manual.yml, desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs, desktop/src/LouderMeDesktop/DesktopUpdateSession.cs, desktop/src/LouderMeDesktop/EmbeddedNativeBridge.cs, desktop/src/LouderMeDesktop/LouderMeDesktop.csproj, desktop/src/LouderMeDesktop/MainForm.cs",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    }
-  ],
+  "findings": [],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

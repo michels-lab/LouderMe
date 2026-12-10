@@ -300,6 +300,24 @@ internal static class Program
             bool proveExternalAppRoute = args.Contains("--probe-app-route");
             bool ownTone = args.Contains("--probe-route");
             bool provePhysicalRoute = ownTone || proveExternalAppRoute;
+            var frequencyText = GetArg(args, "--frequency-hz");
+            var bandText = GetArg(args, "--eq-test-band-hz");
+            int monitorFrequency = LoopbackToneVerifier.FrequencyHz;
+            int eqTestBand = 0;
+            if (args.Contains("--frequency-hz") || args.Contains("--eq-test-band-hz"))
+            {
+                if (!proveExternalAppRoute || frequencyText is null || bandText is null ||
+                    !int.TryParse(frequencyText, out monitorFrequency) ||
+                    !int.TryParse(bandText, out eqTestBand) ||
+                    frequencyText != monitorFrequency.ToString(System.Globalization.CultureInfo.InvariantCulture) ||
+                    bandText != eqTestBand.ToString(System.Globalization.CultureInfo.InvariantCulture) ||
+                    !DirectPhysicalEqComparison.IsLabFrequency(eqTestBand) || eqTestBand == 440 ||
+                    (monitorFrequency != eqTestBand &&
+                     monitorFrequency != DirectPhysicalEqComparison.ControlFor(eqTestBand)) ||
+                    args.Count(x => x == "--frequency-hz") != 1 ||
+                    args.Count(x => x == "--eq-test-band-hz") != 1)
+                    throw new ArgumentException("Selective EQ proof requires an exact external target or control frequency.");
+            }
             if (ownTone && proveExternalAppRoute)
                 throw new ArgumentException("Select exactly one source stimulus for lab proof.");
             if (!args.Contains("--confirm-experimental") ||
@@ -425,6 +443,15 @@ internal static class Program
                         throw new ArgumentException("EQ gains must be finite values from -10 to +10 dB.");
                 }
             }
+            if (eqTestBand != 0)
+            {
+                if (boost != 100 || inputFormat.Channels is < 1 or > 2 ||
+                    outputFormat.Channels is < 1 or > 2 ||
+                    monitorFrequency >= Math.Min(inputFormat.SampleRate, outputFormat.SampleRate) * 0.45 ||
+                    (eqText is not null && !eqGains.SequenceEqual(DirectPhysicalEqComparison.CutFor(eqTestBand))))
+                    throw new ArgumentException("Selective EQ proof requires 100% gain, mono/stereo and a flat or exact -4 dB band cut.");
+                Console.WriteLine($"EXTERNAL_EQ_CONFIGURATION frequencyHz={monitorFrequency} bandHz={eqTestBand} cutDb={(eqText is null ? 0 : -4)}");
+            }
             engine.ConfigureEqualizer(eqText is not null, eqGains);
             var liveControlQueue = new DspControlMailbox();
             using var playback = new WasapiOut(physical, AudioClientShareMode.Shared, true, 75);
@@ -480,7 +507,8 @@ internal static class Program
                 var floatMonitor = WaveFormat.CreateIeeeFloatWaveFormat(
                     recordedFormat.SampleRate, recordedFormat.Channels);
                 monitorDecoder = new PcmFormatAdapter(recordedFormat, floatMonitor);
-                monitorVerifier = new LoopbackToneVerifier(floatMonitor);
+                monitorVerifier = new LoopbackToneVerifier(floatMonitor,
+                    requireEverySpeakerLane: eqTestBand != 0, frequencyHz: monitorFrequency);
                 int maxMonitorFrames = checked(recordedFormat.SampleRate / 2 + 16);
                 var monitorScratch = new byte[checked(maxMonitorFrames *
                     recordedFormat.Channels * sizeof(float))];
@@ -903,7 +931,7 @@ internal static class Program
                 Console.WriteLine(
                     $"Physical LAB proof: frames={physicalProof.Frames} " +
                     $"RMS={physicalProof.Rms:F5} peak={physicalProof.Peak:F5} " +
-                    $"matched440={physicalProof.Matched440Amplitude:F5} " +
+                    $"matched{monitorFrequency}={physicalProof.MatchedAmplitude:F5} " +
                     $"coherence={physicalProof.Coherence:F3} " +
                     $"virtualProcessed={Interlocked.Read(ref processedFrames)} " +
                     $"physicalQueued={Interlocked.Read(ref outputFrames)} " +
@@ -924,9 +952,16 @@ internal static class Program
                         "No native global sound proof.");
                     return 4;
                 }
+                if (eqTestBand != 0)
+                {
+                    var lanes = physicalProof.LaneMatchedAmplitudes
+                        ?? throw new InvalidDataException("Selective EQ requires every physical speaker lane.");
+                    Console.WriteLine("EXTERNAL_EQ_LANES frequencyHz=" + monitorFrequency + " amplitudes=" +
+                        string.Join(",", lanes.Select(v => v.ToString("F6", System.Globalization.CultureInfo.InvariantCulture))));
+                }
                 Console.WriteLine(proveExternalAppRoute
                     ? "PASS: LAB independent source Windows process -> selected virtual endpoint -> " +
-                      "own C++ DSP -> separate physical WASAPI loopback 440 Hz identity. " +
+                      $"own C++ DSP -> separate physical WASAPI loopback {monitorFrequency} Hz identity. " +
                       "NOT general third-party/default-app audio proof or acoustic loudness."
                     : "PASS: isolated LAB 440 Hz virtual→native DSP→physical loopback route. " +
                       "This does NOT certify sound pressure, end-user audibility, " +

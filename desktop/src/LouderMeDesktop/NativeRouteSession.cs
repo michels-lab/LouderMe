@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text;
 using NAudio.CoreAudioApi;
 using LouderMeAudioBridge;
 
@@ -205,6 +206,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
         if (!invalidEqRejected) throw new InvalidOperationException("Invalid native EQ command accepted.");
         OwnedBridgeShutdown.RunSelfTests();
         NativeRouteTransportReceipt.RunSelfTests();
+        RunPipeLifecycleSelfTests();
     }
 
     private static string BuildBoostCommand(int percent)
@@ -317,10 +319,12 @@ internal sealed class NativeRouteSession : IAsyncDisposable
                 _stderrDrain = DrainAsync(child.StandardError, _ => { }, null);
                 await started.Task.WaitAsync(TimeSpan.FromSeconds(12), cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
-                if (child.HasExited)
-                    throw new InvalidOperationException("Native bridge exited before a stable session.");
+                if (child.HasExited || _stdoutDrain.IsCompleted || _stderrDrain.IsCompleted)
+                    throw new InvalidOperationException("Native bridge exited or lost its owned output pipes before a stable session.");
                 _legacyApo.RequireNativeNeutralRoute();
                 _ = ObserveExitAsync(child, epoch);
+                _ = ObservePipeClosureAsync(child, epoch, _stdoutDrain);
+                _ = ObservePipeClosureAsync(child, epoch, _stderrDrain);
                 _ = WatchLegacyRouteAsync(child, epoch);
             }
             catch
@@ -347,17 +351,50 @@ internal sealed class NativeRouteSession : IAsyncDisposable
             {
                 if (ReferenceEquals(_process, child) && SessionEpoch == epoch)
                 {
-                    ReleaseLegacyNeutralLease(); // actual owned exit observed
-                    FailPendingReceipt(new IOException(
-                        "Native bridge exited before processed PCM confirmed the command."));
-                    StatusChanged?.Invoke(child.ExitCode == 76
+                    // Reap on confirmed natural exit. Do not require another
+                    // Stop click to collect the final owned transport receipt.
+                    int exitCode = child.ExitCode;
+                    await StopOwnedAsync();
+                    StatusChanged?.Invoke(exitCode == 76
                         ? "Windows route changed. Bridge exited; confirm the route again before restarting."
-                        : "Native bridge exited (code " + child.ExitCode + "). No automatic reassignment or restart.", epoch);
+                        : "Native bridge exited (code " + exitCode + "). No automatic reassignment or restart.", SessionEpoch);
                 }
             }
             finally { _lifecycleGate.Release(); }
         }
         catch (InvalidOperationException) { }
+    }
+
+    // Unexpected EOF, read failure or malformed framing while the child
+    // is alive invalidates the owned route. A stale watcher cannot stop a
+    // replacement session; an ordinary child exit is reaped separately.
+    internal static bool ShouldStopForPipeEnd(long epoch, long currentEpoch,
+        bool sameChild, bool stillRunning, bool stopping) =>
+        epoch == currentEpoch && sameChild && stillRunning && !stopping;
+
+    private async Task ObservePipeClosureAsync(Process child, long epoch, Task pipe)
+    {
+        try { await pipe; }
+        catch (Exception) { /* A failed pipe is handled like unexpected EOF. */ }
+        await _lifecycleGate.WaitAsync();
+        try
+        {
+            if (!ShouldStopForPipeEnd(epoch, SessionEpoch,
+                ReferenceEquals(_process, child), IsRunning, _shutdownUnconfirmed))
+                return;
+            try
+            {
+                await StopOwnedAsync();
+                StatusChanged?.Invoke(
+                    "Native route stopped: an owned bridge output channel closed or became invalid.", SessionEpoch);
+            }
+            catch
+            {
+                StatusChanged?.Invoke(
+                    "Native bridge output channel lost; exit NOT confirmed. Retry Stop.", SessionEpoch);
+            }
+        }
+        finally { _lifecycleGate.Release(); }
     }
 
     // Handles prevent writes to existing neutral files. If APO was absent at
@@ -423,22 +460,116 @@ internal sealed class NativeRouteSession : IAsyncDisposable
         }
     }
 
+    private const int MaximumPipeLineChars = 8192;
+
+    // ReadLineAsync has no maximum. Bound protocol framing before allocating
+    // an arbitrary string, and never publish a truncated final receipt.
+    internal static async Task ReadBoundedLinesAsync(TextReader reader, Action<string> onLine)
+    {
+        var buffer = new char[1024];
+        var line = new StringBuilder();
+        while (true)
+        {
+            int count = await reader.ReadAsync(buffer.AsMemory());
+            if (count == 0)
+            {
+                if (line.Length != 0)
+                    throw new InvalidDataException("Native bridge closed with a truncated protocol line.");
+                return;
+            }
+            for (int i = 0; i < count; i++)
+            {
+                char ch = buffer[i];
+                if (ch == '\n')
+                {
+                    if (line.Length > 0 && line[line.Length - 1] == '\r') line.Length--;
+                    onLine(line.ToString());
+                    line.Clear();
+                }
+                else
+                {
+                    if (line.Length == MaximumPipeLineChars)
+                        throw new InvalidDataException("Native bridge output exceeded its protocol line limit.");
+                    line.Append(ch);
+                }
+            }
+        }
+    }
+
     private static async Task DrainAsync(
-        StreamReader reader, Action<string> onLine,
+        TextReader reader, Action<string> onLine,
         TaskCompletionSource<bool>? started)
     {
         try
         {
-            string? line;
-            while ((line = await reader.ReadLineAsync()) is not null)
-                onLine(line);
+            await ReadBoundedLinesAsync(reader, onLine);
             started?.TrySetException(new IOException(
                 "Native bridge closed before WASAPI streams started."));
         }
-        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        catch (Exception ex)
         {
             started?.TrySetException(new IOException("Native bridge output closed.", ex));
+            throw; // preserve failure for owned route and final receipt
         }
+    }
+
+    // Actual exit is authoritative for ownership. A failed/blocked reader
+    // invalidates evidence but must never prevent reaping that exited child.
+    internal static async Task<bool> FinishDrainAsync(Task? pipe, TimeSpan timeout)
+    {
+        if (pipe is null) return false;
+        try { await pipe.WaitAsync(timeout); return true; }
+        catch (Exception) { return false; }
+    }
+
+    private static void RunPipeLifecycleSelfTests()
+    {
+        var lines = new List<string>();
+        ReadBoundedLinesAsync(new StringReader("ready\r\n\n" +
+            new string('a', 2048) + "\nfinal\n"), lines.Add).GetAwaiter().GetResult();
+        if (lines.Count != 4 || lines[0] != "ready" || lines[1] != "" ||
+            lines[2].Length != 2048 || lines[3] != "final")
+            throw new InvalidOperationException("Native bridge split/CRLF protocol lines were corrupted.");
+        lines.Clear();
+        ReadBoundedLinesAsync(new StringReader(new string('b', MaximumPipeLineChars) + "\n"),
+            lines.Add).GetAwaiter().GetResult();
+        if (lines.Count != 1 || lines[0].Length != MaximumPipeLineChars)
+            throw new InvalidOperationException("Exact bounded native line rejected.");
+        foreach (string malformed in new[] {
+            new string('a', MaximumPipeLineChars + 1) + "\n",
+            "NATIVE_CONTROL_APPLIED id=17", "NATIVE_PCM_TRANSPORT_RECEIPT queued=1"
+        })
+        {
+            lines.Clear();
+            try
+            {
+                ReadBoundedLinesAsync(new StringReader(malformed), lines.Add).GetAwaiter().GetResult();
+                throw new InvalidOperationException("Oversized or truncated protocol line was accepted.");
+            }
+            catch (InvalidDataException) { }
+            if (lines.Count != 0)
+                throw new InvalidOperationException("Incomplete native output was published.");
+        }
+        var ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task failed = DrainAsync(new StringReader("ready\n"),
+            _ => throw new InvalidOperationException("synthetic observer failure"), ready);
+        var limit = TimeSpan.FromSeconds(1);
+        if (FinishDrainAsync(failed, limit).GetAwaiter().GetResult() ||
+            FinishDrainAsync(ready.Task, limit).GetAwaiter().GetResult() ||
+            !FinishDrainAsync(Task.CompletedTask, limit).GetAwaiter().GetResult() ||
+            FinishDrainAsync(null, limit).GetAwaiter().GetResult())
+            throw new InvalidOperationException("Faulted native pipe falsely certified clean completion.");
+        var retained = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (FinishDrainAsync(retained.Task, TimeSpan.FromMilliseconds(10)).GetAwaiter().GetResult())
+            throw new InvalidOperationException("Unclosed pipe was certified.");
+        retained.SetResult(true);
+        if (!ShouldStopForPipeEnd(5, 5, true, true, false) ||
+            ShouldStopForPipeEnd(4, 5, true, true, false) ||
+            ShouldStopForPipeEnd(5, 5, false, true, false) ||
+            ShouldStopForPipeEnd(5, 5, true, false, false) ||
+            ShouldStopForPipeEnd(5, 5, true, true, true))
+            throw new InvalidOperationException("Pipe failure could escape or stop a different native session.");
+        Console.WriteLine("PASS: bounded native pipe framing, truncated receipt rejection, live pipe loss ownership and fault-tolerant final drain.");
     }
 
     internal Task SetBoostAsync(int percent) =>
@@ -568,14 +699,13 @@ internal sealed class NativeRouteSession : IAsyncDisposable
                     timeout => child.WaitForExitAsync().WaitAsync(timeout),
                     () => child.Kill(entireProcessTree: true));
                 LastExitCode = child.ExitCode;
-                // Exit by itself does not prove the final stdout receipt
-                // reached the UI. Drain the owned pipe with a bound.
-                if (_stdoutDrain is not null)
-                {
-                    try { await _stdoutDrain.WaitAsync(TimeSpan.FromSeconds(2)); }
-                    catch (Exception ex) when (ex is TimeoutException or IOException) { }
-                }
-                LastTransportReceipt = _childReceipt?.Task.IsCompletedSuccessfully == true
+                // Confirm both owned output pipes finished normally before
+                // accepting final PCM evidence, but always reap actual exit.
+                bool[] drained = await Task.WhenAll(
+                    FinishDrainAsync(_stdoutDrain, TimeSpan.FromSeconds(2)),
+                    FinishDrainAsync(_stderrDrain, TimeSpan.FromSeconds(2)));
+                LastTransportReceipt = drained.All(x => x) &&
+                    _childReceipt?.Task.IsCompletedSuccessfully == true
                     ? _childReceipt.Task.Result : null;
             }
             catch
@@ -586,6 +716,8 @@ internal sealed class NativeRouteSession : IAsyncDisposable
 
             _process = null;
             _childReceipt = null;
+            _stdoutDrain = null;
+            _stderrDrain = null;
             _shutdownUnconfirmed = false;
             ReleaseLegacyNeutralLease();
             child.Dispose();

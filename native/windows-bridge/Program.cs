@@ -493,13 +493,8 @@ internal static class Program
             engine.ConfigureEqualizer(eqText is not null, eqGains);
             var liveControlQueue = new DspControlMailbox();
             using var playback = new WasapiOut(physical, AudioClientShareMode.Shared, true, 75);
-            var buffer = new BufferedWaveProvider(outputFormat, TimeSpan.FromMilliseconds(250))
-            {
-                DiscardOnBufferOverflow = false,
-                ReadFully = false
-            };
-            var playbackReader = new MonitoredRenderBuffer(buffer, () => pcmGate.IsOpen);
-            var queueRecovery = new AudioQueueRecovery();
+            var playbackReader = new MonitoredRenderBuffer(
+                outputFormat, TimeSpan.FromMilliseconds(250), () => pcmGate.IsOpen);
             // Console-only watchdog: detect a nominally Playing render path
             // that stopped consuming real, already buffered PCM.
             var renderProgressWatchdog = new RenderProgressWatchdog();
@@ -593,11 +588,7 @@ internal static class Program
             }
 
             long processedFrames = 0;
-            long outputFrames = 0;
             long droppedFrames = 0;
-            long flushedOutputFrames = 0;
-            long queueResets = 0;
-            long overflowPackets = 0;
             Exception? callbackError = null;
             capture.RecordingStopped += (_, e) =>
             {
@@ -626,37 +617,15 @@ internal static class Program
                     int convertedLength = adapter.EncodeInto(
                         decodedScratch, decodedLength, outputScratch);
                     if (convertedLength == 0) return;
-                    if (convertedLength > buffer.BufferLength)
-                        throw new InvalidDataException(
-                            "One PCM packet is larger than the entire output queue.");
-                    if (buffer.BufferLength - buffer.BufferedBytes < convertedLength)
+                    var admission = playbackReader.Enqueue(outputScratch.AsSpan(0, convertedLength),
+                        Stopwatch.GetTimestamp());
+                    if (admission == MonitoredRenderBuffer.Admission.Closed) return;
+                    if (admission == MonitoredRenderBuffer.Admission.Dropped)
                     {
-                        Interlocked.Increment(ref overflowPackets);
-                        switch (queueRecovery.OnOverflow(Stopwatch.GetTimestamp()))
-                        {
-                            case AudioQueueRecovery.Action.DropNewest:
-                                Interlocked.Add(ref droppedFrames, sourceFrames);
-                                return;
-                            case AudioQueueRecovery.Action.FlushStaleAndAccept:
-                                // Discard stale PCM only after repeated loss,
-                                // never let a full queue delay sound forever.
-                                // Flushes are bounded; further storms stop
-                                // the session and optionally reconnect.
-                                Interlocked.Add(ref flushedOutputFrames,
-                                    buffer.BufferedBytes / outputFormat.BlockAlign);
-                                buffer.ClearBuffer();
-                                Interlocked.Increment(ref queueResets);
-                                break;
-                            case AudioQueueRecovery.Action.AbortRoute:
-                                throw new AudioRouteRecoverableException(
-                                    "Output queue overflow persisted despite bounded resets.");
-                        }
+                        Interlocked.Add(ref droppedFrames, sourceFrames);
+                        return;
                     }
-                    if (!pcmGate.IsOpen) return;
-                    buffer.AddSamples(outputScratch, 0, convertedLength);
-                    queueRecovery.OnHealthyWrite();
                     Interlocked.Add(ref processedFrames, sourceFrames);
-                    Interlocked.Add(ref outputFrames, convertedLength / outputFormat.BlockAlign);
                     if (pcmGate.IsOpen) liveControlQueue.ConfirmPacketQueued();
                 }
                 catch (Exception error)
@@ -874,18 +843,16 @@ internal static class Program
                     // ppm faster/slower than the capture endpoint. Steer the
                     // output frame count gradually based on queue occupancy.
                     // Allow startup to settle before applying feedback.
-                    double queuedMs = buffer.BufferedDuration.TotalMilliseconds;
+                    var queue = playbackReader.Observe();
+                    double queuedMs = queue.Retained * 1000.0 / outputFormat.SampleRate;
                     if (renderProgressWatchdog.Observe(
-                        Stopwatch.GetTimestamp(),
-                        Interlocked.Read(ref outputFrames),
-                        playbackReader.PayloadFramesRead,
-                        buffer.BufferedBytes / outputFormat.BlockAlign,
-                        outputFormat.SampleRate))
+                        Stopwatch.GetTimestamp(), queue.Enqueued, queue.Submitted,
+                        queue.Retained, outputFormat.SampleRate))
                         throw new AudioRouteRecoverableException(
                             "Physical render callbacks stalled or made insufficient progress with queued PCM; " +
                             "release both selected endpoints instead of hiding a stalled route.");
                     double correctionPpm = 0;
-                    long currentResets = Interlocked.Read(ref queueResets);
+                    long currentResets = queue.Resets;
                     if (currentResets != lastObservedQueueResets)
                     {
                         clockController.Reset();
@@ -903,18 +870,18 @@ internal static class Program
                         var timing = processingTelemetry.Read();
                         Console.WriteLine(
                             $"sourceFrames={Interlocked.Read(ref processedFrames)} " +
-                            $"queuedPhysicalFrames={Interlocked.Read(ref outputFrames)} " +
-                            $"renderConsumedFrames={playbackReader.PayloadFramesRead} " +
+                            $"queuedPhysicalFrames={queue.Enqueued} " +
+                            $"renderConsumedFrames={queue.Submitted} " +
                             $"droppedSourceFrames={Interlocked.Read(ref droppedFrames)} " +
                             $"queuedAudio={queuedMs:F1}ms (NOT acoustic latency) " +
                             $"clockCorrection={correctionPpm:+0.0;-0.0;0.0}ppm " +
                             $"callbackWorkToAudio={timing.WorkToAudioPercent:F1}% " +
                             $"worstCallback={timing.WorstWorkMs:F2}ms " +
                             $"overBudgetCallbacks={timing.OverBudgetChunks} " +
-                            $"starvedRenderReads={playbackReader.ReadsWithInsufficientPcm} " +
-                            $"overflows={Interlocked.Read(ref overflowPackets)} " +
+                            $"starvedRenderReads={queue.Starved} " +
+                            $"overflows={queue.Overflows} " +
                             $"queueResets={currentResets} " +
-                            $"flushSnapshotEstimate={Interlocked.Read(ref flushedOutputFrames)} " +
+                            $"flushedOutputFrames={queue.Flushed} " +
                             $"liveCommandsPublished={liveControlQueue.Published} " +
                             $"liveCommandsApplied={liveControlQueue.Applied} " +
                             $"liveCommandsSuperseded={liveControlQueue.Superseded}");
@@ -951,13 +918,10 @@ internal static class Program
             VerifyPnpRoute();
             routeGuard.CheckFormat(formatEpoch, source.AudioClient.MixFormat, physical.AudioClient.MixFormat);
             eqRouteFence?.Verify();
-            int remainingBytes = buffer.BufferedBytes;
-            if (remainingBytes % outputFormat.BlockAlign != 0)
-                throw new InvalidDataException("Stopped render queue has a partial PCM frame.");
+            var finalQueue = playbackReader.Observe();
             var transport = PcmTransportReceipt.Validate(
-                Interlocked.Read(ref outputFrames), playbackReader.PayloadFramesRead,
-                playbackReader.SuppressedPayloadFrames, remainingBytes / outputFormat.BlockAlign,
-                Interlocked.Read(ref queueResets));
+                finalQueue.Enqueued, finalQueue.Submitted, finalQueue.Suppressed,
+                finalQueue.Retained, finalQueue.Flushed, finalQueue.Resets);
             Console.WriteLine($"NATIVE_PCM_TRANSPORT_RECEIPT queued={transport.Enqueued} " +
                 $"submitted={transport.Submitted} suppressed={transport.Suppressed} " +
                 $"retained={transport.Retained} flushed={transport.Flushed}");
@@ -978,16 +942,16 @@ internal static class Program
                     $"matched{monitorFrequency}={physicalProof.MatchedAmplitude:F5} " +
                     $"coherence={physicalProof.Coherence:F3} " +
                     $"virtualProcessed={Interlocked.Read(ref processedFrames)} " +
-                    $"physicalQueued={Interlocked.Read(ref outputFrames)} " +
-                    $"renderConsumed={playbackReader.PayloadFramesRead} " +
-                    $"starvedRenderReads={playbackReader.ReadsWithInsufficientPcm} " +
+                    $"physicalQueued={finalQueue.Enqueued} " +
+                    $"renderConsumed={finalQueue.Submitted} " +
+                    $"starvedRenderReads={finalQueue.Starved} " +
                     $"dropped={Interlocked.Read(ref droppedFrames)}");
                 if (!physicalProof.Passed ||
                     Interlocked.Read(ref processedFrames) < inputFormat.SampleRate ||
-                    playbackReader.PayloadFramesRead < outputFormat.SampleRate ||
-                    playbackReader.PayloadFramesRead > Interlocked.Read(ref outputFrames) ||
+                    finalQueue.Submitted < outputFormat.SampleRate ||
+                    finalQueue.Submitted > finalQueue.Enqueued ||
                     Interlocked.Read(ref droppedFrames) != 0 ||
-                    Interlocked.Read(ref queueResets) != 0)
+                    finalQueue.Resets != 0 || finalQueue.Suppressed != 0)
                 {
                     Console.Error.WriteLine(
                         "FAIL: no matching lab tone reached the physical render loopback " +

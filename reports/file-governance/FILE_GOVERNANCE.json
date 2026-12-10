@@ -23,7 +23,7 @@
   },
   "finding_counts": {},
   "finding_total": 0,
-  "inventory_fingerprint": "af93e03eaf2e712fdc95eac46f12a37381bd78a216d4b1a4e0c0aceb0313686e",
+  "inventory_fingerprint": "141ca1e9524f60168e8833ddd87d313fa90c2f1734da66598ea89504e6cc7e58",
   "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "files": [
     {
@@ -234,7 +234,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "72a2d67cd513447ff29e2b4b001d666f857054a2"
+      "blob": "9a62ebef02c110a7347d45e9f768ba088b9ceef6"
     },
     {
       "path": ".michelslab/project.yml",
@@ -276,14 +276,14 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "5cd6fc32e6b27468fd0d9481fc981db4c1341e74"
+      "blob": "80a6a7454293be0f8cb1c57f2e83774fa74522aa"
     },
     {
       "path": "README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "19a12825ab676331ab3f3ddd6918b0e42cd47036"
+      "blob": "3a3fff391f74116856b29b10da648ca25e0abd93"
     },
     {
       "path": "app/build.gradle.kts",
@@ -1473,7 +1473,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "855fa2ffbcc8736d0e2f79676f845797b32a26b5"
+      "blob": "a8a62f904993ae078b1517d66c5d8c5721b7951c"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",

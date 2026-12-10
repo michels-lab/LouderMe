@@ -392,7 +392,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
             await receiptSource.Task.WaitAsync(TimeSpan.FromSeconds(5));
             if (!NativeRouteControlProtocol.IsCurrentCommandSession(
                 commandEpoch, SessionEpoch, ReferenceEquals(_process, commandOwner),
-                !_shutdownUnconfirmed && !_disposed))
+                CanControl && !_disposed))
                 throw new IOException("Native route changed before the control completed.");
         }
         catch (Exception ex) when (ex is TimeoutException or IOException or

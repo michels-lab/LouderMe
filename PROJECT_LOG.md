@@ -1,3 +1,9 @@
+## 2026-12-10 — #214 route UI follow-through
+
+Candidate predecessor 322cf6bee1645dd6d05f14e99b7b442656856915: exact native CI 48565072946, Android 48565073640, MSIX 48565072936 and Windows 48565073043 SUCCESS at observation; WDK pending, no result transferred to final candidate. Extend the same epoch guard to modal high-gain consent, Boost/EQ/reset success/error UI callbacks, exact start pair after modal, and Stop for an unconfirmed exited child. Preserve fail-closed controls when teardown is uncertain. No actual endpoint, VM, audio playback or release.
+
+---
+
 ## 2026-12-10 Monterrey — Granada native route acceptance hardening
 
 **33% (4/12), no additional acceptance milestone claimed.** Owner requested a final release to test independent audio. Current stable Windows 0.1.21 still uses APO; native virtual driver production signing, authorized disposable VM and physical route are not verified. Distribution standby must not be bypassed by a laboratory build. Source baseline `601e0e79742df5a09bb8bfd9b2c63d10e60c422f`; no open PR at intake. Three functional fixes on `granada/native-route-acceptance-hardening-20261210`: bind queued GUI controls to the original process/epoch before asynchronous gates; detect stalled short PCM tails and sustained tiny render callbacks; require per-lane native gain and selective EQ A/B acceptance, not only aggregate amplitude. Regression fixtures added to existing native/Store contracts. No hardware, production signing, new release or independent agent run. CI pending at source commit; verify exact head and repair before integration. Independent review recommended for VM signing/rollback and physical-path readiness. Eight Sources v2.0 and live authority checked; current Windows-first policy preserved. No Android feature change.

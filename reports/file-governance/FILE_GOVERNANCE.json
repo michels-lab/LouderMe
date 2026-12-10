@@ -21,12 +21,10 @@
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1
-  },
-  "finding_total": 1,
-  "inventory_fingerprint": "bb82b39df372456563effa962e1daeb09dcfc82e034ab4a95bfcf6fa7504fe2c",
-  "evidence_fingerprint": "17bd1dfbb52375d19b22b459b2ab860f63001085ca71f0439ad69a7d3176d023",
+  "finding_counts": {},
+  "finding_total": 0,
+  "inventory_fingerprint": "af93e03eaf2e712fdc95eac46f12a37381bd78a216d4b1a4e0c0aceb0313686e",
+  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "files": [
     {
       "path": ".gitattributes",
@@ -236,7 +234,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "58e712c4aea60ee8549e63ea98ba450bbfa11eeb"
+      "blob": "72a2d67cd513447ff29e2b4b001d666f857054a2"
     },
     {
       "path": ".michelslab/project.yml",
@@ -278,7 +276,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "58a51ed4e2bc6a6b8f76577cefff95bc6c7cd08f"
+      "blob": "5cd6fc32e6b27468fd0d9481fc981db4c1341e74"
     },
     {
       "path": "README.md",
@@ -1475,7 +1473,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "eeda899a2f47197e910a8aa4d5a8df0f988269c2"
+      "blob": "855fa2ffbcc8736d0e2f79676f845797b32a26b5"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -2990,17 +2988,7 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [
-    {
-      "id": "c6c1143a03f18f66",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "PROJECT_LOG.md",
-      "observation": "21 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-louderme-desktop.yml, .github/workflows/release-louderme-desktop.yml, .michelslab/project-progress.json, desktop/src/LouderMeDesktop/LouderMeDesktop.csproj, desktop/src/LouderMeDesktop/MainForm.cs, desktop/src/LouderMeDesktop/NativeDirectAudio.cs",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    }
-  ],
+  "findings": [],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

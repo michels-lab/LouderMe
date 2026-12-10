@@ -36,8 +36,11 @@ internal sealed class EqualizerApoEngine
             var mainConfig = File.Exists(MainConfigPath)
                 ? File.ReadAllText(MainConfigPath)
                 : string.Empty;
-            var linked = EqualizerApoConfigBuilder.HasActiveInclude(mainConfig)
-                && File.Exists(LouderMeConfigPath);
+            int includes = EqualizerApoConfigBuilder.CountActiveIncludes(mainConfig);
+            if (includes > 1)
+                return new(true, false, false,
+                    "NOT ACTIVE: duplicate LouderMe includes may apply gain more than once. Inspect APO configuration before reconnecting.");
+            var linked = includes == 1 && File.Exists(LouderMeConfigPath);
             if (!linked)
                 return new(true, false, false,
                     "NOT ACTIVE: LouderMe has no active Equalizer APO include. " +
@@ -77,7 +80,9 @@ internal sealed class EqualizerApoEngine
             // Reuse the existing strict bounded inspection. Keep the main
             // read handle while inspecting its managed include; no writes.
             string text = main.Length == 0 ? string.Empty : Text(ReadBounded(main, MaxProbeMainBytes));
-            if (!EqualizerApoConfigBuilder.HasActiveInclude(text)) return true;
+            int includes = EqualizerApoConfigBuilder.CountActiveIncludes(text);
+            if (includes > 1) throw new InvalidDataException("Duplicate LouderMe includes; neutral route cannot be verified.");
+            if (includes == 0) return true;
             using var managed = new FileStream(LouderMeConfigPath, FileMode.Open,
                 FileAccess.Read, FileShare.Read);
             string actual = Text(ReadBounded(managed, MaxProbeManagedBytes));
@@ -216,43 +221,136 @@ internal sealed class EqualizerApoEngine
         return true;
     }
 
-    // Normal edits intentionally do not elevate. The user consents separately
-    // to the one-time privileged setup; after that only LouderMe.txt is user-writable.
-    public void Apply(DesktopAudioSettings settings)
+    // Read/modify/verify on the existing inode, retaining its ACL. The
+    // caller holds a writer-exclusive handle. A catchable failure restores
+    // exact prior bytes; sudden machine/process termination is not atomic.
+    private static byte[] ReadConfig(FileStream stream, int limit) =>
+        stream.Length == 0 ? Array.Empty<byte>() : ReadBounded(stream, limit);
+
+    private static void ReplaceConfig(FileStream stream, byte[] original, byte[] desired,
+        int limit, Action? afterWriteForTest = null)
+    {
+        if (desired.Length > limit) throw new InvalidDataException("APO configuration exceeds limit.");
+        if (!ReadConfig(stream, limit).AsSpan().SequenceEqual(original))
+            throw new IOException("APO configuration changed before write.");
+        try
+        {
+            stream.Position = 0;
+            stream.Write(desired);
+            stream.SetLength(desired.Length);
+            afterWriteForTest?.Invoke();
+            stream.Flush(flushToDisk: true);
+            if (!ReadConfig(stream, limit).AsSpan().SequenceEqual(desired))
+                throw new IOException("APO configuration write could not be verified.");
+        }
+        catch (Exception error)
+        {
+            try
+            {
+                stream.Position = 0;
+                stream.Write(original);
+                stream.SetLength(original.Length);
+                stream.Flush(flushToDisk: true);
+                if (!ReadConfig(stream, limit).AsSpan().SequenceEqual(original))
+                    throw new IOException("APO original bytes could not be verified.");
+            }
+            catch (Exception rollback)
+            {
+                throw new IOException("APO write and rollback failed. Inspect the existing configuration before applying again.",
+                    new AggregateException(error, rollback));
+            }
+            throw;
+        }
+    }
+
+    // Normal UI edits do not reconnect an intentionally removed include,
+    // create a missing managed file, change permissions or touch config.txt.
+    public void Apply(DesktopAudioSettings settings) => ApplyConnected(settings);
+
+    private void ApplyConnected(DesktopAudioSettings settings, Action? afterWriteForTest = null)
     {
         if (!Directory.Exists(InstallDirectory))
             throw new InvalidOperationException("Equalizer APO is not installed.");
+        using var main = new FileStream(MainConfigPath, FileMode.Open,
+            FileAccess.Read, FileShare.Read);
+        if (EqualizerApoConfigBuilder.CountActiveIncludes(Text(ReadConfig(main, MaxProbeMainBytes))) != 1)
+            throw new InvalidOperationException("Exactly one active LouderMe include is required. Use Connect Boost/EQ to reconnect.");
+        using var managed = new FileStream(LouderMeConfigPath, FileMode.Open,
+            FileAccess.ReadWrite, FileShare.Read);
+        var original = ReadBounded(managed, MaxProbeManagedBytes);
+        string previous = Text(original);
+        if (previous.Contains(DiagnosticMarker, StringComparison.Ordinal))
+            throw new InvalidOperationException("A temporary LouderMe audio-path test is still present. Recover it first.");
+        string generated = EqualizerApoConfigBuilder.Build(settings);
+        if (NormalizeNewlines(previous) == NormalizeNewlines(generated)) return;
+        ReplaceConfig(managed, original, StrictUtf8.GetBytes(generated),
+            MaxProbeManagedBytes, afterWriteForTest);
+    }
 
+    // Only explicit elevated setup may link config.txt. The grant callback
+    // is injected solely by the isolated contract tests; no ACL operations
+    // occur in those tests. Preserve the original byte prefix and BOM.
+    private void ConnectConfig(Action grantManagedWrite, Action? afterMainWriteForTest = null)
+    {
         Directory.CreateDirectory(ConfigDirectory);
-        var existing = File.Exists(MainConfigPath)
-            ? File.ReadAllText(MainConfigPath) : string.Empty;
-
-        var updated = EqualizerApoConfigBuilder.EnsureInclude(existing);
-        var generated = EqualizerApoConfigBuilder.Build(settings);
-
-        // An interrupted tagged probe is *not* a normal stale-settings write.
-        // Refuse to discard unknown external edits until it is safely recovered.
-        if (File.Exists(LouderMeConfigPath) &&
-            File.ReadAllText(LouderMeConfigPath)
-                .Contains(DiagnosticMarker, StringComparison.Ordinal))
-            throw new InvalidOperationException(
-                "A temporary LouderMe audio-path test is still present. " +
-                "Recover it first; modified third-party configuration will not be overwritten.");
-
-        if (!File.Exists(LouderMeConfigPath) ||
-            !NormalizeNewlines(File.ReadAllText(LouderMeConfigPath))
-                .Equals(NormalizeNewlines(generated), StringComparison.Ordinal))
+        using var main = new FileStream(MainConfigPath, FileMode.OpenOrCreate,
+            FileAccess.ReadWrite, FileShare.Read);
+        byte[] original = ReadConfig(main, MaxProbeMainBytes);
+        string existing = Text(original);
+        int includes = EqualizerApoConfigBuilder.CountActiveIncludes(existing);
+        if (includes > 1)
+            throw new InvalidOperationException("Duplicate LouderMe includes must be resolved manually before connection.");
+        var neutral = StrictUtf8.GetBytes(EqualizerApoConfigBuilder.Build(
+            new DesktopAudioSettings { BoostEnabled = false, EqualizerEnabled = false }));
+        if (!File.Exists(LouderMeConfigPath))
         {
-            File.WriteAllText(LouderMeConfigPath, generated);
+            using var created = new FileStream(LouderMeConfigPath, FileMode.CreateNew,
+                FileAccess.ReadWrite, FileShare.Read);
+            created.Write(neutral);
+            created.Flush(flushToDisk: true);
+            if (!ReadBounded(created, MaxProbeManagedBytes).AsSpan().SequenceEqual(neutral))
+                throw new IOException("Neutral APO configuration creation failed.");
         }
-
-        if (!string.Equals(existing, updated, StringComparison.Ordinal))
+        byte[] baseline;
+        using (var read = new FileStream(LouderMeConfigPath, FileMode.Open,
+                   FileAccess.Read, FileShare.Read))
         {
-            var backup = MainConfigPath + ".louderme.bak";
-            if (File.Exists(MainConfigPath) && !File.Exists(backup))
-                File.Copy(MainConfigPath, backup);
-            File.WriteAllText(MainConfigPath, updated);
+            baseline = ReadBounded(read, MaxProbeManagedBytes);
+            string managed = Text(baseline);
+            if (managed.Contains(DiagnosticMarker, StringComparison.Ordinal))
+                throw new InvalidOperationException("Recover the pending LouderMe audio test before connecting.");
+            if (includes == 0 && NormalizeNewlines(managed) != NormalizeNewlines(Text(neutral)))
+                throw new InvalidOperationException("Disconnected LouderMe.txt is not neutral. Preserve it and resolve the old configuration before reconnecting.");
         }
+        // Do not link a stale amplified file or link before permissions succeed.
+        grantManagedWrite();
+        using var verified = new FileStream(LouderMeConfigPath, FileMode.Open,
+            FileAccess.Read, FileShare.Read);
+        if (!ReadBounded(verified, MaxProbeManagedBytes).AsSpan().SequenceEqual(baseline))
+            throw new IOException("Managed APO configuration changed during connection.");
+        if (includes == 1) return;
+
+        string updated = EqualizerApoConfigBuilder.EnsureInclude(existing);
+        if (!updated.StartsWith(existing, StringComparison.Ordinal))
+            throw new InvalidOperationException("APO include operation would change original text.");
+        byte[] suffix = StrictUtf8.GetBytes(updated[existing.Length..]);
+        byte[] desired = new byte[checked(original.Length + suffix.Length)];
+        original.CopyTo(desired, 0);
+        suffix.CopyTo(desired, original.Length);
+        if (desired.Length > MaxProbeMainBytes)
+            throw new InvalidDataException("APO include would exceed the inspection limit.");
+        string backup = MainConfigPath + ".louderme.bak";
+        if (!File.Exists(backup))
+        {
+            using var saved = new FileStream(backup, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read);
+            saved.Write(original);
+            saved.Flush(flushToDisk: true);
+            if (!ReadConfig(saved, MaxProbeMainBytes).AsSpan().SequenceEqual(original))
+                throw new IOException("Original APO configuration backup could not be verified.");
+        }
+        ReplaceConfig(main, original, desired, MaxProbeMainBytes, afterMainWriteForTest);
+        if (EqualizerApoConfigBuilder.CountActiveIncludes(Text(ReadConfig(main, MaxProbeMainBytes))) != 1)
+            throw new IOException("APO connection did not verify.");
     }
 
     // Probe never calls Apply: a stale baseline could otherwise re-enable
@@ -319,22 +417,11 @@ internal sealed class EqualizerApoEngine
         if (!Directory.Exists(InstallDirectory))
             throw new InvalidOperationException("Equalizer APO must be installed first.");
 
-        Directory.CreateDirectory(ConfigDirectory);
-        var existing = File.Exists(MainConfigPath)
-            ? File.ReadAllText(MainConfigPath) : string.Empty;
-        var updated = EqualizerApoConfigBuilder.EnsureInclude(existing);
-        if (!File.Exists(LouderMeConfigPath))
-            File.WriteAllText(LouderMeConfigPath,
-                EqualizerApoConfigBuilder.Build(new DesktopAudioSettings()));
+        ConnectConfig(() => GrantManagedWrite(userSid));
+    }
 
-        if (!string.Equals(existing, updated, StringComparison.Ordinal))
-        {
-            var backup = MainConfigPath + ".louderme.bak";
-            if (File.Exists(MainConfigPath) && !File.Exists(backup))
-                File.Copy(MainConfigPath, backup);
-            File.WriteAllText(MainConfigPath, updated);
-        }
-
+    private void GrantManagedWrite(string userSid)
+    {
         // Grant this account Write to our managed file ONLY, never the main
         // config, Equalizer APO executables, or the entire install directory.
         var start = new ProcessStartInfo
@@ -353,9 +440,6 @@ internal sealed class EqualizerApoEngine
             throw new InvalidOperationException(
                 "Windows could not grant limited write access to LouderMe.txt.");
 
-        if (!EqualizerApoConfigBuilder.HasActiveInclude(
-            File.ReadAllText(MainConfigPath)))
-            throw new InvalidOperationException("APO main configuration was not linked.");
     }
 
     internal static void RunContractSelfTests()
@@ -380,7 +464,54 @@ internal sealed class EqualizerApoEngine
                     File.ReadAllText(engine.MainConfigPath)))
                 throw new InvalidOperationException("A commented include was treated as live.");
 
+            byte[] disconnected = File.ReadAllBytes(engine.MainConfigPath);
+            try
+            {
+                engine.Apply(settings);
+                throw new Exception("Normal apply silently reconnected APO.");
+            }
+            catch (InvalidOperationException) { }
+            if (File.Exists(engine.LouderMeConfigPath) ||
+                !File.ReadAllBytes(engine.MainConfigPath).AsSpan().SequenceEqual(disconnected))
+                throw new InvalidOperationException("Disconnected apply changed APO files.");
+
+            try
+            {
+                engine.ConnectConfig(() => throw new IOException("Injected ACL failure"));
+                throw new Exception("Failed permission setup reported success.");
+            }
+            catch (IOException) { }
+            if (!File.ReadAllBytes(engine.MainConfigPath).AsSpan().SequenceEqual(disconnected) ||
+                EqualizerApoConfigBuilder.CountActiveIncludes(File.ReadAllText(engine.MainConfigPath)) != 0)
+                throw new InvalidOperationException("Permission failure linked APO.");
+            try
+            {
+                engine.ConnectConfig(() => { }, () => throw new IOException("Injected main write failure"));
+                throw new Exception("Failed main write reported success.");
+            }
+            catch (IOException) { }
+            if (!File.ReadAllBytes(engine.MainConfigPath).AsSpan().SequenceEqual(disconnected) ||
+                !File.ReadAllBytes(engine.MainConfigPath + ".louderme.bak").AsSpan().SequenceEqual(disconnected))
+                throw new InvalidOperationException("Main config rollback did not preserve original bytes.");
+            engine.ConnectConfig(() => { });
+            byte[] linked = File.ReadAllBytes(engine.MainConfigPath);
+            if (!linked.AsSpan(0, disconnected.Length).SequenceEqual(disconnected))
+                throw new InvalidOperationException("Connection changed original configuration bytes.");
+            engine.ConnectConfig(() => { });
+            if (!File.ReadAllBytes(engine.MainConfigPath).AsSpan().SequenceEqual(linked))
+                throw new InvalidOperationException("Reconnect was not idempotent.");
             engine.Apply(settings);
+            byte[] previous = File.ReadAllBytes(engine.LouderMeConfigPath);
+            var changedGain = new DesktopAudioSettings { BoostEnabled = true, BoostPercent = 300 };
+            try
+            {
+                engine.ApplyConnected(changedGain, () => throw new IOException("Injected managed write failure"));
+                throw new Exception("Failed managed write reported success.");
+            }
+            catch (IOException) { }
+            if (!File.ReadAllBytes(engine.LouderMeConfigPath).AsSpan().SequenceEqual(previous) ||
+                !File.ReadAllBytes(engine.MainConfigPath).AsSpan().SequenceEqual(linked))
+                throw new InvalidOperationException("Managed rollback changed original configuration.");
             // Prove that selecting 300% writes a real post-mix +9.54 dB
             // Equalizer APO configuration and is reported as matching.
             settings.BoostPercent = 300;
@@ -435,6 +566,16 @@ internal sealed class EqualizerApoEngine
             catch (IOException) { missingRejected = true; }
             if (!missingRejected)
                 throw new InvalidOperationException("Missing active include target allowed import.");
+            // Missing target cannot be silently recreated by normal sliders.
+            try
+            {
+                engine.Apply(settings);
+                throw new Exception("Normal apply recreated a missing target.");
+            }
+            catch (IOException) { }
+            if (File.Exists(engine.LouderMeConfigPath))
+                throw new InvalidOperationException("Missing target was recreated without consent.");
+            engine.ConnectConfig(() => { });
             engine.Apply(settings);
             var applied = File.ReadAllText(engine.MainConfigPath);
             if (!applied.Contains("# Existing third-party filters") ||
@@ -535,6 +676,37 @@ internal sealed class EqualizerApoEngine
                 line.Trim() == EqualizerApoConfigBuilder.IncludeLine);
             if (count != 1)
                 throw new InvalidOperationException("Duplicate APO include was written.");
+
+            // Existing direct duplicates must never be certified, imported
+            // over, applied, or silently repaired (foreign file preserved).
+            string duplicate = applied + Environment.NewLine + EqualizerApoConfigBuilder.IncludeLine;
+            File.WriteAllText(engine.MainConfigPath, duplicate);
+            byte[] lastManaged = File.ReadAllBytes(engine.LouderMeConfigPath);
+            if (engine.GetStatus(settings).Configured)
+                throw new InvalidOperationException("Duplicate direct include was reported configured.");
+            foreach (Action attempt in new Action[] {
+                () => engine.Apply(settings), () => engine.ConnectConfig(() => { }),
+                () => { _ = engine.ManagedRouteIsNeutralForRestore(); } })
+            {
+                try { attempt(); throw new Exception("Duplicate direct include accepted."); }
+                catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException) { }
+            }
+            if (File.ReadAllText(engine.MainConfigPath) != duplicate ||
+                !File.ReadAllBytes(engine.LouderMeConfigPath).AsSpan().SequenceEqual(lastManaged))
+                throw new InvalidOperationException("Duplicate rejection modified files.");
+            // Unlinked old high-gain config must remain unlinked, not be
+            // reactivated by an otherwise successful permission grant.
+            File.WriteAllBytes(engine.MainConfigPath, disconnected);
+            try
+            {
+                engine.ConnectConfig(() => throw new Exception("Grant called for unsafe old gain"));
+                throw new Exception("Disconnected high-gain file was linked.");
+            }
+            catch (InvalidOperationException) { }
+            if (!File.ReadAllBytes(engine.MainConfigPath).AsSpan().SequenceEqual(disconnected) ||
+                !File.ReadAllBytes(engine.LouderMeConfigPath).AsSpan().SequenceEqual(lastManaged))
+                throw new InvalidOperationException("Unsafe reconnect changed prior files.");
+            Console.WriteLine("PASS: consent-only APO linking, ACL failure, byte-preserving rollback, duplicate refusal and disconnected gain safety.");
         }
         finally
         {

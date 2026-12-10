@@ -1738,8 +1738,10 @@ internal sealed class MainForm : Form
         }
         var status = _apo.GetStatus(_settings);
 
-        if (!status.Installed)
+        if (!status.Installed || !status.Configured)
         {
+            // Preferences may be saved, but an ordinary edit cannot reconnect
+            // a missing/removed APO include or grant new permissions.
             RefreshEngineStatus();
             return;
         }

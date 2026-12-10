@@ -44,9 +44,12 @@ internal static class EqualizerApoConfigBuilder
 
     // Equalizer APO ignores commented lines. A commented sample include must
     // never be mistaken for a working LouderMe connection.
-    public static bool HasActiveInclude(string existingConfig) =>
-        existingConfig.Split('\n').Any(line =>
+    public static int CountActiveIncludes(string existingConfig) =>
+        existingConfig.Split('\n').Count(line =>
             line.Trim().Equals(IncludeLine, StringComparison.OrdinalIgnoreCase));
+
+    public static bool HasActiveInclude(string existingConfig) =>
+        CountActiveIncludes(existingConfig) > 0;
 
     public static string EnsureInclude(string existingConfig)
     {

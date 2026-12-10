@@ -280,11 +280,12 @@ try {
   Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase 'before independent virtual PCM'
   $isolatedVirtualProof = Join-Path $PSScriptRoot 'probe_independent_virtual_pcm.ps1'
   Require-File $isolatedVirtualProof
-  pwsh -NoProfile -File $isolatedVirtualProof -BridgeDll $BridgeDll `
-    -IndependentToneDll $IndependentToneDll -VirtualEndpointId $virtualId `
-    -LabConsent $LabConsent -EvidenceDir $evidence -SessionId $sessionId
-  if ($LASTEXITCODE -ne 0 -or
-      -not (Test-Path -LiteralPath (Join-Path $evidence 'independent-virtual-source-proof.json'))) {
+  Invoke-LouderMeLabProbeScript -ScriptPath $isolatedVirtualProof -TimeoutMs 120000 -Arguments @(
+    '-BridgeDll', $BridgeDll, '-IndependentToneDll', $IndependentToneDll,
+    '-VirtualEndpointId', $virtualId, '-LabConsent', $LabConsent,
+    '-EvidenceDir', $evidence, '-SessionId', $sessionId
+  )
+  if (-not (Test-Path -LiteralPath (Join-Path $evidence 'independent-virtual-source-proof.json') -PathType Leaf)) {
     throw 'Independent Windows app PCM did not reach virtual loopback; physical/DSP tests forbidden.'
   }
   Assert-LouderMeKitRuntime 'after independent virtual PCM'
@@ -322,25 +323,32 @@ try {
     Assert-LouderMeRenderRoles -Expected $approvedDefaultRoles -Actual (Get-LouderMeRenderRoles -BridgeDll $BridgeDll)
     $defaultRouteArgs = @('-ExpectedDefaultRoles', $approvedDefaultRoles)
   }
+  # Give the complete subprobe a parent deadline in addition to each
+  # bridge/source deadline. A hung nested probe must reach outer PnP cleanup.
+  function Invoke-IndependentPhysicalProbe {
+    param([ValidateSet(100,150)][int]$BoostPercent,
+          [switch]$ExpectNoSource,
+          [ValidateSet('before','after')][string]$ControlPhase = 'before')
+    $probeArgs = @('-BridgeDll', $BridgeDll, '-IndependentToneDll', $IndependentToneDll,
+      '-VirtualEndpointId', $virtualId, '-PhysicalEndpointId', $PhysicalEndpointId,
+      '-LabConsent', $LabConsent, '-EvidenceDir', $evidence, '-SessionId', $sessionId,
+      '-BoostPercent', [string]$BoostPercent)
+    if ($ExpectNoSource) { $probeArgs += @('-ExpectNoSource','-ControlPhase',$ControlPhase) }
+    $probeArgs += $defaultRouteArgs
+    Invoke-LouderMeLabProbeScript -ScriptPath $separateProbe -Arguments $probeArgs -TimeoutMs 45000
+  }
   # Real no-stimulus negative proof must pass BEFORE either renderer runs.
   Assert-LouderMeKitRuntime 'before silence control'
   Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase 'before silence control'
-  pwsh -NoProfile -File $separateProbe -BridgeDll $BridgeDll -IndependentToneDll $IndependentToneDll `
-    -VirtualEndpointId $virtualId -PhysicalEndpointId $PhysicalEndpointId `
-    -LabConsent $LabConsent -EvidenceDir $evidence -SessionId $sessionId -BoostPercent 100 `
-    -ExpectNoSource -ControlPhase before @defaultRouteArgs
-  if ($LASTEXITCODE -ne 0 -or
-      -not (Test-Path -LiteralPath (Join-Path $evidence 'no-source-control-before.json'))) {
+  Invoke-IndependentPhysicalProbe -BoostPercent 100 -ExpectNoSource -ControlPhase before
+  if (-not (Test-Path -LiteralPath (Join-Path $evidence 'no-source-control-before.json') -PathType Leaf)) {
     throw 'Silence baseline failed; external source gain measurement forbidden.'
   }
   foreach ($percent in @(100, 150)) {
     Assert-LouderMeKitRuntime "before independent app $percent-percent probe"
     Assert-LouderMeLabInputsUnchanged -Snapshot $inputSnapshot -Phase "before independent app $percent-percent probe"
-    pwsh -NoProfile -File $separateProbe -BridgeDll $BridgeDll -IndependentToneDll $IndependentToneDll `
-      -VirtualEndpointId $virtualId -PhysicalEndpointId $PhysicalEndpointId `
-      -LabConsent $LabConsent -EvidenceDir $evidence -SessionId $sessionId -BoostPercent $percent @defaultRouteArgs
-    if ($LASTEXITCODE -ne 0 -or
-        -not (Test-Path (Join-Path $evidence "independent-source-result-$percent.json"))) {
+    Invoke-IndependentPhysicalProbe -BoostPercent $percent
+    if (-not (Test-Path -LiteralPath (Join-Path $evidence "independent-source-result-$percent.json") -PathType Leaf)) {
       throw "Independent APP PCM at $percent% did not reach the virtual→native DSP→physical monitor."
     }
   }
@@ -349,12 +357,8 @@ try {
   # The SAME real virtual and physical devices must reject silence again
   # after the sources exit, or 440Hz contamination makes the ratio suspect.
   Assert-LouderMeKitRuntime 'before final silence control'
-  pwsh -NoProfile -File $separateProbe -BridgeDll $BridgeDll -IndependentToneDll $IndependentToneDll `
-    -VirtualEndpointId $virtualId -PhysicalEndpointId $PhysicalEndpointId `
-    -LabConsent $LabConsent -EvidenceDir $evidence -SessionId $sessionId -BoostPercent 100 `
-    -ExpectNoSource -ControlPhase after @defaultRouteArgs
-  if ($LASTEXITCODE -ne 0 -or
-      -not (Test-Path -LiteralPath (Join-Path $evidence 'no-source-control-after.json'))) {
+  Invoke-IndependentPhysicalProbe -BoostPercent 100 -ExpectNoSource -ControlPhase after
+  if (-not (Test-Path -LiteralPath (Join-Path $evidence 'no-source-control-after.json') -PathType Leaf)) {
     throw 'Post-source silence control failed; previous signal may be lingering.'
   }
   $validator = Join-Path $PSScriptRoot 'IndependentGainCheck.ps1'

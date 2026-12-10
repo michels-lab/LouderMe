@@ -3,7 +3,7 @@ namespace LouderMeDesktop;
 /// <summary>Opt-in playback within the regular product, not a separate edition.</summary>
 internal sealed class NativeDirectForm : Form
 {
-    private readonly string? _outputId;
+    private readonly NativeRouteEndpoint? _output;
     private readonly ComboBox _gain = new(), _eq = new();
     private readonly Button _play = new(), _stop = new(), _close = new();
     private readonly Label _status = new(), _details = new();
@@ -12,7 +12,7 @@ internal sealed class NativeDirectForm : Form
 
     internal NativeDirectForm(string? outputId, string outputName)
     {
-        _outputId = outputId;
+        _output = outputId is null ? null : NativeDirectAudio.ResolveOutput(outputId);
         Text = "LouderMe · Native DSP";
         BackColor = BrandColors.Bg;
         ForeColor = BrandColors.Text;
@@ -38,10 +38,10 @@ internal sealed class NativeDirectForm : Form
             table.SetColumnSpan(control, 2);
         }
         Wide(TextLabel("OWN C++ ENGINE  /  DIRECT AUDIO A/B", BrandColors.Cyan, 13f), 0);
-        Wide(TextLabel("Output: " + outputName, BrandColors.Text), 1);
+        Wide(TextLabel("Output: " + (_output?.Name ?? outputName), BrandColors.Text), 1);
         Wide(TextLabel("First: 100% flat reference. Second: selected native Boost / EQ. " +
             "Keep speaker volume low. Plays LouderMe's own signal, not Spotify or other apps. " +
-            "Existing device effects may affect what you hear.", BrandColors.Muted), 2);
+            "Turn off Global Boost and EQ first; other device effects may still affect what you hear.", BrandColors.Muted), 2);
         void Choice(ComboBox combo, string name)
         {
             combo.Name = name; combo.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -95,11 +95,20 @@ internal sealed class NativeDirectForm : Form
 
     private async Task PlayAsync()
     {
-        if (_active is not null || _outputId is null) return;
+        if (_active is not null || _output is null) return;
+        NativeRouteEndpoint selected;
+        try { selected = NativeDirectAudio.ResolveOutput(_output.Id, _output); }
+        catch (Exception)
+        {
+            _status.Text = "Output identity changed. Close this panel and choose again.";
+            _play.Enabled = false;
+            return;
+        }
         int gain = NativeDirectAudio.Levels[_gain.SelectedIndex];
         int? band = _eq.SelectedIndex == 0 ? null : NativeDirectAudio.Bands[_eq.SelectedIndex - 1];
         if (MessageBox.Show(this,
-            "Set the selected output to a comfortable low level. Play the 100% reference and then the selected native gain/EQ?",
+            "Output: " + selected.Name + "\n\nSet a comfortable low level. " +
+            "Global Boost and EQ must be off. Play the 100% reference and selected native gain/EQ?",
             "LouderMe native audio", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
             return;
         if (IsDisposed || Disposing) return;
@@ -109,12 +118,13 @@ internal sealed class NativeDirectForm : Form
         _status.Text = "Playing reference, then native-processed PCM…";
         try
         {
-            var result = await Task.Run(() => NativeDirectAudio.Play(_outputId, gain, band, cancellation.Token));
+            var result = await Task.Run(() => NativeDirectAudio.Play(selected, gain, band, cancellation.Token));
             cancellation.Token.ThrowIfCancellationRequested();
             _status.Text = $"Playback completed · digital ratio {result.Ratio:F3}x ({20 * Math.Log10(result.Ratio):+0.00;-0.00;0.00} dB)";
             _details.Text = $"Encoded digital peak {result.Peak:P1}; {result.Frames:N0} frames consumed. Not measured acoustic SPL or global audio proof.";
         }
         catch (OperationCanceledException) { _status.Text = "Stopped · no completed playback claim."; }
+        catch (LegacyApoRouteConflictException ex) { _status.Text = ex.Message; }
         catch (Exception) { _status.Text = "Native playback could not complete. Check output, mute and device changes."; }
         finally
         {

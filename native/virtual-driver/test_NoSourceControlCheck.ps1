@@ -5,6 +5,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'NoSourceControlCheck.ps1')
 $goodOut = "EXTERNAL_SOURCE_READY`r`n" +
+  "NATIVE_PCM_TRANSPORT_RECEIPT queued=0 submitted=0 suppressed=0 retained=0 flushed=0`r`n" +
   "Physical LAB proof: frames=96000 RMS=0.00001 peak=0.00002 " +
   "matched440=0.00001 coherence=0.012 virtualProcessed=0 physicalQueued=0 renderConsumed=0 starvedRenderReads=20 dropped=0`r`n"
 $goodErr = 'FAIL: no matching lab tone reached the physical render loopback through the bridge, or virtual source PCM was insufficient.'
@@ -41,4 +42,8 @@ Assert-Rejected 'non-440 physical background RMS' 4 ($goodOut.Replace('RMS=0.000
 Assert-Rejected 'non-440 high transient peak' 4 ($goodOut.Replace('peak=0.00002','peak=0.02500')) $goodErr
 Assert-Rejected 'impossible RMS versus peak' 4 ($goodOut.Replace('RMS=0.00001','RMS=0.00003')) $goodErr
 Assert-Rejected 'second malformed physical measurement' 4 ($goodOut + 'Physical LAB proof: invalid') $goodErr
-Write-Host 'PASS: no-stimulus independent route validator rejects 21 adversarial false positives; no hardware used.'
+Assert-Rejected 'no terminal PCM receipt' 4 ($goodOut.Replace('NATIVE_PCM_TRANSPORT_RECEIPT','LEGACY_RECEIPT')) $goodErr
+Assert-Rejected 'receipt claims suppressed source despite zero monitor PCM' 4 ($goodOut.Replace('suppressed=0','suppressed=1')) $goodErr
+Assert-Rejected 'nonempty terminal queue in source-free listener' 4 ($goodOut.Replace('queued=0 submitted=0 suppressed=0 retained=0','queued=1 submitted=0 suppressed=0 retained=1')) $goodErr
+Assert-Rejected 'duplicate terminal receipt' 4 ($goodOut + 'NATIVE_PCM_TRANSPORT_RECEIPT queued=0 submitted=0 suppressed=0 retained=0 flushed=0') $goodErr
+Write-Host 'PASS: no-stimulus independent route validator rejects 25 adversarial false positives; no hardware used.'

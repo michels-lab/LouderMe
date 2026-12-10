@@ -73,10 +73,10 @@ def verify(installed: Path, portable: Path, setup: Path, manifest: Path,
         raise ValueError("Visual manifest captured a DIFFERENT Windows executable")
     images = visual.get("screenshots")
     expected = {(v, s): dims for v, dims in (("compact", (600, 520)), ("wide", (1024, 700)))
-                for s in ("home", "about", "equalizer")}
+                for s in ("home", "about", "equalizer", "native-direct")}
     expected[("startup", "splash")] = (560, 330)
     if not isinstance(images, list) or len(images) != len(expected):
-        raise ValueError("Seven actual installed WinForms screenshots are mandatory")
+        raise ValueError("Nine actual installed WinForms screenshots are mandatory")
     coverage = set()
     verified_shots: dict[str, str] = {}
     base = manifest.parent.resolve()
@@ -118,7 +118,7 @@ def verify(installed: Path, portable: Path, setup: Path, manifest: Path,
         verified_shots[expected_name] = image_sha
         coverage.add(key)
     if coverage != set(expected):
-        raise ValueError("Missing full compact/wide installed Home/About/EQ and startup splash coverage")
+        raise ValueError("Missing full compact/wide installed Home/About/EQ/native-direct and startup splash coverage")
 
     result = {
         "schema": "louderme-windows-shipping-provenance-v1",
@@ -155,7 +155,7 @@ def main() -> int:
     report = verify(args.installed_exe, args.portable_exe, args.installer_exe,
                     args.visual_manifest, args.source_sha, args.output)
     print("PASS: installed Windows screenshot EXE matches published Portable byte for byte;")
-    print("      tested Setup, two sidecars and seven current screenshot FILE HASHES match source evidence.")
+    print("      tested Setup, two sidecars and nine current screenshot FILE HASHES match source evidence.")
     print("      Signature, human review, and physical acoustic tests: NOT CERTIFIED.")
     return 0
 

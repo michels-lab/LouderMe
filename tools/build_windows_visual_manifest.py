@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bind real running LouderMe WinForms screenshots to the built executable SHA.
 
-This tool never generates images and accepts only the seven output PNGs created
+This tool never generates images and accepts only the nine output PNGs created
 by the actual installed/published Windows executable --visual-evidence mode.
 """
 from __future__ import annotations
@@ -26,8 +26,8 @@ def make_manifest(exe: Path, source_sha: str, output: Path) -> Path:
     digest = hash_file(exe)
     shots = []
     for viewport, dims, surfaces in (
-        ("compact", (600, 520), ("home", "about", "equalizer")),
-        ("wide", (1024, 700), ("home", "about", "equalizer")),
+        ("compact", (600, 520), ("home", "about", "equalizer", "native-direct")),
+        ("wide", (1024, 700), ("home", "about", "equalizer", "native-direct")),
         ("startup", (560, 330), ("splash",)),
     ):
         for surface in surfaces:
@@ -57,7 +57,7 @@ def make_manifest(exe: Path, source_sha: str, output: Path) -> Path:
     output.mkdir(parents=True, exist_ok=True)
     target = output / "manifest.json"
     target.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    print("Windows real WinForms Home/About/Equalizer/Splash image bytes bound to exact executable SHA.")
+    print("Windows real WinForms Home/About/Equalizer/Native Direct/Splash image bytes bound to exact executable SHA.")
     return target
 
 

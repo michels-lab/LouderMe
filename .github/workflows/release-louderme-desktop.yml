@@ -65,6 +65,10 @@ jobs:
           python tools/test_louderme_release_gate_parity.py
           if ($LASTEXITCODE -ne 0) { throw 'Release and build branding gates are inconsistent.' }
 
+      - name: Build LouderMe C++ DSP for the normal Windows product
+        shell: pwsh
+        run: pwsh -File desktop/tools/build_native_direct_dsp.ps1
+
       - name: Restore, build and validate
         shell: pwsh
         run: |
@@ -212,6 +216,9 @@ jobs:
           }
           $installedExe=Join-Path $target 'LouderMe.exe'
           $candidatePortable=(Resolve-Path "desktop/artifacts/LouderMe-Portable-v$v.exe").Path
+          # Actual installed and isolated single-file portable, no supplied DLL.
+          pwsh -File desktop/tools/check_packaged_native_direct.ps1 -InstalledExe $installedExe -PortableExe $candidatePortable
+          if ($LASTEXITCODE -ne 0) { throw 'Final Windows executable lacks working embedded native DSP.' }
           pwsh -File desktop/tools/check_windows_settings_upgrade.ps1 -Phase Candidate -Target $target -EvidencePath $upgradeEvidence -CandidateSetup $setup -CandidatePortable $candidatePortable
           if ($LASTEXITCODE -ne 0) { throw 'Installed historical-profile migration gate failed.' }
           if (-not (Test-Path $installedExe)) {
@@ -252,7 +259,7 @@ jobs:
             -SourceSha $env:GITHUB_SHA `
             -OutDir desktop/artifacts/visual-windows
           if ($LASTEXITCODE -ne 0) { throw "Rendered Windows UI evidence capture failed" }
-          python tools/visual_release_gate.py --manifest desktop/artifacts/visual-windows/manifest.json --source-sha $env:GITHUB_SHA --platforms windows-desktop --surfaces home,about,equalizer,splash
+          python tools/visual_release_gate.py --manifest desktop/artifacts/visual-windows/manifest.json --source-sha $env:GITHUB_SHA --platforms windows-desktop --surfaces home,about,equalizer,splash,native-direct
           if ($LASTEXITCODE -ne 0) { throw 'Rendered UI evidence gate failed.' }
           if ($LASTEXITCODE -ne 0) { throw "Rendered Windows UI gate failed" }
           # This installed executable came from the EXACT final Inno Setup.

@@ -296,6 +296,82 @@ void transparentFullScaleBypass() {
     }
 }
 
+// A high-band slider edit must not erase the low-frequency recursive
+// history. Exercise the actual two-bank PCM path across rates and layouts,
+// compare to an independently warmed reference with untouched 60 Hz EQ.
+void unchangedBassSurvivesTrebleRetarget() {
+    for (int rate : {32000, 48000, 96000, 192000}) {
+        AudioEngine reference(rate, 2), changed(rate, 2);
+        std::array<float, AudioEngine::BandCount> eq{};
+        eq[0] = 10.0f;
+        for (auto* e : {&reference, &changed}) {
+            e->setEqBandsDb(eq);
+            e->setEqEnabled(true);
+        }
+        auto tone = [rate](int offset, int frames) {
+            std::vector<float> pcm(static_cast<size_t>(frames) * 2, 0.0f);
+            for (int i = 0; i < frames; ++i)
+                pcm[static_cast<size_t>(i) * 2] = 0.04f * static_cast<float>(
+                    std::sin(2.0 * 3.14159265358979323846 * 60.0 * (offset+i) / rate));
+            return pcm;
+        };
+        auto a = tone(0, rate), b = a;
+        reference.process(a.data(), rate); changed.process(b.data(), rate);
+        check(a == b, "Independent warmed bass references differ");
+        eq[6] = -10.0f;
+        changed.setEqBandsDb(eq);
+        // Also retarget during the existing fade: latest-wins must retain
+        // the same untouched bass history in subsequent bank swaps.
+        const int first = rate / 500;
+        a = tone(rate, first); b = a;
+        reference.process(a.data(), first); changed.process(b.data(), first);
+        eq[6] = 8.0f;
+        changed.setEqBandsDb(eq);
+        const int frames = rate / 40;
+        a = tone(rate + first, frames); b = a;
+        reference.process(a.data(), frames);
+        for (int f = 0; f < frames;) {
+            const int n = std::min(frames-f, 1+f%127);
+            changed.process(b.data()+2*f, n); f += n;
+        }
+        const double ratio = rms(b, 0) / rms(a, 0);
+        check(ratio > 0.98 && ratio < 1.02,
+              "Unrelated EQ retarget erased unchanged bass history");
+        for (size_t i = 0; i < b.size(); i += 2) {
+            check(std::abs(b[i] - a[i]) < 0.003f,
+                  "Treble edit produced unrelated bass transient");
+            check(b[i+1] == 0.0f, "Retarget leaked into silent lane");
+        }
+        // Reset must still clear all histories, even with unchanged gains.
+        changed.reset();
+         auto silent = std::vector<float>(rate / 10 * 2, 0.0f);
+        changed.process(silent.data(), silent.size()/2);
+        check(std::all_of(silent.begin(), silent.end(), [](float x) { return x == 0.0f; }),
+              "Explicit reset retained stale recursive audio");
+    }
+    std::cout << "PASS: live treble retarget preserves unchanged 60 Hz history across four rates and fragmented PCM; explicit reset clears history\n";
+}
+
+void exactDryAfterActiveBoost() {
+    for (int rate : {8000, 44100, 48000, 192000, 384000}) {
+        AudioEngine engine(rate, 2);
+        engine.setBoostPercent(300); engine.setBoostEnabled(true);
+        std::vector<float> warm(static_cast<size_t>(rate / 5) * 2, 0.1f);
+        engine.process(warm.data(), warm.size()/2);
+        check(std::abs(warm.back()-0.3f) < 0.000001f, "Active Boost failed to settle");
+        engine.setBoostEnabled(false);
+        std::fill(warm.begin(), warm.end(), 0.0f);
+        engine.process(warm.data(), warm.size()/2);
+        std::array<float, 10> dry{ -0.0f, 0.0f, -1.0f, 1.0f, -0.99f, 0.99f,
+            -0.125f, 0.125f, -0.001f, 0.001f };
+        const auto expected = dry;
+        engine.process(dry.data(), dry.size()/2);
+        check(std::memcmp(dry.data(), expected.data(), sizeof(dry)) == 0,
+              "Settled active-to-dry Boost did not return exact PCM");
+    }
+    std::cout << "PASS: active 300% Boost settles to bit-exact dry PCM at five rates\n";
+}
+
 void limiterEngagementAndSafeBoundaries() {
     constexpr int rate = 48000;
     AudioEngine engine(rate, 1);
@@ -498,7 +574,9 @@ int main() {
         smoothEqBandUpdate();
         rapidEqTogglePreservesHistory();
         rapidEqRetargetKeepsContinuity();
+        unchangedBassSurvivesTrebleRetarget();
         transparentFullScaleBypass();
+        exactDryAfterActiveBoost();
         limiterEngagementAndSafeBoundaries();
         limiterPacketBoundaryParity();
         linkedLimiterPreservesSpatialBalance();

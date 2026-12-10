@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 429,
-  "classified_files_total": 424,
+  "tracked_files_total": 430,
+  "classified_files_total": 425,
   "docs_content_inspected": 145,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
@@ -16,7 +16,7 @@
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
-    "source": 153,
+    "source": 154,
     "test": 57,
     "text_metadata": 2,
     "workflow": 15
@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "19d5f8bc6b127dc2f3d8d2d1b9ec54b0cb142e8b7d269c3b9cd407ae51238550",
-  "evidence_fingerprint": "6864aa98cd1624623f1a80f60c1fb7be0d0e3852b136983337a00f88984f6804",
+  "inventory_fingerprint": "96e33eba989287e427168881450a8c89e70ac2389199ca462e571e3250f74681",
+  "evidence_fingerprint": "7b70bef6789da6251be03c4fe2bed01da2a7ba8fdb4544c6d21610ff5931803f",
   "files": [
     {
       "path": ".gitattributes",
@@ -2294,14 +2294,14 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "906f436258c79af2ff7296155f6ec035a99c1f33"
+      "blob": "b90265f2154242a489e9d1ceb9ef917712afc0ca"
     },
     {
       "path": "native/independent-tone/Program.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "221366cd0747c8954a12f5ab53c71848c95f150a"
+      "blob": "bd160f92a18370cdfb9db7269d37326a6b80bf3c"
     },
     {
       "path": "native/virtual-driver/DefaultRenderGuard.ps1",
@@ -2329,7 +2329,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "0576e54d73a288e060427a124d05ce7b0a0bca37"
+      "blob": "054c21e1b6d4cbd3639d260ab306318add66bb3b"
     },
     {
       "path": "native/virtual-driver/LabProcessGuard.ps1",
@@ -2448,7 +2448,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "db3aefd3a32c93483623e81592d7dd5e092ed52b"
+      "blob": "c3f91fb24ae9240d6fe4c5f5a1274e6d976eed8d"
     },
     {
       "path": "native/virtual-driver/test_DefaultRenderGuard.ps1",
@@ -2476,7 +2476,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "d3a6a2b0ebf4d5bf27b096a6d4bd142a374f94d8"
+      "blob": "7f26249ab334db0477a6936ed33a66898094efe3"
     },
     {
       "path": "native/virtual-driver/test_LabProcessGuard.ps1",
@@ -2532,14 +2532,14 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "cd54dc5a6a77672c96d36ef9ae2b07429905e2b7"
+      "blob": "1b1851dc883c8ae83fcea03a924ce1a10b66762b"
     },
     {
       "path": "native/virtual-driver/tests/test_independent_source_contract.py",
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "18e8f776250083928f6e6ef994b97827e0e3ace2"
+      "blob": "b662b4bbb86a00486ec4ace157d21afbdb6d27c3"
     },
     {
       "path": "native/virtual-driver/tests/test_package_wdk_lab.py",
@@ -2675,6 +2675,13 @@
       "blob": "26daf012fe52d60bda51aa36cd303cf4ffc64d68"
     },
     {
+      "path": "native/windows-bridge/OwnedVirtualEndpoint.cs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "ec230440ece145e5de108906feceaf668bd013e2"
+    },
+    {
       "path": "native/windows-bridge/PcmFormatAdapter.cs",
       "role": "source",
       "purpose": "code/test implementation",
@@ -2707,7 +2714,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "e39fd97b595039a9fc1fadfdc3afc3f26e49d963"
+      "blob": "a6c8c61f7d9f156dcfd9f940bbef60c5bf840928"
     },
     {
       "path": "native/windows-bridge/README.md",
@@ -2742,7 +2749,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "64737a04e757b6297ab2135d0b75acb60343585d"
+      "blob": "bda5e3d152b2aebaea569b5d19eaf8dba037e9e9"
     },
     {
       "path": "native/windows-bridge/StreamingDownsampleLowPass.cs",
@@ -2999,11 +3006,11 @@
   ],
   "findings": [
     {
-      "id": "6ebd2fc19ade8d4b",
+      "id": "1d04818f4f519bba",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "16 implementation/config paths changed since this log's last commit; examples: .github/workflows/native-physical-lab-manual.yml, desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs, desktop/src/LouderMeDesktop/DesktopUpdateSession.cs, desktop/src/LouderMeDesktop/EmbeddedNativeBridge.cs, desktop/src/LouderMeDesktop/LouderMeDesktop.csproj, desktop/src/LouderMeDesktop/MainForm.cs",
+      "observation": "23 implementation/config paths changed since this log's last commit; examples: .github/workflows/native-physical-lab-manual.yml, desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs, desktop/src/LouderMeDesktop/DesktopUpdateSession.cs, desktop/src/LouderMeDesktop/EmbeddedNativeBridge.cs, desktop/src/LouderMeDesktop/LouderMeDesktop.csproj, desktop/src/LouderMeDesktop/MainForm.cs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

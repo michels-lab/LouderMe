@@ -52,7 +52,14 @@ class DefaultRenderVMGuardTests(unittest.TestCase):
         self.assertGreater(LAB.index("$defaultAfterCleanup", finally_start), finally_start)
         # A concurrent root-device addition must not be wiped out by a blanket
         # device removal command; only run-owned instance can be removed.
-        self.assertIn("Where-Object { $_.InstanceId -ceq $createdInstance -and $plan.RemoveConfirmed }", LAB)
+        self.assertIn("Where-Object { $_.InstanceId -ceq $createdInstance -and $_.Confirmed -and $plan.RemoveConfirmed }", LAB)
+        self.assertIn("if ($plan.RemoveConfirmed -and $toRemove.Count -ne 1)", LAB)
+        self.assertIn("Owned PnP properties changed; no guessed removal", LAB)
+        self.assertIn("Select-LouderMeLabDevices -Devices $devices", LAB)
+        self.assertNotIn("$script:instancePattern", LAB)
+        self.assertIn("$newDevices[0].Confirmed -and $newDevices[0].Healthy", LAB)
+        self.assertLess(LAB.index("Select-LouderMeLabDevices -Devices $devices"), first_install)
+        self.assertLess(LAB.index("Owned PnP properties changed; no guessed removal"), LAB.index("'-Arguments'") if "'-Arguments'" in LAB else LAB.index("'-/remove-device'") if "'-/remove-device'" in LAB else LAB.index("'/remove-device'"))
         self.assertIn("Get-LouderMeLabCleanupPlan", GUARD)
         self.assertIn("Unowned or partial LAB install", GUARD)
         self.assertNotIn("$toRemove = $allLabDevices", LAB)

@@ -22,6 +22,7 @@ internal sealed class AboutForm : Form
         _updates = updates;
         _updateController = new DesktopUpdatePanelController(_updates, _updateButton, _updateStatus,
             () => !IsDisposed && !Disposing, canInstall);
+        Shown += (_, _) => _updateController.SynchronizeView();
 
         Text = "About LouderMe";
         Icon = BrandAssets.LoadIcon("LouderMeDesktop.Assets.LouderMe.ico");

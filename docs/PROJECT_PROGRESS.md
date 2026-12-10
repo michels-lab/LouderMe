@@ -1,6 +1,18 @@
 # LouderMe — project progress (2026-12-10 Monterrey)
 
-**33% → 33% (4/12 acceptance milestones).** Native direct Windows 0.1.22: #217/#218 integrated; #219 merged 014e45e9 after 5/5 exact PR CI. Stable source release desktop-v0.1.22 exists with exact installed/portable C++ DSP and nine rendered screenshot hashes validated by release run 48584992919. Parallel main build 48584991128 failed at updater self-test after WINDOWS_UPDATE_SESSION_CONTRACT_PASS; rerun requested, public transfer held pending exact recheck. Global independent application audio and signed driver remain unverified.
+**33% → 33% (4/12 acceptance milestones).** Windows 0.1.22 officially published; six public asset digests and both manifests verified. Owner reported excellent listening quality and confirmed testing other apps on 2026-12-10. This is positive real-user audio feedback; exact apps, endpoint, APO state and native global route are not established. #220 98af77ea: 1/5 workflows passed at checkpoint; #221 ade19424: 0/3 workflows passed at checkpoint. External native selective EQ and signed-driver route remain under development; updater dispatcher regression addressed in separate PR.
+
+## 2026-12-10 — Official native direct Windows release and owner listening feedback
+
+**33% (4/12 full milestones).** Windows 0.1.22 officially published; six public asset digests and both manifests verified. Owner reported excellent listening quality and confirmed testing other apps on 2026-12-10. This is positive real-user audio feedback; exact apps, endpoint, APO state and native global route are not established. #220 98af77ea: 1/5 workflows passed at checkpoint; #221 ade19424: 0/3 workflows passed at checkpoint. External native selective EQ and signed-driver route remain under development; updater dispatcher regression addressed in separate PR.
+
+- Official Windows Setup and Portable v0.1.22 distributed with unchanged Android v0.1.15. Source release exact merge 014e45e904b9c92752a7b98d5beb498bc57d562d; parallel build rerun succeeded; public publisher 48589230140 succeeded; all six digests and both stable feeds verified.
+- Owner reports “SE ESCUCHA INCREIBLE” and “SI HICE LA PRUEBA CON OTRAS APPS”. Qualitative positive acceptance of actual use, not independent driver signing, calibrated acoustic measurement, or proof that other applications bypassed APO. No specific app or device inferred.
+- #220: real independent-source frequency stimulus, bridge EQ configuration, lane-specific physical measurement, five-phase selective cut/control/repeat, signed VM runner integration and regression fixtures. #221: real WinForms message loop, explicit phase handshake, single-thread update ownership, diagnostics. The initial updater failure did not emit its original exception; scheduling hazard identified, exact historical root cause not independently reproduced. CI pending per snapshot above.
+
+Evidence: [stable release](https://github.com/michels-lab/LouderME-Releases/releases/tag/louderme-android-v0.1.15-desktop-v0.1.22) · [source release run](https://github.com/michels-lab/LouderMe/actions/runs/48584992919) · [Windows rerun](https://github.com/michels-lab/LouderMe/actions/runs/48584991128) · [public publisher](https://github.com/michels-lab/LouderME-Releases/actions/runs/48589230140) · [PR 220](https://github.com/michels-lab/LouderMe/pull/220) · [PR 221](https://github.com/michels-lab/LouderMe/pull/221)
+
+---
 
 ## 2026-12-10 Monterrey — Windows native direct v0.1.22 source release
 

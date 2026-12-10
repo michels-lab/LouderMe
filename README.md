@@ -1,10 +1,10 @@
 # LouderMe
 
-## Latest stable — Android 0.1.15 + Windows 0.1.21 (2026-11-17)
+## Latest stable — Android 0.1.15 + Windows 0.1.22 (2026-12-10)
 
-**[Download the official unified LouderMe stable release](https://github.com/michels-lab/LouderME-Releases/releases/tag/louderme-android-v0.1.15-desktop-v0.1.21)**: Android Direct v0.1.15 (`versionCode 16`) and Windows Desktop v0.1.21 (Setup x64 + Portable). Six assets: APK, Setup, Portable and their individual SHA-256 sidecars. Verified against the public latest release and the official [Android Direct](https://github.com/michels-lab/LouderME-Releases/blob/main/louderme/latest.json) and [Windows Desktop](https://github.com/michels-lab/LouderME-Releases/blob/main/louderme-desktop/latest.json) feeds on 2026-12-08. See [PROJECT_LOG.md](PROJECT_LOG.md) for the release provenance and open physical acceptance checks.
+**[Download the official unified LouderMe stable release](https://github.com/michels-lab/LouderME-Releases/releases/tag/louderme-android-v0.1.15-desktop-v0.1.22)**: Android Direct v0.1.15 (versionCode 16) and Windows Desktop v0.1.22 (Setup x64 + Portable). Six assets and exact SHA-256 digests verified against the original Windows source release and unchanged Android assets. Both [Android Direct](https://github.com/michels-lab/LouderME-Releases/blob/main/louderme/latest.json) and [Windows Desktop](https://github.com/michels-lab/LouderME-Releases/blob/main/louderme-desktop/latest.json) manifests verified.
 
-The Android update fixes persistence of 275/300% Boost. Windows v0.1.21 includes the dark output picker and endpoint-state improvements. The owner's reported acceptance of the preceding versions is historical evidence, not proof that every new feature was exercised on physical devices. Windows still relies on installed/configured Equalizer APO for global Boost/EQ; native driver work and device-specific physical checks remain separate. No new release was published by this documentation update.
+Windows includes actual embedded C++ DSP with direct A/B listening, Boost 100–300% and seven EQ bands. Owner reported excellent sound and testing other apps after publication. The global third-party route still uses configured Equalizer APO; direct native DSP and external app qualitative acceptance do not establish signed native global routing. See [PROJECT_LOG.md](PROJECT_LOG.md) for evidence and remaining validation.
 
 ## Source status — December 9, 2026
 

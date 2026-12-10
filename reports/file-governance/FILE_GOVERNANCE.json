@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 423,
-  "classified_files_total": 418,
-  "docs_content_inspected": 144,
+  "tracked_files_total": 428,
+  "classified_files_total": 423,
+  "docs_content_inspected": 145,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
   "roles": {
@@ -12,11 +12,11 @@
     "bitacora": 2,
     "build_script": 7,
     "config": 23,
-    "document": 136,
+    "document": 137,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
-    "source": 148,
+    "source": 152,
     "test": 57,
     "text_metadata": 2,
     "workflow": 15
@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "befbb216a8a963613081c7fef20e40bbe5243164c7ad7814729a802cca8721d8",
-  "evidence_fingerprint": "ab87e6727bf035bb200da8fe320ea9f028c29192da9f5179d6056d122100a5d3",
+  "inventory_fingerprint": "bb82b39df372456563effa962e1daeb09dcfc82e034ab4a95bfcf6fa7504fe2c",
+  "evidence_fingerprint": "17bd1dfbb52375d19b22b459b2ab860f63001085ca71f0439ad69a7d3176d023",
   "files": [
     {
       "path": ".gitattributes",
@@ -96,7 +96,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "7d19345e38f0d3cdee26126ae28714d2848a7115"
+      "blob": "b20e9a308413bb01d8e2d6027e956de2f6ecc226"
     },
     {
       "path": ".github/workflows/file-governance-audit.yml",
@@ -166,7 +166,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "9620ccacac58e199d3bdc324f8d8a177c638299a"
+      "blob": "62517b473e83c456caed891fdf9f85cd9d942fe0"
     },
     {
       "path": ".github/workflows/restore-canonical-android-asset.yml",
@@ -1009,6 +1009,13 @@
       "blob": "b68431e4adda81eaa429e095759e9562d24beda4"
     },
     {
+      "path": "desktop/releases/v0.1.22.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "ad30edf09f16eee872d3013c3e42d5610bc7dae1"
+    },
+    {
       "path": "desktop/releases/v0.1.3.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -1209,14 +1216,28 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "d3fe1f2c504fe0c2fa0cb9520bc475264fb46af0"
+      "blob": "3243e1e60466bed83fee6ea831233f6f3c7e7889"
     },
     {
       "path": "desktop/src/LouderMeDesktop/MainForm.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "850f6e773c683ef90b7e6138b9384c8a3da466eb"
+      "blob": "c734544ba4812de5abc4f54a9ab919e1d8951330"
+    },
+    {
+      "path": "desktop/src/LouderMeDesktop/NativeDirectAudio.cs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "6f8854931572220707de27a86597671280035bc4"
+    },
+    {
+      "path": "desktop/src/LouderMeDesktop/NativeDirectForm.cs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "b7fff0bac6460c6b1ed4692cb6c3f4dcee1d00f9"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteControlProtocol.cs",
@@ -1293,7 +1314,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "94186b81a68632626b57166a71c6a2b0cd69e88f"
+      "blob": "5d8ce03bb56aa06fc595656f12f4680e7ee963b1"
     },
     {
       "path": "desktop/src/LouderMeDesktop/SplashForm.cs",
@@ -1317,6 +1338,13 @@
       "blob": "3c1f6bd6e0b019048453e3a4e37a2053d687bd15"
     },
     {
+      "path": "desktop/tools/build_native_direct_dsp.ps1",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "f4354f5e1a2f65989f34f44e74ee325244a0da8c"
+    },
+    {
       "path": "desktop/tools/capture_windows_visual.ps1",
       "role": "source",
       "purpose": "code/test implementation",
@@ -1329,6 +1357,13 @@
       "purpose": "code/test implementation",
       "certainty": "rule",
       "blob": "6d1f7b38cd9983ea3c74447a29b8ef28e036b2f4"
+    },
+    {
+      "path": "desktop/tools/check_packaged_native_direct.ps1",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "f7782279d74c006ef3ff20025dc57470939fba38"
     },
     {
       "path": "desktop/tools/check_windows_settings_upgrade.ps1",
@@ -2630,7 +2665,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "089a2332a8a99647bfe45986adab2d96cc8db328"
+      "blob": "26daf012fe52d60bda51aa36cd303cf4ffc64d68"
     },
     {
       "path": "native/windows-bridge/PcmFormatAdapter.cs",
@@ -2742,7 +2777,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ce9d63332cda7489dbce66162050a20181550be7"
+      "blob": "088e7d98f6433ef7976f8bb0ae56fea197f749a4"
     },
     {
       "path": "tools/capture_android_developer.py",
@@ -2861,7 +2896,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "e01ded50d5a8b8b0ec8f40ec0e7ccce3af2c891c"
+      "blob": "975837df896fa8655c72f65120da11f86aac13a6"
     },
     {
       "path": "tools/test_repository_file_auditor.py",
@@ -2875,7 +2910,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "39fa779a044cacd7baf6c66023f8899bf391abde"
+      "blob": "cd7f98725c0ce25e9bd204dcfb54c70bc1d1c202"
     },
     {
       "path": "tools/tests/test_android_developer_harness.py",
@@ -2945,7 +2980,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "2754383eded5a2ce0a6db5de50bdb5a62504f299"
+      "blob": "5f01ed4b076c837bc4b8754f314a9b6c2021674c"
     },
     {
       "path": "tools/visual_release_gate.py",
@@ -2957,11 +2992,11 @@
   ],
   "findings": [
     {
-      "id": "1f0f113822c7d32f",
+      "id": "c6c1143a03f18f66",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "7 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json, native/independent-tone/Program.cs, native/virtual-driver/LabProcessGuard.ps1, native/virtual-driver/run_disposable_lab.ps1, native/virtual-driver/test_LabInputIntegrity.ps1, native/virtual-driver/test_LabProcessGuard.ps1",
+      "observation": "21 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-louderme-desktop.yml, .github/workflows/release-louderme-desktop.yml, .michelslab/project-progress.json, desktop/src/LouderMeDesktop/LouderMeDesktop.csproj, desktop/src/LouderMeDesktop/MainForm.cs, desktop/src/LouderMeDesktop/NativeDirectAudio.cs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

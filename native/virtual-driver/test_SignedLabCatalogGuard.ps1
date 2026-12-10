@@ -93,6 +93,39 @@ try {
     throw 'Positive verified original WDK source identity failed.'
   }
 
+  if (-not (Test-LouderMeSignToolMetadata -FileName 'SignTool.exe' -OriginalFilename 'signtool.exe' -SignatureStatus 'Valid' -SignerName 'Microsoft Corporation')) {
+    throw 'Expected SDK identity was refused by pure metadata rule.'
+  }
+  foreach ($invalid in @(
+    @{FileName='other.exe'; OriginalFilename='signtool.exe'; SignatureStatus='Valid'; SignerName='Microsoft Corporation'},
+    @{FileName='signtool.exe'; OriginalFilename='cmd.exe'; SignatureStatus='Valid'; SignerName='Microsoft Corporation'},
+    @{FileName='signtool.exe'; OriginalFilename='signtool.exe'; SignatureStatus='NotSigned'; SignerName='Microsoft Corporation'},
+    @{FileName='signtool.exe'; OriginalFilename='signtool.exe'; SignatureStatus='Valid'; SignerName='Unknown Publisher'}
+  )) {
+    if (Test-LouderMeSignToolMetadata @invalid) { throw 'Untrusted SignTool metadata accepted.' }
+  }
+  # Re-seal every checksum around a non-Boolean manifest value.
+  $originalManifest = $payload['LOUDERME_LAB_MANIFEST.json']
+  $originalProofForType = $payload['LAB_PACKAGE_PROVENANCE.json']
+  $originalSums = $payload['SHA256SUMS.txt']
+  $manifest.lab_only = 1
+  $payload['LOUDERME_LAB_MANIFEST.json'] = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $manifest -Depth 5))
+  $checksums['LOUDERME_LAB_MANIFEST.json'] = Sha $payload['LOUDERME_LAB_MANIFEST.json']
+  $payload['LAB_PACKAGE_PROVENANCE.json'] = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json $proof -Depth 7))
+  $newSums = @($payload.Keys | Where-Object { $_ -ne 'SHA256SUMS.txt' } |
+    Sort-Object -CaseSensitive | ForEach-Object { "$(Sha $payload[$_])  $_" })
+  $payload['SHA256SUMS.txt'] = [Text.Encoding]::ASCII.GetBytes(($newSums -join [Environment]::NewLine) + [Environment]::NewLine)
+  Write-TestZip
+  Assert-Refused 're-sealed non-Boolean LAB declaration' {
+    Get-LouderMeUnsignedLabSource -ZipPath $zip -Sha256Sidecar $shaFile
+  }
+  $manifest.lab_only = $true
+  $checksums['LOUDERME_LAB_MANIFEST.json'] = Sha $originalManifest
+  $payload['LOUDERME_LAB_MANIFEST.json'] = $originalManifest
+  $payload['LAB_PACKAGE_PROVENANCE.json'] = $originalProofForType
+  $payload['SHA256SUMS.txt'] = $originalSums
+  Write-TestZip
+
   $originalSidecar = [IO.File]::ReadAllText($shaFile)
   [IO.File]::WriteAllText($shaFile, '0' * 64 + "  $zipName")
   Assert-Refused 'forged WDK ZIP sidecar' {
@@ -149,7 +182,16 @@ try {
       -not $manual.Contains('signer_thumbprint:')) {
     throw 'Physical VM workflow lacks signed driver provenance requirements.'
   }
-  Write-Host 'PASS: WDK source SHA, unsigned catalog claims, ZIP members, tamper and installer provenance verified device-free.'
+  $guard = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'SignedLabCatalogGuard.ps1'))
+  $prepare = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'prepare_signed_vm_lab.ps1'))
+  if (-not $guard.Contains('HashData($zipStream)') -or
+      -not $guard.Contains('ZipArchive]::new($zipStream') -or
+      -not $guard.Contains('Invoke-LouderMeLabFiniteProcess -Executable $trusted.Path') -or
+      -not $prepare.Contains('[IO.Directory]::Move($stage, $out)') -or
+      $prepare.Contains('Remove-Item -LiteralPath $out -Recurse')) {
+    throw 'Native lab signing source lost its same-handle, bounded child or no-replacement gate.'
+  }
+  Write-Host 'PASS: WDK source SHA, strict lab flags, ZIP members, tamper, SDK identity policy and non-overwriting staging verified device-free.'
 } finally {
   Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
 }

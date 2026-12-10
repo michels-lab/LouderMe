@@ -21,12 +21,10 @@
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1
-  },
-  "finding_total": 1,
-  "inventory_fingerprint": "e327f0506692ab29358fe17ed875ab8b8e9c7346aad7a8ef94f97d3b7a7cc788",
-  "evidence_fingerprint": "cc1286c8f650da61d54f35edaa1a9ead22835059c2f98b509619bc794c5471f9",
+  "finding_counts": {},
+  "finding_total": 0,
+  "inventory_fingerprint": "7dd427735267a1d31bb49d61d96cad98f66497c72eab40450a46b04ea2258b93",
+  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "files": [
     {
       "path": ".gitattributes",
@@ -236,7 +234,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "d33597aa85667d6a4e52710b6ce90b86879a6bb7"
+      "blob": "5cf9af134ba9ea14342444c8b2c77d58135965e5"
     },
     {
       "path": ".michelslab/project.yml",
@@ -278,7 +276,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "d6ff26d773c2b18d5b5bf2cc488649982d4a608c"
+      "blob": "861c33315cce08708f3596382eac23286a46dc58"
     },
     {
       "path": "README.md",
@@ -1412,7 +1410,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "5910222c401b5ad2a284e4724e56305a72e3ee9a"
+      "blob": "e51e3976561262879df745bbf6140af6062d9972"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",
@@ -1440,7 +1438,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "87e32f594778ab4238ef6e83c2f2e9e839046b15"
+      "blob": "3ec1e30beefaf622bd619e3a936e8555d4fd97ad"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -2941,17 +2939,7 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [
-    {
-      "id": "882c5f9a5b9b640c",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "PROJECT_LOG.md",
-      "observation": "1 implementation/config paths changed since this log's last commit; examples: .michelslab/project-progress.json",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    }
-  ],
+  "findings": [],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

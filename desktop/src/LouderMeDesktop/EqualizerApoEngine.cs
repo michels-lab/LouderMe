@@ -49,6 +49,8 @@ internal sealed class EqualizerApoEngine
 
             using var managed = new FileStream(LouderMeConfigPath, FileMode.Open, FileAccess.Read, FileShare.Read);
             var actual = Text(ReadBounded(managed, MaxProbeManagedBytes));
+            if (!EqualizerApoConfigBuilder.IsGeneratedConfiguration(actual))
+                return new(true, true, false, "NOT APPLIED: LouderMe.txt contains unknown, modified or temporary filters. Inspect it before applying.");
             if (settings is not null)
             {
                 var expected = EqualizerApoConfigBuilder.Build(settings);
@@ -62,7 +64,7 @@ internal sealed class EqualizerApoEngine
                 "Configuration written. Audible processing is NOT verified: " +
                 "select the actual output in Equalizer APO Configurator and restart Windows if requested.");
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             return new(true, false, false,
                 "NOT ACTIVE: cannot read Equalizer APO configuration: " + ex.Message);
@@ -285,6 +287,8 @@ internal sealed class EqualizerApoEngine
             throw new InvalidOperationException("A temporary LouderMe audio-path test is still present. Recover it first.");
         string generated = EqualizerApoConfigBuilder.Build(settings);
         if (NormalizeNewlines(previous) == NormalizeNewlines(generated)) return;
+        if (!EqualizerApoConfigBuilder.IsGeneratedConfiguration(previous))
+            throw new InvalidOperationException("LouderMe.txt contains unrecognized filters; no audio configuration was overwritten.");
         ReplaceConfig(managed, original, StrictUtf8.GetBytes(generated),
             MaxProbeManagedBytes, afterWriteForTest);
     }
@@ -323,8 +327,8 @@ internal sealed class EqualizerApoEngine
             if (managed.Contains(DiagnosticMarker, StringComparison.Ordinal))
                 throw new InvalidOperationException("Recover the pending LouderMe audio test before connecting.");
             neutralize = includes == 0 && NormalizeNewlines(managed) != NormalizeNewlines(Text(neutral));
-            if (neutralize && !EqualizerApoConfigBuilder.IsGeneratedConfiguration(managed))
-                throw new InvalidOperationException("Disconnected LouderMe.txt contains unrecognized filters. Inspect it manually; no existing audio file was overwritten.");
+            if (!EqualizerApoConfigBuilder.IsGeneratedConfiguration(managed))
+                throw new InvalidOperationException("LouderMe.txt contains unrecognized filters. Inspect it manually; no existing audio file was overwritten.");
         }
         // Do not link a stale amplified file or link before permissions succeed.
         grantManagedWrite();
@@ -718,6 +722,27 @@ internal sealed class EqualizerApoEngine
             if (File.ReadAllText(engine.MainConfigPath) != duplicate ||
                 !File.ReadAllBytes(engine.LouderMeConfigPath).AsSpan().SequenceEqual(lastManaged))
                 throw new InvalidOperationException("Duplicate rejection modified files.");
+            // Connected foreign and malformed managed bytes cannot be
+            // silently accepted by status, normal sliders or consented setup.
+            File.WriteAllText(engine.MainConfigPath, applied);
+            File.WriteAllBytes(engine.LouderMeConfigPath, lastManaged);
+            File.AppendAllText(engine.LouderMeConfigPath, "# foreign filter\n");
+            byte[] changedManaged = File.ReadAllBytes(engine.LouderMeConfigPath);
+            if (engine.GetStatus().MatchesSettings)
+                throw new InvalidOperationException("Foreign managed content reported applied.");
+            foreach (Action attempt in new Action[] {
+                () => engine.Apply(settings), () => engine.ConnectConfig(() => { }) })
+            {
+                try { attempt(); throw new Exception("Foreign connected filter accepted."); }
+                catch (InvalidOperationException) { }
+            }
+            if (!File.ReadAllBytes(engine.LouderMeConfigPath).AsSpan().SequenceEqual(changedManaged))
+                throw new InvalidOperationException("Connected foreign filters were overwritten.");
+            File.WriteAllBytes(engine.MainConfigPath, [0xC3, 0x28, 0x0A]);
+            if (engine.GetStatus().Configured)
+                throw new InvalidOperationException("Invalid UTF-8 main reported connected.");
+            File.WriteAllBytes(engine.LouderMeConfigPath, lastManaged);
+
             // Permission failure preserves disconnected gain; foreign filters
             // remain untouched. Exact generated gain can be archived and reset.
             File.WriteAllBytes(engine.MainConfigPath, disconnected);

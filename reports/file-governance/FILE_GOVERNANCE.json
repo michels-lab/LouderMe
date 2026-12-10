@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 431,
-  "classified_files_total": 426,
-  "docs_content_inspected": 146,
+  "tracked_files_total": 432,
+  "classified_files_total": 427,
+  "docs_content_inspected": 147,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 7,
     "config": 23,
-    "document": 138,
+    "document": 139,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
@@ -21,12 +21,10 @@
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1
-  },
-  "finding_total": 1,
-  "inventory_fingerprint": "47e8731d264560f1deb5df284c3b9315b5605cf2ba156cb50ac0582b96913ca3",
-  "evidence_fingerprint": "621541ba83e8cdfb8808720b9057aad95519afb559d2c6f40bf107bd5ce6dbd5",
+  "finding_counts": {},
+  "finding_total": 0,
+  "inventory_fingerprint": "a96db91ffe3ee99bf1260318c138034b8050b2cb37f99c90b18f5f138f36532d",
+  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "files": [
     {
       "path": ".gitattributes",
@@ -236,7 +234,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "6d62c603c5dd5dca1d147c4e1c70cc0145c85e66"
+      "blob": "979c5227a3dbef76581488b887d2294027773c23"
     },
     {
       "path": ".michelslab/project.yml",
@@ -278,14 +276,14 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "63fcb902f4461f96f5d48ce545d47fda306be8b2"
+      "blob": "898d8a4df817c72c278af9c043c7a6605da700cd"
     },
     {
       "path": "README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "af17ef87f1cb5958514dfa76f3e34ce9514d0381"
+      "blob": "1c1137811d60cfbb2847e1354243241a104c7264"
     },
     {
       "path": "app/build.gradle.kts",
@@ -1454,7 +1452,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "6efb47afd888d1776488a81d63f4e03c3e16c089"
+      "blob": "a817273b2f1dea769e01c2cc8841d197e0ede28a"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",
@@ -1482,7 +1480,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "e03d28dc0974c91a45a90a138f81ccfe7a5877cb"
+      "blob": "225a6dff3fde9b2fe4bf8e28fa800d0b9e418f32"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -2120,6 +2118,13 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "922e101208ffefba87eb2b9d7911967f97c72a9a"
+    },
+    {
+      "path": "docs/audits/GRANADA_2026-12-10_NATIVE_BRIDGE_PIPE_LIFECYCLE.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "efa559ec90c86212100e4894979d59b302e40cce"
     },
     {
       "path": "docs/audits/GRANADA_2026-12-10_NATIVE_VM_SIGNING_BOUNDARY.md",
@@ -3011,17 +3016,7 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [
-    {
-      "id": "57488330186a152f",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "PROJECT_LOG.md",
-      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/DesktopAudioSettings.cs, desktop/src/LouderMeDesktop/MainForm.cs",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    }
-  ],
+  "findings": [],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

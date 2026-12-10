@@ -15,6 +15,26 @@ internal sealed class DesktopUpdateSession
     private Lease? _active;
     private DesktopUpdateCheck? _current;
     public bool LaunchIssued { get; private set; }
+    internal event Action? StateChanged;
+    internal bool Busy
+    {
+        get { RequireOwnerThread(); return _active is not null; }
+    }
+
+    // The operation owner is also the source of truth for BOTH views.
+    // Observers are only presentation; a disposed/broken view must not
+    // revoke a lease, change authorization or turn a launch into a failure.
+    private void NotifyStateChanged()
+    {
+        RequireOwnerThread();
+        if (StateChanged is not { } listeners) return;
+        foreach (Action listener in listeners.GetInvocationList())
+        {
+            try { listener(); }
+            catch (Exception ex)
+            { System.Diagnostics.Debug.WriteLine("LouderMe update view notification failed: " + ex.GetType().Name); }
+        }
+    }
     public bool IsCurrent(DesktopUpdateCheck? check)
     {
         RequireOwnerThread();
@@ -25,7 +45,10 @@ internal sealed class DesktopUpdateSession
     {
         RequireOwnerThread();
         if (_active is not null || LaunchIssued) return null;
-        return _active = new Lease(this);
+        var lease = new Lease(this);
+        _active = lease;
+        NotifyStateChanged();
+        return lease;
     }
 
     internal sealed class Lease : IDisposable
@@ -48,6 +71,7 @@ internal sealed class DesktopUpdateSession
             if (_startedCheck) _session._current = null;
             try { _source.Cancel(); }
             catch (AggregateException) { /* token remains cancelled; task still owns lease */ }
+            _session.NotifyStateChanged();
         }
         private void RequireActive()
         {
@@ -62,6 +86,7 @@ internal sealed class DesktopUpdateSession
             // Failed or cancelled refresh must never authorize a stale install.
             _startedCheck = true;
             _session._current = null;
+            _session.NotifyStateChanged();
         }
         public void PublishCheck(DesktopUpdateCheck check)
         {
@@ -69,6 +94,7 @@ internal sealed class DesktopUpdateSession
             ArgumentNullException.ThrowIfNull(check);
             if (!_startedCheck) throw new InvalidOperationException("No active refresh.");
             _session._current = check;
+            _session.NotifyStateChanged();
         }
         public void RequireInstall(DesktopUpdateCheck check, Func<bool> allowed)
         {
@@ -87,7 +113,11 @@ internal sealed class DesktopUpdateSession
             _session.RequireOwnerThread();
             if (_disposed || !ReferenceEquals(_session._active, this))
                 throw new InvalidOperationException("Update operation no longer owns the session.");
-            if (_session.IsCurrent(check)) _session._current = null;
+            if (_session.IsCurrent(check))
+            {
+                _session._current = null;
+                _session.NotifyStateChanged();
+            }
         }
 
         public void Launch(DesktopUpdateCheck check, Func<bool> allowed, Action launch)
@@ -100,6 +130,7 @@ internal sealed class DesktopUpdateSession
             {
                 launch();
                 _session.LaunchIssued = true;
+                _session.NotifyStateChanged();
             }
             finally { _launching = false; }
         }
@@ -108,8 +139,10 @@ internal sealed class DesktopUpdateSession
             _session.RequireOwnerThread();
             if (_disposed) return;
             _disposed = true;
-            if (ReferenceEquals(_session._active, this)) _session._active = null;
+            bool owned = ReferenceEquals(_session._active, this);
+            if (owned) _session._active = null;
             _source.Dispose();
+            if (owned) _session.NotifyStateChanged();
         }
     }
 
@@ -126,12 +159,18 @@ internal sealed class DesktopUpdateSession
             throw new Exception("Unsafe update operation accepted.");
         }
         var session = new DesktopUpdateSession();
+        int notifications = 0;
+        // One failed view must not deprive the other of state notification,
+        // or leave the operation permanently acquired.
+        session.StateChanged += () => throw new InvalidOperationException("synthetic disposed view");
+        session.StateChanged += () => notifications++;
         // Cross-thread accidental state access must fail without creating a
         // second owner. This is a deterministic regression, not a timing test.
         Task.Run(() =>
         {
             Reject(() => session.TryBegin());
             Reject(() => session.IsCurrent(null));
+            Reject(() => { _ = session.Busy; });
         }).GetAwaiter().GetResult();
         var check = new DesktopUpdateCheck(true, new Version(0, 1, 20),
             new Version(0, 1, 21), manifest, "fixture");
@@ -193,6 +232,7 @@ internal sealed class DesktopUpdateSession
             install.Launch(updated, () => true, () => launches++);
             Reject(() => install.Launch(updated, () => true, () => launches++));
         }
+        Check(notifications > 10 && !session.Busy, "State observers or lease release failed.");
         Check(launches == 1 && session.LaunchIssued && session.TryBegin() is null,
             "Duplicate installer launch accepted.");
         Console.WriteLine("WINDOWS_UPDATE_SESSION_CONTRACT_PASS");

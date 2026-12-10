@@ -318,14 +318,12 @@ internal sealed class PcmFormatAdapter
                 }
                 else if (_output.BitsPerSample == 16)
                 {
-                    float scaled = value < 0f ? value * 32768f : value * 32767f;
                     BinaryPrimitives.WriteInt16LittleEndian(
-                        output.Slice(byteOffset), (short)MathF.Round(scaled));
+                        output.Slice(byteOffset), (short)QuantizeSignedPcm(value, 32768));
                 }
                 else
                 {
-                    float scaled = value < 0f ? value * 8388608f : value * 8388607f;
-                    int signed24 = (int)MathF.Round(scaled);
+                    int signed24 = QuantizeSignedPcm(value, 8388608);
                     if (_output.BitsPerSample == 24)
                     {
                         output[byteOffset] = (byte)signed24;
@@ -367,6 +365,16 @@ internal sealed class PcmFormatAdapter
             Array.Resize(ref output, written);
         return output;
     }
+
+    // The decoder uses the signed PCM lattice n / 2^(bits-1) on BOTH
+    // sides of zero. Using a smaller positive multiplier here attenuated
+    // positive integer samples by up to one LSB even in a fully dry route.
+    // Round in double on the same lattice, then saturate the asymmetric
+    // integer rails (+1 is not representable; -1 is). No allocation,
+    // dithering, channel-dependent gain or change to the float output.
+    private static int QuantizeSignedPcm(float value, int scale) =>
+        Math.Clamp((int)Math.Round((double)value * scale,
+            MidpointRounding.ToEven), -scale, scale - 1);
 
     private float ReadFloat(ReadOnlySpan<byte> pcm, int frame, int channel) =>
         BinaryPrimitives.ReadSingleLittleEndian(
@@ -497,12 +505,9 @@ internal sealed class PcmFormatAdapter
         AssertClose(BinaryPrimitives.ReadSingleLittleEndian(unpacked.AsSpan(8)), 0.5f);
         AssertClose(BinaryPrimitives.ReadSingleLittleEndian(unpacked.AsSpan(12)), 8388607f / 8388608f);
         byte[] encoded24 = new PcmFormatAdapter(ieee, pcm24).Encode(unpacked, unpacked.Length);
-        // Positive PCM is normalized by 2^23 and quantized by 2^23-1,
-        // so the maximum positive rail can legitimately differ by one LSB.
-        // The sign, middle 24-bit sample and negative rail must survive.
-        if (!encoded24.AsSpan(0, 9).SequenceEqual(packed.AsSpan(0, 9)) ||
-            encoded24[10] != 0xff || encoded24[11] != 0x7f ||
-            encoded24[9] is not (0xfe or 0xff))
+        // A dry, same-rate integer round trip must preserve every code,
+        // including the positive rail. One LSB of bias is not acceptable.
+        if (!encoded24.AsSpan().SequenceEqual(packed))
             throw new InvalidOperationException("PCM24 signed full-scale round-trip corrupted.");
 
         if (IsSupported(new WaveFormat(48000, 32, 2)))
@@ -510,6 +515,7 @@ internal sealed class PcmFormatAdapter
 
         TestExtensiblePrecisionAndChannelLayouts();
         TestPcm24In32PrecisionAndFrames();
+        TestIntegerPcmTransparency();
         TestStreamingResample(48000, 44100, 480, 2);
         TestStreamingResample(44100, 48000, 441, 2);
         TestStreamingResample(48000, 96000, 480, 2);
@@ -544,6 +550,98 @@ internal sealed class PcmFormatAdapter
             "windowed-sinc anti-alias rejection at 96->48 and 48->44.1 kHz, " +
             "channel isolation, same-rate allocation fast path, bounded clock " +
             "adjustment and unsupported maskless/ambiguous multichannel rejection.");
+    }
+
+    // Actual decoder + callback encoder, not a second implementation of
+    // the quantizer. Visit the entire 16-bit lattice and a stratified 24-bit
+    // set in fragmented packets and every supported speaker-lane count.
+    // The full 24-bit scalar lattice is separately checked exhaustively.
+    private static void TestIntegerPcmTransparency()
+    {
+        foreach (int scale in new[] { 32768, 8388608 })
+        {
+            for (int code = -scale; code < scale; code++)
+                if (QuantizeSignedPcm((float)code / scale, scale) != code)
+                    throw new InvalidOperationException(
+                        $"Dry signed PCM lattice changed code {code} at scale {scale}.");
+            if (QuantizeSignedPcm(1f, scale) != scale - 1 ||
+                QuantizeSignedPcm(-1f, scale) != -scale ||
+                QuantizeSignedPcm(0.5f / scale, scale) != 0 ||
+                QuantizeSignedPcm(-0.5f / scale, scale) != 0 ||
+                QuantizeSignedPcm(1.5f / scale, scale) != 2 ||
+                QuantizeSignedPcm(-1.5f / scale, scale) != -2)
+                throw new InvalidOperationException("Signed PCM rails or tie rounding changed.");
+        }
+
+        static WaveFormat Format(int bits, int channels, bool aligned)
+        {
+            int mask = channels switch { 1 => 0x4, 2 => 0x3, 6 => 0x3f, 8 => 0x63f,
+                _ => throw new ArgumentOutOfRangeException(nameof(channels)) };
+            return aligned || channels > 2
+                ? new WaveFormatExtensible(48000, aligned ? 32 : bits,
+                    channels, false, bits, mask)
+                : new WaveFormat(48000, bits, channels);
+        }
+        static void WriteCode(Span<byte> target, int code, int bits, bool aligned)
+        {
+            if (bits == 16)
+                BinaryPrimitives.WriteInt16LittleEndian(target, (short)code);
+            else if (aligned)
+                BinaryPrimitives.WriteInt32LittleEndian(target, code << 8);
+            else
+            {
+                target[0] = (byte)code;
+                target[1] = (byte)(code >> 8);
+                target[2] = (byte)(code >> 16);
+            }
+        }
+
+        foreach (int channels in new[] { 1, 2, 6, 8 })
+        foreach ((int bits, bool inputAligned, bool outputAligned) in new[]
+        {
+            (16, false, false), (24, false, false), (24, true, true),
+            (24, false, true), (24, true, false)
+        })
+        {
+            var input = Format(bits, channels, inputAligned);
+            var output = Format(bits, channels, outputAligned);
+            var adapter = new PcmFormatAdapter(input, output);
+            int scale = 1 << (bits - 1);
+            int inputBytes = input.BitsPerSample / 8;
+            int outputBytes = output.BitsPerSample / 8;
+            int[] anchors = [-scale, -scale + 1, -scale / 2, -2, -1, 0,
+                1, 2, scale / 2 - 1, scale / 2, scale / 2 + 1, scale - 2, scale - 1];
+            const int maxPacket = 257;
+            int[] fragments = [1, 7, 257, 2, 113, 19];
+            byte[] raw = new byte[maxPacket * input.BlockAlign];
+            byte[] expected = new byte[maxPacket * output.BlockAlign];
+            byte[] decoded = new byte[maxPacket * channels * sizeof(float)];
+            byte[] rendered = new byte[adapter.RequiredOutputCapacity(maxPacket)];
+            int targetCodes = 65536 + anchors.Length;
+            int totalFrames = (targetCodes + channels - 1) / channels;
+            for (int first = 0, packet = 0; first < totalFrames; packet++)
+            {
+                int frames = Math.Min(fragments[packet % fragments.Length], totalFrames - first);
+                for (int lane = 0; lane < frames * channels; lane++)
+                {
+                    int index = first * channels + lane;
+                    int k = Math.Max(0, index - anchors.Length);
+                    int code = index < anchors.Length ? anchors[index] :
+                        bits == 16 ? (k & 65535) - scale :
+                        (int)(((long)k * 257) & 0xffffff) - scale;
+                    WriteCode(raw.AsSpan(lane * inputBytes), code, bits, inputAligned);
+                    WriteCode(expected.AsSpan(lane * outputBytes), code, bits, outputAligned);
+                }
+                int decodedBytes = adapter.DecodeInto(raw, frames * input.BlockAlign, decoded);
+                int written = adapter.EncodeInto(decoded, decodedBytes, rendered);
+                if (written != frames * output.BlockAlign ||
+                    !rendered.AsSpan(0, written).SequenceEqual(expected.AsSpan(0, written)))
+                    throw new InvalidOperationException(
+                        $"Dry PCM{bits} {channels} lanes ({inputAligned}->{outputAligned}) lost a code in packet {packet}.");
+                first += frames;
+            }
+        }
+        Console.WriteLine("PASS: exhaustive signed PCM16/24 lattice, exact fragmented integer/packed/aligned conversion in 1/2/6/8 lanes, rails and ties.");
     }
 
     private static void TestExtensiblePrecisionAndChannelLayouts()
@@ -603,10 +701,7 @@ internal sealed class PcmFormatAdapter
             8388607f / 8388608f);
         byte[] roundtrip = new PcmFormatAdapter(ieee, alignedFormat)
             .Encode(floats, floats.Length);
-        if (roundtrip.Length != aligned.Length ||
-            !roundtrip.AsSpan(0, 12).SequenceEqual(aligned.AsSpan(0, 12)) ||
-            roundtrip[12] != 0 || roundtrip[15] != 0x7f ||
-            roundtrip[14] != 0xff || roundtrip[13] is not (0xfe or 0xff))
+        if (!roundtrip.AsSpan().SequenceEqual(aligned))
             throw new InvalidOperationException("PCM24-in-32 rail/zero padding corrupted.");
 
         byte[] invalid = (byte[])aligned.Clone();

@@ -371,7 +371,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "MASTER_SYNC_BLOCKED",
-  "master_sync_reason": "Current child checkpoint awaiting verified master readback.",
+  "master_sync_status": "synchronized",
+  "master_sync_reason": "Verified master main readback at 156d101c22477bdec208df510793ec92f4cf8e46, checkpoint 156d101c22477bdec208df510793ec92f4cf8e46, same 33% (4/12), #214/#215/#216 integrated and #217/#218 exact candidates.",
   "next_action": "Converge #217/#218 only after exact required checks; validate combined main, run owner-authorized signed disposable Windows VM including external-app PCM, selective EQ, cleanup and rollback. Production signing and stable release gates remain separate."
 }

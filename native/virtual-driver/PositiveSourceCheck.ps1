@@ -81,8 +81,32 @@ function Test-LouderMePositiveSourceRoute {
     [Parameter(Mandatory)][int]$SourceExitCode,
     [Parameter(Mandatory)][AllowEmptyString()][string]$SourceStdOut,
     [Parameter(Mandatory)][AllowEmptyString()][string]$SourceStdErr,
-    [AllowEmptyString()][string]$ExpectedDefaultSourceHash = ''
+    [AllowEmptyString()][string]$ExpectedDefaultSourceHash = '',
+    [ValidateSet(60,150,400,440,1000,2500,6000,12000)][int]$ExpectedFrequency = 440,
+    [ValidateSet(0,60,150,400,1000,2500,6000,12000)][int]$ExpectedEqBand = 0,
+    [ValidateSet(0,-4)][int]$ExpectedCut = 0
   )
+  $eq = $ExpectedEqBand -ne 0
+  if (($eq -and $ExpectedFrequency -eq 440) -or
+      (-not $eq -and ($ExpectedFrequency -ne 440 -or $ExpectedCut -ne 0))) {
+    throw 'Invalid independent EQ measurement expectation.'
+  }
+  $eqRoute = $null
+  $configMarkers = [regex]::Matches($StdOut, '(?m)^EXTERNAL_EQ_CONFIGURATION[^\r\n]*\r?$')
+  $laneMarkers = [regex]::Matches($StdOut, '(?m)^EXTERNAL_EQ_LANES[^\r\n]*\r?$')
+  if ($eq) {
+    $configPattern = '^EXTERNAL_EQ_CONFIGURATION frequencyHz=' + $ExpectedFrequency +
+      ' bandHz=' + $ExpectedEqBand + ' cutDb=' + $ExpectedCut +
+      ' routeSha256=(?<route>[a-f0-9]{64})\r?$'
+    if ($configMarkers.Count -ne 1 -or $laneMarkers.Count -ne 1) {
+      throw 'Exactly one EQ configuration and physical lane receipt is mandatory.'
+    }
+    $match = [regex]::Match($configMarkers[0].Value, $configPattern)
+    if (-not $match.Success) { throw 'Measured EQ configuration does not match requested phase.' }
+    $eqRoute = $match.Groups['route'].Value
+  } elseif ($configMarkers.Count -ne 0 -or $laneMarkers.Count -ne 0) {
+    throw 'An EQ probe cannot masquerade as legacy gain evidence.'
+  }
   if ($ExitCode -ne 0 -or $SourceExitCode -ne 0 -or
       -not [string]::IsNullOrWhiteSpace($StdErr) -or
       -not [string]::IsNullOrWhiteSpace($SourceStdErr)) {
@@ -104,19 +128,19 @@ function Test-LouderMePositiveSourceRoute {
     throw 'Unexpected default-source evidence in explicit endpoint mode.'
   }
   $finished = [regex]::Matches($SourceStdOut,
-    '(?m)^EXTERNAL_APP_TONE_FINISHED 440Hz frames=(?<frames>\d+) channels=(?<channels>\d+); physical loopback is verified only by the separate bridge\.\r?$')
+    ('(?m)^EXTERNAL_APP_TONE_FINISHED ' + $ExpectedFrequency + 'Hz frames=(?<frames>\d+) channels=(?<channels>\d+); physical loopback is verified only by the separate bridge\.\r?$'))
   if ($finished.Count -ne 1 -or
       [regex]::Matches($SourceStdOut, '(?m)^EXTERNAL_APP_TONE_FINISHED').Count -ne 1) {
     throw 'Separate Windows source process did not conclusively finish exactly one tone.'
   }
   $success = [regex]::Matches($StdOut,
-    '(?m)^PASS: LAB independent source Windows process -> selected virtual endpoint -> own C\+\+ DSP -> separate physical WASAPI loopback 440 Hz identity\. NOT general third-party/default-app audio proof or acoustic loudness\.\r?$')
+    ('(?m)^PASS: LAB independent source Windows process -> selected virtual endpoint -> own C\+\+ DSP -> separate physical WASAPI loopback ' + $ExpectedFrequency + ' Hz identity\. NOT general third-party/default-app audio proof or acoustic loudness\.\r?$'))
   if ($success.Count -ne 1 -or
       [regex]::Matches($StdOut, '(?m)^PASS: LAB independent source').Count -ne 1) {
     throw 'Bridge emitted missing, duplicate, or inflated independent route PASS.'
   }
   $measurements = [regex]::Matches($StdOut,
-    '(?m)^Physical LAB proof: frames=(?<frames>\d+) RMS=(?<rms>\d+(?:\.\d+)?) peak=(?<peak>\d+(?:\.\d+)?) matched440=(?<tone>\d+(?:\.\d+)?) coherence=(?<coherence>\d+(?:\.\d+)?) virtualProcessed=(?<virtual>\d+) physicalQueued=(?<queued>\d+) renderConsumed=(?<consumed>\d+) starvedRenderReads=(?<starved>\d+) dropped=(?<drops>\d+)\r?$')
+    ('(?m)^Physical LAB proof: frames=(?<frames>\d+) RMS=(?<rms>\d+(?:\.\d+)?) peak=(?<peak>\d+(?:\.\d+)?) matched' + $ExpectedFrequency + '=(?<tone>\d+(?:\.\d+)?) coherence=(?<coherence>\d+(?:\.\d+)?) virtualProcessed=(?<virtual>\d+) physicalQueued=(?<queued>\d+) renderConsumed=(?<consumed>\d+) starvedRenderReads=(?<starved>\d+) dropped=(?<drops>\d+)\r?$'))
   if ($measurements.Count -ne 1 -or
       [regex]::Matches($StdOut, '(?m)^Physical LAB proof:').Count -ne 1) {
     throw 'A unique, complete physical-route measurement is mandatory.'
@@ -145,7 +169,7 @@ function Test-LouderMePositiveSourceRoute {
       $sourceFrames -lt 88200 -or $sourceFrames -gt 384000 -or $sourceFrames % 2 -ne 0 -or
       $sourceChannels -notin @(1, 2, 6, 8) -or
       $sourceChannels % 1 -ne 0) {
-    throw 'Separate 440Hz source did not report plausible real PCM output.'
+    throw 'Separate source did not report plausible real PCM output.'
   }
   if ($number.frames -lt 44100 -or
       $number.virtual -lt 44100 -or
@@ -165,7 +189,7 @@ function Test-LouderMePositiveSourceRoute {
   if ([Math]::Abs($expectedCoherence - $number.coherence) -gt 0.005) {
     throw 'Physical matched amplitude, RMS and coherence disagree.'
   }
-  return [ordered]@{
+  $record = [ordered]@{
     physical_matched440_amplitude = $number.tone
     physical_coherence = $number.coherence
     physical_rms = $number.rms
@@ -182,4 +206,44 @@ function Test-LouderMePositiveSourceRoute {
     independent_source_frames = [long]$sourceFrames
     independent_source_channels = [int]$sourceChannels
   }
+  if ($eq) {
+    $readyAt = [regex]::Match($StdOut, '(?m)^EXTERNAL_SOURCE_READY\r?$').Index
+    if ($configMarkers[0].Index -ge $readyAt -or
+        $laneMarkers[0].Index -le $metric.Index -or $laneMarkers[0].Index -ge $success[0].Index -or
+        $sourceChannels -notin @(1,2)) {
+      throw 'EQ receipt is outside the selected mono/stereo source session.'
+    }
+    $lanePattern = '^EXTERNAL_EQ_LANES frequencyHz=' + $ExpectedFrequency +
+      ' amplitudes=(?<lanes>[0-9]+\.[0-9]{6}(?:,[0-9]+\.[0-9]{6})?)\r?$'
+    $lane = [regex]::Match($laneMarkers[0].Value, $lanePattern)
+    if (-not $lane.Success) { throw 'Invalid physical EQ lane receipt.' }
+    $amplitudes = @($lane.Groups['lanes'].Value.Split(',') | ForEach-Object {
+      [double]::Parse($_, $culture)
+    })
+    foreach ($v in $amplitudes) {
+      if ($v -lt [Math]::Max(0.004, 0.40 * $number.tone) -or $v -gt 0.15) {
+        throw 'Physical EQ speaker lane missing or invalid.'
+      }
+    }
+    $record.Remove('physical_matched440_amplitude')
+    $record['physical_matched_amplitude'] = $number.tone
+    $record['frequency_hz'] = $ExpectedFrequency
+    $record['eq_band_hz'] = $ExpectedEqBand
+    $record['eq_cut_db'] = $ExpectedCut
+    $record['eq_route_sha256'] = $eqRoute
+    $record['physical_lane_amplitudes'] = $amplitudes
+  }
+  return $record
 }
+
+function Get-LouderMeEqPhase {
+  param([Parameter(Mandatory)][ValidateSet(60,150,400,1000,2500,6000,12000)][int]$Band,
+        [Parameter(Mandatory)][ValidateSet('target-dry','target-cut','control-dry','control-cut','target-repeat')][string]$Phase)
+  $control = if ($Band -le 400) { 6000 } else { 60 }
+  $freq = if ($Phase.StartsWith('control-')) { $control } else { $Band }
+  $cut = if ($Phase.EndsWith('-cut')) { -4 } else { 0 }
+  $gains = @(0,0,0,0,0,0,0)
+  $gains[[array]::IndexOf(@(60,150,400,1000,2500,6000,12000), $Band)] = $cut
+  return @{ Frequency = $freq; Cut = $cut; Gains = ($gains -join ',') }
+}
+

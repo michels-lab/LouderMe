@@ -443,6 +443,7 @@ internal static class Program
                         throw new ArgumentException("EQ gains must be finite values from -10 to +10 dB.");
                 }
             }
+            DirectPhysicalRouteFence? eqRouteFence = null;
             if (eqTestBand != 0)
             {
                 if (boost != 100 || inputFormat.Channels is < 1 or > 2 ||
@@ -450,7 +451,15 @@ internal static class Program
                     monitorFrequency >= Math.Min(inputFormat.SampleRate, outputFormat.SampleRate) * 0.45 ||
                     (eqText is not null && !eqGains.SequenceEqual(DirectPhysicalEqComparison.CutFor(eqTestBand))))
                     throw new ArgumentException("Selective EQ proof requires 100% gain, mono/stereo and a flat or exact -4 dB band cut.");
-                Console.WriteLine($"EXTERNAL_EQ_CONFIGURATION frequencyHz={monitorFrequency} bandHz={eqTestBand} cutDb={(eqText is null ? 0 : -4)}");
+                eqRouteFence = new DirectPhysicalRouteFence(physical);
+                static string Stamp(WaveFormat f)
+                {
+                    var ext = f as WaveFormatExtensible;
+                    return FormattableString.Invariant($"{f.SampleRate}/{f.Channels}/{f.BitsPerSample}/{f.BlockAlign}/{f.Encoding}/{ext?.ValidBitsPerSample}/{ext?.ChannelMask}/{ext?.SubFormat}");
+                }
+                var identity = HashRenderId(FormattableString.Invariant(
+                    $"{Stamp(inputFormat)}|{Stamp(outputFormat)}|{physical.AudioEndpointVolume.MasterVolumeLevelScalar:R}"));
+                Console.WriteLine($"EXTERNAL_EQ_CONFIGURATION frequencyHz={monitorFrequency} bandHz={eqTestBand} cutDb={(eqText is null ? 0 : -4)} routeSha256={identity}");
             }
             engine.ConfigureEqualizer(eqText is not null, eqGains);
             var liveControlQueue = new DspControlMailbox();
@@ -717,7 +726,7 @@ internal static class Program
                 if (provePhysicalRoute)
                     Console.WriteLine(ownTone
                         ? "LAB: internally generated 2-second 440 Hz tone; physical loopback, 4-second window."
-                        : "LAB: awaiting 2-second 440 Hz from SEPARATE Windows application. " +
+                        : $"LAB: awaiting 2-second {monitorFrequency} Hz from SEPARATE Windows application. " +
                           "Independent source app must start after EXTERNAL_SOURCE_READY; " +
                           "physical monitor has a 5-second total measurement window.");
 
@@ -751,6 +760,7 @@ internal static class Program
                 // Flush readiness only AFTER both WASAPI captures are active.
                 // The disposable VM runner starts the separate process only
                 // after seeing this line; bridge NEVER synthesizes its tone.
+                eqRouteFence?.Verify();
                 if (proveExternalAppRoute)
                     Console.WriteLine("EXTERNAL_SOURCE_READY");
                 var routeStarted = Stopwatch.GetTimestamp();
@@ -761,6 +771,7 @@ internal static class Program
                 while (!shutdown.Wait(250))
                 {
                     routeGuard.RequireSafe();
+                    eqRouteFence?.Verify();
                     if (renderStop.IsStopped)
                         throw new AudioRouteRecoverableException("Physical renderer stopped before requested shutdown.");
                     // Only an accepted PCM packet publishes LastQueuedRequestId.
@@ -907,6 +918,7 @@ internal static class Program
             routeGuard.RequireSafe();
             defaultRouteFence.VerifyOrPin(enumerator);
             routeGuard.CheckFormat(formatEpoch, source.AudioClient.MixFormat, physical.AudioClient.MixFormat);
+            eqRouteFence?.Verify();
             int remainingBytes = buffer.BufferedBytes;
             if (remainingBytes % outputFormat.BlockAlign != 0)
                 throw new InvalidDataException("Stopped render queue has a partial PCM frame.");

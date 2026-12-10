@@ -78,7 +78,7 @@ internal sealed class NativeDirectForm : Form
         _status.Margin = new Padding(0, 9, 0, 6);
         Wide(_status, 6);
         _details.Name = "native-direct-details";
-        _details.Text = "Digital PCM amplitude is calculated before playback. Hearing both parts is your physical check; global amplification is not enabled by this panel.";
+        _details.Text = "Digital PCM amplitude is checked per channel in the exact encoded mixer format before playback. Hearing both parts is your physical check; global amplification is not enabled by this panel.";
         _details.ForeColor = BrandColors.Muted; _details.Dock = DockStyle.Fill;
         Wide(_details, 7);
         Controls.Add(table);
@@ -112,7 +112,7 @@ internal sealed class NativeDirectForm : Form
             var result = await Task.Run(() => NativeDirectAudio.Play(_outputId, gain, band, cancellation.Token));
             cancellation.Token.ThrowIfCancellationRequested();
             _status.Text = $"Playback completed · digital ratio {result.Ratio:F3}x ({20 * Math.Log10(result.Ratio):+0.00;-0.00;0.00} dB)";
-            _details.Text = $"Native digital peak {result.Peak:P1}; {result.Frames:N0} frames consumed. Not measured acoustic SPL or global audio proof.";
+            _details.Text = $"Encoded digital peak {result.Peak:P1}; {result.Frames:N0} frames consumed. Not measured acoustic SPL or global audio proof.";
         }
         catch (OperationCanceledException) { _status.Text = "Stopped · no completed playback claim."; }
         catch (Exception) { _status.Text = "Native playback could not complete. Check output, mute and device changes."; }

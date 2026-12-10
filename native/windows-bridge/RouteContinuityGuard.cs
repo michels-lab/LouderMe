@@ -48,11 +48,16 @@ internal sealed class RouteContinuityGuard : IDisposable
         if (!Selected(id)) return;
         // Windows SDK shared mix/OEM format and physical speaker map.
         // Volume/name changes do not invalidate the route.
-        if ((formatId == DeviceFormat && propertyId == 0) ||
-            (formatId == OemFormat && propertyId == 3) ||
-            (formatId == EndpointProperties && propertyId == 3))
+        if (IsFormatProperty(formatId, propertyId))
             Invalidate(Fault.SelectedFormatChanged);
     }
+
+    // The same Windows SDK property contract protects direct and global
+    // route owners; a friendly-name change is not a format change.
+    internal static bool IsFormatProperty(Guid formatId, int propertyId) =>
+        (formatId == DeviceFormat && propertyId == 0) ||
+        (formatId == OemFormat && propertyId == 3) ||
+        (formatId == EndpointProperties && propertyId == 3);
 
     internal void Attach()
     {

@@ -155,29 +155,10 @@ internal static class NativeDirectAudio
             ?? throw new IOException("Selected output is no longer active.");
         RequireSelectedOutput([new(output.ID, output.FriendlyName, OwnedVirtualEndpoint.Inspect(output))],
             outputId, consented);
-        var route = new DirectPhysicalRouteFence(output);
-        int changed = 0;
-        using var notifications = enumerator.CreateNotificationClient(useSynchronizationContext: false);
-        void Latch(string? id) { if (id == outputId) Interlocked.Exchange(ref changed, 1); }
-        notifications.DeviceAdded += (_, e) => Latch(e.DeviceId);
-        notifications.DeviceRemoved += (_, e) => Latch(e.DeviceId);
-        notifications.DeviceStateChanged += (_, e) => Latch(e.DeviceId);
-        notifications.DefaultDeviceChanged += (_, e) =>
-        {
-            if (e.Flow == DataFlow.Render) Interlocked.Exchange(ref changed, 1);
-        };
-        notifications.PropertyValueChanged += (_, e) =>
-        {
-            if (e.PropertyKey.formatId == new Guid("f19f064d-082c-4e27-bc73-6882a1bb8e4c") ||
-                e.PropertyKey.formatId == new Guid("e4870e26-3cc5-4cd2-ba46-ca0a9a70ed04") ||
-                e.PropertyKey.formatId == new Guid("1da5d803-d492-4edd-8c23-e0c0ffee7f0e"))
-                Latch(e.DeviceId);
-        };
+        using var route = new DirectPhysicalRouteFence(output);
         void Verify()
         {
             token.ThrowIfCancellationRequested();
-            if (Volatile.Read(ref changed) != 0)
-                throw new IOException("Audio route changed; start a fresh test.");
             route.Verify();
             RequireSelectedOutput([new(output.ID, output.FriendlyName, OwnedVirtualEndpoint.Inspect(output))],
                 outputId, consented);

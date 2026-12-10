@@ -53,7 +53,7 @@ internal static class DirectPhysicalGainComparison
 
         // Same explicit endpoint, format and device-volume epoch across
         // all three phases. Cancel remains active even between playbacks.
-        var route = new DirectPhysicalRouteFence(physical);
+        using var route = new DirectPhysicalRouteFence(physical);
         using var cancellation = new CancellationTokenSource();
         ConsoleCancelEventHandler cancel = (_, e) => { e.Cancel = true; cancellation.Cancel(); };
         Console.CancelKeyPress += cancel;

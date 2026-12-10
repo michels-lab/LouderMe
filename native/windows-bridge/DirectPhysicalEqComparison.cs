@@ -78,6 +78,12 @@ internal static class DirectPhysicalEqComparison
         if (t is < 0.50 or > 0.78) return new(false, "TARGET_CUT_OUT_OF_RANGE", t, c, repeat);
         if (c is < 0.85 or > 1.15) return new(false, "CONTROL_CHANGED", t, c, repeat);
         if (repeat is < 0.85 or > 1.15) return new(false, "DRY_REPEAT_CHANGED", t, c, repeat);
+        if (!LoopbackToneVerifier.LaneRatiosWithin(targetDry, targetCut, 0.50, 0.78))
+            return new(false, "TARGET_LANE_CUT_OUT_OF_RANGE", t, c, repeat);
+        if (!LoopbackToneVerifier.LaneRatiosWithin(controlDry, controlCut, 0.85, 1.15))
+            return new(false, "CONTROL_LANE_CHANGED", t, c, repeat);
+        if (!LoopbackToneVerifier.LaneRatiosWithin(targetDry, targetDryRepeat, 0.85, 1.15))
+            return new(false, "DRY_REPEAT_LANE_CHANGED", t, c, repeat);
         return new(true, "DIRECT_NATIVE_EQ_SELECTIVE_LOOPBACK_PASS", t, c, repeat);
     }
 
@@ -185,6 +191,13 @@ internal static class DirectPhysicalEqComparison
                 Evaluate(band, td, tc with { Matched440Amplitude = double.NaN }, cd, cc, tr).Passed ||
                 Evaluate(band, td, tc, cd, default, tr).Passed)
                 throw new InvalidOperationException("Invalid EQ A/B evidence accepted.");
+            if (mix.Channels == 2 && (
+                Evaluate(band, td, tc with { LaneMatchedAmplitudes =
+                    [td.LaneMatchedAmplitudes![0], tc.LaneMatchedAmplitudes![1]] }, cd, cc, tr).Passed ||
+                Evaluate(band, td, tc, cd, cc with { LaneMatchedAmplitudes =
+                    [cd.LaneMatchedAmplitudes![0] * 0.70, cc.LaneMatchedAmplitudes![1]] }, tr).Passed ||
+                Evaluate(band, td, tc, cd, cc, tr with { LaneMatchedAmplitudes = null }).Passed))
+                throw new InvalidOperationException("Aggregate EQ comparison hid an unchanged or missing lane.");
             Console.WriteLine(FormattableString.Invariant(
                 $"EQ synthetic {mix.SampleRate}/{mix.BitsPerSample}/{mix.Channels} band={band} target={result.TargetRatio:F4} control={result.ControlRatio:F4} dry={result.DryRepeatRatio:F4}"));
         }

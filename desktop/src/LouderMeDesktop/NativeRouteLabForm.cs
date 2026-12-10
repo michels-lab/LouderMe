@@ -259,7 +259,8 @@ internal sealed class NativeRouteLabForm : Form
     {
         if (IsDisposed || Disposing) return;
         var running = _session.IsRunning;
-        var idle = !_busy && !_closing && !_lifetime.IsCancellationRequested;
+        var idle = !_busy && !_closing && !_lifetime.IsCancellationRequested &&
+            !_session.ShutdownUnconfirmed;
         var canControl = _session.CanControl;
         var pairSelected = _virtual.SelectedItem is NativeRouteEndpoint &&
             _physical.SelectedItem is NativeRouteEndpoint;
@@ -306,7 +307,8 @@ internal sealed class NativeRouteLabForm : Form
 
     private async Task StartRouteAsync()
     {
-        if (_busy || _session.IsRunning || _closing || _lifetime.IsCancellationRequested ||
+        if (_busy || _session.IsRunning || _session.ShutdownUnconfirmed ||
+            _closing || _lifetime.IsCancellationRequested ||
             _virtual.SelectedItem is not NativeRouteEndpoint source ||
             _physical.SelectedItem is not NativeRouteEndpoint sink)
             return;
@@ -318,7 +320,12 @@ internal sealed class NativeRouteLabForm : Form
             "No driver will be installed. The speaker/headphone output may be audible.",
             "LouderMe native DSP lab",
             MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
-        if (consent != DialogResult.Yes) return;
+        if (consent != DialogResult.Yes || !CanPublishUi || _busy ||
+            _session.IsRunning || _session.ShutdownUnconfirmed ||
+            _virtual.SelectedItem is not NativeRouteEndpoint currentSource ||
+            _physical.SelectedItem is not NativeRouteEndpoint currentSink ||
+            currentSource.Id != source.Id || currentSink.Id != sink.Id)
+            return;
         _busy = true;
         UpdateControls();
         _status.Text = "Checking selected native source/output IDs…";
@@ -356,7 +363,7 @@ internal sealed class NativeRouteLabForm : Form
 
     private async Task StopRouteAsync()
     {
-        if (_busy || !_session.IsRunning) return;
+        if (_busy || (!_session.IsRunning && !_session.ShutdownUnconfirmed)) return;
         _busy = true;
         UpdateControls();
         try
@@ -394,6 +401,8 @@ internal sealed class NativeRouteLabForm : Form
         if (_changingBoost || _busy || _commandBusy || !_session.CanControl ||
             _boost.SelectedItem is not int percent)
             return;
+        // Consent is for the route that existed BEFORE the modal dialog.
+        long epoch = _session.SessionEpoch;
         if (percent > 150 &&
             MessageBox.Show(
                 $"Experimental native Boost {percent}% can produce high signal levels and clipping. " +
@@ -401,20 +410,27 @@ internal sealed class NativeRouteLabForm : Form
                 "Confirm high native gain", MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning) != DialogResult.Yes)
         {
-            RestoreBoostSelection();
-            _status.Text = "Higher Boost cancelled. Previous accepted setting retained.";
+            if (CanPublishUi && epoch == _session.SessionEpoch)
+            {
+                RestoreBoostSelection();
+                _status.Text = "Higher Boost cancelled. Previous accepted setting retained.";
+            }
             return;
         }
+        if (!CanPublishUi || epoch != _session.SessionEpoch || !_session.CanControl || _busy)
+            return;
         _commandBusy = true;
         UpdateControls();
         try
         {
             await _session.SetBoostAsync(percent);
+            if (!CanPublishUi || epoch != _session.SessionEpoch || !_session.CanControl) return;
             _lastAcceptedBoost = percent;
             _status.Text = $"Native PCM callback applied Boost {percent}%. Audible gain still not independently verified.";
         }
         catch (Exception)
         {
+            if (!CanPublishUi || epoch != _session.SessionEpoch) return;
             RestoreBoostSelection();
             _status.Text = _session.ShutdownUnconfirmed
                 ? "DSP receipt and process exit NOT confirmed. Retry Stop."
@@ -430,11 +446,13 @@ internal sealed class NativeRouteLabForm : Form
     private async Task ResetDspAsync()
     {
         if (_busy || _commandBusy || !_session.CanControl) return;
+        long epoch = _session.SessionEpoch;
         _commandBusy = true;
         UpdateControls();
         try
         {
             await _session.ResetDspAsync();
+            if (!CanPublishUi || epoch != _session.SessionEpoch || !_session.CanControl) return;
             _lastAcceptedBoost = 100;
             RestoreBoostSelection();
             _eqOn.Checked = false;
@@ -443,6 +461,7 @@ internal sealed class NativeRouteLabForm : Form
         }
         catch (Exception)
         {
+            if (!CanPublishUi || epoch != _session.SessionEpoch) return;
             _status.Text = _session.ShutdownUnconfirmed
                 ? "DSP reset and process exit NOT confirmed. Retry Stop."
                 : "Native DSP reset NOT confirmed. Owned process exited; restart explicitly.";
@@ -457,18 +476,22 @@ internal sealed class NativeRouteLabForm : Form
     private async Task ApplyEqAsync()
     {
         if (_busy || _commandBusy || !_session.CanControl) return;
+        long epoch = _session.SessionEpoch;
         _commandBusy = true;
         UpdateControls();
         try
         {
             var bands = _bands.Select(x => (float)x.Value).ToArray();
-            await _session.SetEqualizerAsync(_eqOn.Checked, bands);
-            _status.Text = _eqOn.Checked
+            bool enabled = _eqOn.Checked;
+            await _session.SetEqualizerAsync(enabled, bands);
+            if (!CanPublishUi || epoch != _session.SessionEpoch || !_session.CanControl) return;
+            _status.Text = enabled
                 ? "Native PCM callback applied seven-band equalizer controls."
                 : "Native PCM callback applied equalizer bypass.";
         }
         catch (Exception)
         {
+            if (!CanPublishUi || epoch != _session.SessionEpoch) return;
             _status.Text = _session.ShutdownUnconfirmed
                 ? "Native EQ receipt and process exit NOT confirmed. Retry Stop."
                 : "Native EQ application NOT confirmed. Owned process exited; restart explicitly.";

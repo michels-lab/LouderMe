@@ -8,9 +8,9 @@
   "verified_milestones": 4,
   "total_milestones": 12,
   "previous_progress_percent": 33,
-  "current_phase": "Native audio Granada: #214 b77d21ac and #215 0e493ffe open, four functional commits, DSP CI 48567341077 and catalog trust CI 48567532760 SUCCESS at exact heads; remaining exact PR workflows pending at checkpoint. Stale session/consent fences, render stall detection, per-channel gain/EQ verification and signed VM staging safeguards implemented. Independent Windows physical audio, production signing and stable release gates remain unverified.",
-  "source_merge_sha": "17ec40d427594fbabffec476058b3c978cc1204a",
-  "candidate_source_sha": "0e493ffe79f94a124b406ef22d9a520e3edd9096",
+  "current_phase": "Native audio convergence: #214 (5/5 exact PR workflows) merged e7a0c060, #215 (3/3) merged 46f8e54c, #216 (3/3) merged f3ab2fa1. New #217 371f6446 bounded VM subprocess/rollback gate, native and catalog trust CI PASS, Android/WDK pending; #218 239b81f9 independent source completion and sticky endpoint/format continuity, corrected obsolete static checks, exact CI pending. Physical external-app DSP/EQ, production driver signing and release acceptance remain unverified.",
+  "source_merge_sha": "f3ab2fa184dbdbdd4dd30d7133be73d811cb1b47",
+  "candidate_source_sha": "239b81f94f91f3e0c023cefd1a85c07f2e23d205",
   "owner_acceptance": false,
   "milestones": [
     {
@@ -344,9 +344,24 @@
         "https://github.com/michels-lab/LouderMe/commit/b77d21ac9f133aee86b779d2e19826e080b95187",
         "https://github.com/michels-lab/LouderMe/commit/0e493ffe79f94a124b406ef22d9a520e3edd9096",
         "https://github.com/michels-lab/LouderMe/actions/runs/48567341077",
-        "https://github.com/michels-lab/LouderMe/actions/runs/48567532760"
+        "https://github.com/michels-lab/LouderMe/actions/runs/48567532760",
+        "https://github.com/michels-lab/LouderMe/pull/216",
+        "https://github.com/michels-lab/LouderMe/pull/217",
+        "https://github.com/michels-lab/LouderMe/pull/218",
+        "https://github.com/michels-lab/LouderMe/commit/e7a0c0601de654071ccb003b44031dcaad182ab8",
+        "https://github.com/michels-lab/LouderMe/commit/46f8e54c8a3421d055e6e985b803b11fe44db716",
+        "https://github.com/michels-lab/LouderMe/commit/f3ab2fa184dbdbdd4dd30d7133be73d811cb1b47",
+        "https://github.com/michels-lab/LouderMe/commit/371f64468731be5cd1fd55fed420039f36ad3100",
+        "https://github.com/michels-lab/LouderMe/commit/239b81f94f91f3e0c023cefd1a85c07f2e23d205",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48569596059",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48569596104",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48569596288",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48570837962",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48570837808",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48570305300",
+        "https://github.com/michels-lab/LouderMe/actions/runs/48571170850"
       ],
-      "pending": "#210 integrated; #211 integrated 5f7a3ddb after 4/4 exact PR workflows and push SUCCESS, linked limiter and malformed PCM regressions passed. Signed VM, external-app EQ, physical audio, true-peak evaluation and rollback remain unverified. 2026-12-10: Native audio Granada: #214 b77d21ac and #215 0e493ffe open, four functional commits, DSP CI 48567341077 and catalog trust CI 48567532760 SUCCESS at exact heads; remaining exact PR workflows pending at checkpoint. Stale session/consent fences, render stall detection, per-channel gain/EQ verification and signed VM staging safeguards implemented. Independent Windows physical audio, production signing and stable release gates remain unverified. Converge #214/#215 after exact required CI and combined diff checks; run authorized signed disposable VM and actual external-app PCM/audio measurement, cleanup and rollback. Release only after stable gates, no Developer Edition."
+      "pending": "#210 integrated; #211 integrated 5f7a3ddb after 4/4 exact PR workflows and push SUCCESS, linked limiter and malformed PCM regressions passed. Signed VM, external-app EQ, physical audio, true-peak evaluation and rollback remain unverified. 2026-12-10: Native audio Granada: #214 b77d21ac and #215 0e493ffe open, four functional commits, DSP CI 48567341077 and catalog trust CI 48567532760 SUCCESS at exact heads; remaining exact PR workflows pending at checkpoint. Stale session/consent fences, render stall detection, per-channel gain/EQ verification and signed VM staging safeguards implemented. Independent Windows physical audio, production signing and stable release gates remain unverified. Converge #214/#215 after exact required CI and combined diff checks; run authorized signed disposable VM and actual external-app PCM/audio measurement, cleanup and rollback. Release only after stable gates, no Developer Edition. 2026-12-10 convergence: Native audio convergence: #214 (5/5 exact PR workflows) merged e7a0c060, #215 (3/3) merged 46f8e54c, #216 (3/3) merged f3ab2fa1. New #217 371f6446 bounded VM subprocess/rollback gate, native and catalog trust CI PASS, Android/WDK pending; #218 239b81f9 independent source completion and sticky endpoint/format continuity, corrected obsolete static checks, exact CI pending. Physical external-app DSP/EQ, production driver signing and release acceptance remain unverified. Converge #217/#218 only after exact required checks; validate combined main, run owner-authorized signed disposable Windows VM including external-app PCM, selective EQ, cleanup and rollback. Production signing and stable release gates remain separate."
     },
     {
       "id": "M12",
@@ -356,7 +371,7 @@
       "pending": "Play/Store acceptance and distribution authorization; do not activate channels during standby."
     }
   ],
-  "master_sync_status": "synchronized",
-  "master_sync_reason": "Verified master main readback at fa02c39936a1cdbdc891baa6d507dfc38ae42339, checkpoint fa02c39936a1cdbdc891baa6d507dfc38ae42339, same 33% (4/12), #214/#215 exact candidates.",
-  "next_action": "Converge #214/#215 after exact required CI and combined diff checks; run authorized signed disposable VM and actual external-app PCM/audio measurement, cleanup and rollback. Release only after stable gates, no Developer Edition."
+  "master_sync_status": "MASTER_SYNC_BLOCKED",
+  "master_sync_reason": "Current child checkpoint awaiting verified master readback.",
+  "next_action": "Converge #217/#218 only after exact required checks; validate combined main, run owner-authorized signed disposable Windows VM including external-app PCM, selective EQ, cleanup and rollback. Production signing and stable release gates remain separate."
 }

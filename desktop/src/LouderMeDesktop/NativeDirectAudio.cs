@@ -120,15 +120,41 @@ internal static class NativeDirectAudio
         return checked((int)(read / align));
     }
 
-    internal static Result Play(string outputId, int boost, int? eqBand, CancellationToken token)
+    // Use the same PnP classifier and equality contract as the global
+    // route. Consent belongs to an exact endpoint identity, not its label
+    // or a Windows ID which can survive a driver replacement.
+    internal static NativeRouteEndpoint RequireSelectedOutput(
+        IReadOnlyCollection<NativeRouteEndpoint> endpoints, string outputId,
+        NativeRouteEndpoint? consented = null)
+    {
+        var matches = endpoints.Where(x => string.Equals(x.Id, outputId, StringComparison.Ordinal))
+            .Take(2).ToArray();
+        if (matches.Length != 1 || !matches[0].IsOutputCandidate ||
+            (consented is not null && !matches[0].SameEndpoint(consented)))
+            throw new IOException("Selected output identity is unavailable or changed. Close and select again.");
+        return matches[0];
+    }
+
+    internal static NativeRouteEndpoint ResolveOutput(string outputId, NativeRouteEndpoint? consented = null) =>
+        RequireSelectedOutput(NativeRouteSession.Discover(), outputId, consented);
+
+    internal static Result Play(NativeRouteEndpoint consented, int boost, int? eqBand, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
+        if (!consented.IsOutputCandidate)
+            throw new IOException("Choose an eligible non-LouderMe output.");
+        var outputId = consented.Id;
+        // Do not modify the installed legacy route or silently stack two
+        // gain/EQ engines. Hold the exact managed neutral lease through
+        // playback disposal; an unrelated third-party effect is unverified.
+        var legacy = new EqualizerApoEngine();
+        using var neutralLease = legacy.AcquireNativeNeutralRouteLease();
         using var enumerator = new MMDeviceEnumerator();
         using var output = enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active)
             .SingleOrDefault(x => x.ID == outputId)
             ?? throw new IOException("Selected output is no longer active.");
-        if (output.FriendlyName.Contains("LouderMe Virtual", StringComparison.OrdinalIgnoreCase))
-            throw new IOException("Choose a physical speaker or headphone output.");
+        RequireSelectedOutput([new(output.ID, output.FriendlyName, OwnedVirtualEndpoint.Inspect(output))],
+            outputId, consented);
         var route = new DirectPhysicalRouteFence(output);
         int changed = 0;
         using var notifications = enumerator.CreateNotificationClient(useSynchronizationContext: false);
@@ -153,6 +179,9 @@ internal static class NativeDirectAudio
             if (Volatile.Read(ref changed) != 0)
                 throw new IOException("Audio route changed; start a fresh test.");
             route.Verify();
+            RequireSelectedOutput([new(output.ID, output.FriendlyName, OwnedVirtualEndpoint.Inspect(output))],
+                outputId, consented);
+            legacy.RequireNativeNeutralRoute();
         }
         Verify();
         var mix = output.AudioClient.MixFormat;
@@ -164,10 +193,12 @@ internal static class NativeDirectAudio
         EventHandler<StoppedEventArgs> onStopped = (_, e) => completion.TrySetResult(e.Exception);
         playback.PlaybackStopped += onStopped;
         int consumedFrames;
+        bool playbackStarted = false;
         try
         {
             playback.Init(reader);
             Verify();
+            playbackStarted = true;
             playback.Play();
             long started = Stopwatch.GetTimestamp();
             while (!completion.Task.Wait(75))
@@ -184,8 +215,21 @@ internal static class NativeDirectAudio
         }
         finally
         {
-            playback.PlaybackStopped -= onStopped;
-            playback.Stop();
+            // Keep receipt subscription and the managed neutral lease until
+            // requested playback stop has actually acknowledged. Cancellation
+            // is not itself proof of released WASAPI resources.
+            try
+            {
+                if (playbackStarted)
+                {
+                    playback.Stop();
+                    if (!completion.Task.Wait(TimeSpan.FromSeconds(5)))
+                        throw new IOException("Native playback stop was not acknowledged.");
+                    if (completion.Task.GetAwaiter().GetResult() is Exception failure)
+                        throw new IOException("Native playback stopped with an error.", failure);
+                }
+            }
+            finally { playback.PlaybackStopped -= onStopped; }
         }
         Verify();
         return new(prepared.Ratio, prepared.Peak, consumedFrames);
@@ -193,6 +237,26 @@ internal static class NativeDirectAudio
 
     internal static void RunSelfTests()
     {
+        var own = new OwnedVirtualEndpoint.Identity(OwnedVirtualEndpoint.Kind.OwnedLab,
+            new string('a', 64), new string('b', 64));
+        var other = new OwnedVirtualEndpoint.Identity(OwnedVirtualEndpoint.Kind.Other,
+            null, new string('c', 64));
+        var selected = new NativeRouteEndpoint("selected", "Speakers", other);
+        var renamed = selected with { Name = "Renamed speakers" };
+        if (RequireSelectedOutput([renamed], selected.Id, selected) != renamed)
+            throw new InvalidOperationException("Renamed output lost its consented identity.");
+        foreach (NativeRouteEndpoint[] unsafeSnapshot in new NativeRouteEndpoint[][] {
+            [], [selected, selected], [selected with { Identity = own }],
+            [selected with { Identity = new(OwnedVirtualEndpoint.Kind.Unknown, null) }],
+            [selected with { Identity = other with { PathHash = new string('d', 64) } }],
+            [selected with { Id = "other" }], [selected with { Name = "LouderMe Virtual imitation" }]
+        })
+        {
+            try { RequireSelectedOutput(unsafeSnapshot, selected.Id, selected); }
+            catch (IOException) { continue; }
+            throw new InvalidOperationException("Unsafe direct A/B output was accepted.");
+        }
+        Console.WriteLine("PASS: direct A/B uses consented PnP identity, rejects replacement and ambiguous/unknown outputs.");
         NativeDsp.RunSelfTests();
         foreach (int rate in new[] { 44100, 48000, 96000 })
         foreach (int channels in new[] { 1, 2 })

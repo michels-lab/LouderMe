@@ -39,6 +39,7 @@ internal sealed class DesktopUpdatePanelController
         _download = download;
         _verifySelection = verifySelection;
         _launch = launch;
+        _session.StateChanged += SynchronizeView;
     }
 
     private bool Alive => !_closed && _alive() && !_button.IsDisposed && !_status.IsDisposed;
@@ -47,8 +48,25 @@ internal sealed class DesktopUpdatePanelController
 
     public void Close()
     {
+        if (_closed) return;
         _closed = true;
+        _session.StateChanged -= SynchronizeView;
         _lease?.Cancel(); // retains lease until the awaited operation unwinds
+    }
+
+    // A newly opened About view must see the current busy/launch state
+    // after its controls have been built. Existing views receive synchronous
+    // state changes even if they never click again.
+    internal void SynchronizeView()
+    {
+        if (!Alive || StorePackageContext.IsPackaged || DeveloperMode.Enabled) return;
+        if (_shownCheck is { } shown && !_session.IsCurrent(shown))
+        {
+            _shownCheck = null;
+            if (_lease is null && !_session.LaunchIssued)
+                ShowStatus("Stable selection refreshed elsewhere · check again", BrandColors.Muted);
+        }
+        RefreshButton();
     }
 
     public Task CheckOnStartupAsync() => RunAsync(forceCheck: true, silent: true);
@@ -63,11 +81,24 @@ internal sealed class DesktopUpdatePanelController
 
     private void RefreshButton()
     {
-        if (!Alive) return;
+        if (!Alive || StorePackageContext.IsPackaged || DeveloperMode.Enabled) return;
         if (_session.LaunchIssued)
         {
             _button.Enabled = false;
             _button.Text = "Installer opened";
+            ShowStatus("Installer opened · restart LouderMe to check again", BrandColors.Cyan);
+            return;
+        }
+        if (_lease is { } owned)
+        {
+            _button.Enabled = !owned.Token.IsCancellationRequested;
+            _button.Text = owned.Token.IsCancellationRequested ? "Cancelling…" : "Cancel";
+            return;
+        }
+        if (_session.Busy)
+        {
+            _button.Enabled = false;
+            _button.Text = "Update in progress";
             return;
         }
         _button.Enabled = true;
@@ -124,8 +155,7 @@ internal sealed class DesktopUpdatePanelController
         bool downloading = false;
         try
         {
-            _button.Enabled = true;
-            _button.Text = "Cancel";
+            RefreshButton();
             if (!forceCheck && _shownCheck is { UpdateAvailable: true, Manifest: { } manifest } selected &&
                 _session.IsCurrent(selected))
             {
@@ -200,7 +230,9 @@ internal sealed class DesktopUpdatePanelController
         {
             downloading = false;
             _lease = null;
-            RefreshButton();
+            // Dispose publishes the shared idle/launch state AFTER the
+            // owner's local lease is cleared. No premature enabled button.
+            lease.Dispose();
         }
     }
 
@@ -298,7 +330,13 @@ internal sealed class DesktopUpdatePanelController
         var about = new DesktopUpdatePanelController(session, aboutButton, aboutStatus,
             () => true, () => allowed, Check, Download, Verify, (_, _) => launches++);
         await Finish(home.CheckOnStartupAsync());
+        Assert(homeButton.Text == "Install v0.1.21" && homeButton.Enabled,
+            "Home failed to display its own checked release.");
         await Finish(about.HandleActionAsync());
+        Assert(homeButton.Text == "Check updates" && homeButton.Enabled &&
+            homeStatus.Text.Contains("refreshed elsewhere", StringComparison.Ordinal) &&
+            aboutButton.Text == "Install v0.1.21",
+            "About refresh left stale Home install consent visible.");
         await Finish(home.HandleActionAsync()); // About invalidated Home's displayed selection
         Assert(checks == 3 && downloads == 0, "Stale Home consent was treated as install.");
         allowed = false;
@@ -306,18 +344,30 @@ internal sealed class DesktopUpdatePanelController
         Assert(downloads == 0, "Audio recovery bypassed before download.");
         allowed = true;
         var transfer = home.HandleActionAsync();
-        Assert(downloads == 1 && !transfer.IsCompleted && homeButton.Text == "Cancel",
-            "Download did not acquire UI lease.");
+        Assert(downloads == 1 && !transfer.IsCompleted && homeButton.Text == "Cancel" &&
+            homeButton.Enabled && !aboutButton.Enabled && aboutButton.Text == "Update in progress",
+            "Download did not acquire exclusive visible UI lease.");
+        using var lateButton = new Button();
+        using var lateStatus = new Label();
+        host.Controls.AddRange([lateButton, lateStatus]);
+        var lateAbout = new DesktopUpdatePanelController(session, lateButton, lateStatus,
+            () => true, () => allowed, Check, Download, Verify, (_, _) => launches++);
+        lateAbout.SynchronizeView();
+        Assert(!lateButton.Enabled && lateButton.Text == "Update in progress",
+            "About opened during transfer offered another update operation.");
         await Finish(about.HandleActionAsync());
         Assert(checks == 3 && downloads == 1, "About started while Home owned the lease.");
         await Finish(home.HandleActionAsync()); // explicit user cancellation
-        Assert(downloadToken.IsCancellationRequested, "Cancel button failed to cancel transfer.");
+        Assert(downloadToken.IsCancellationRequested && !homeButton.Enabled && !aboutButton.Enabled &&
+            !lateButton.Enabled, "Cancel transferred or exposed an active lease.");
         late!.Report(77);
         await Finish(about.HandleActionAsync());
         Assert(checks == 3, "Cancelled owner released its lease before I/O completed.");
         pending!.SetResult("synthetic.exe");
         await Finish(transfer);
-        Assert(launches == 0 && homeStatus.Text == "Update cancelled", "Cancelled download launched.");
+        Assert(launches == 0 && homeStatus.Text == "Update cancelled" &&
+            homeButton.Enabled && aboutButton.Enabled && lateButton.Enabled,
+            "Cancelled download launched or failed to release visible ownership.");
         await Finish(about.HandleActionAsync()); // refresh stale About
         var closedTransfer = about.HandleActionAsync();
         Assert(downloads == 2, "About did not acquire new transfer.");
@@ -394,11 +444,15 @@ internal sealed class DesktopUpdatePanelController
         late!.Report(99);
         await Task.Yield();
         Assert(verifies == beforeSuccess + 2 && launches == 1 && session.LaunchIssued && !homeButton.Enabled &&
+            !lateButton.Enabled && lateButton.Text == "Installer opened" &&
+            lateStatus.Text.StartsWith("Installer opened", StringComparison.Ordinal) &&
             homeStatus.Text.StartsWith("Installer opened", StringComparison.Ordinal),
             "Successful launch/late progress fence failed.");
         await Finish(home.HandleActionAsync());
         Assert(launches == 1, "Duplicate installer launch issued.");
         home.Close();
+        lateAbout.Close();
+        Console.WriteLine("PASS: shared update owner drives Home/About busy, cancelled, invalidated, and launched states, including About opened mid-transfer.");
         Console.WriteLine("WINDOWS_UPDATE_TWO_SURFACE_UI_CONTRACT_PASS");
         Console.WriteLine("PASS: fresh stable manifest before/after download, withdrawal, replacement, cancellation and final audio gate.");
     }

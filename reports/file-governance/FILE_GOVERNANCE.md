@@ -27,7 +27,7 @@ Tracked: 432; classified: 427; readable documents: 147; above read cap: 1; findi
 
 ## Findings (human review required)
 
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 4 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/AboutForm.cs, desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs, desktop/src/LouderMeDesktop/DesktopUpdateSession.cs, native/windows-bridge/PcmFormatAdapter.cs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 62b43554c7e14c73)
+- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 5 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/AboutForm.cs, desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs, desktop/src/LouderMeDesktop/DesktopUpdateSession.cs, desktop/src/LouderMeDesktop/NativeRouteSession.cs, native/windows-bridge/PcmFormatAdapter.cs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 503513892c70275e)
 
 Complete path → purpose/role/certainty list lives in FILE_GOVERNANCE.json. SUMMARY.json has counts only for master polling.
 A dated file, duplicate, or suspicious name is an **investigation candidate**, not unwanted material.

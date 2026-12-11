@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "3e647ae4ece5157f8791968f13a3a2a60c4c2bc229ea5cbea525b41c54849eed",
-  "evidence_fingerprint": "5cad95b3051761081dac2cf6dfda8dd007ed8dc1f29c33c1312d9b01c68afd10",
+  "inventory_fingerprint": "b056e0f38e9285a8f6ff851a582cb15b315c4b42b77169edf6e964eeb456707e",
+  "evidence_fingerprint": "50b70597cd77c2f3b245693b1bfa36a7b337bff0254e379954dc179beb114f31",
   "files": [
     {
       "path": ".gitattributes",
@@ -1272,7 +1272,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f2c8e45673aa9079291909d67641db9818c409be"
+      "blob": "96b4ff17a222ad5a9661b83eca833e32e618049c"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteTelemetry.cs",
@@ -3020,11 +3020,11 @@
   ],
   "findings": [
     {
-      "id": "62b43554c7e14c73",
+      "id": "503513892c70275e",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "4 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/AboutForm.cs, desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs, desktop/src/LouderMeDesktop/DesktopUpdateSession.cs, native/windows-bridge/PcmFormatAdapter.cs",
+      "observation": "5 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/AboutForm.cs, desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs, desktop/src/LouderMeDesktop/DesktopUpdateSession.cs, desktop/src/LouderMeDesktop/NativeRouteSession.cs, native/windows-bridge/PcmFormatAdapter.cs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

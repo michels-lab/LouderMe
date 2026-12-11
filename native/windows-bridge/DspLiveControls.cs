@@ -221,6 +221,37 @@ internal sealed class DspLiveConsoleControls
         _bands = (float[])bands.Clone();
     }
 
+    // The owned control channel accepts complete newline-framed commands
+    // only. ReadLine would allocate arbitrary input and accept EOF-truncated
+    // commands. One optional CR is valid solely as part of CRLF.
+    internal const int MaximumCommandChars = 256;
+
+    internal static string? ReadCommand(TextReader reader)
+    {
+        Span<char> payload = stackalloc char[MaximumCommandChars];
+        int length = 0;
+        while (true)
+        {
+            int next = reader.Read();
+            if (next < 0)
+            {
+                if (length == 0) return null;
+                throw new InvalidDataException("Native control channel ended inside a command.");
+            }
+            char ch = (char)next;
+            if (ch == '\n') return new string(payload[..length]);
+            if (ch == '\r')
+            {
+                if (reader.Read() != '\n')
+                    throw new InvalidDataException("Native control channel has invalid CRLF framing.");
+                return new string(payload[..length]);
+            }
+            if (length == payload.Length || char.IsControl(ch))
+                throw new InvalidDataException("Native control channel exceeded its framing contract.");
+            payload[length++] = ch;
+        }
+    }
+
     internal static bool IsStopCommand(string? text) =>
         string.Equals(text?.Trim(), "stop", StringComparison.OrdinalIgnoreCase);
 
@@ -231,7 +262,7 @@ internal sealed class DspLiveConsoleControls
     {
         requestId = 0;
         command = string.Empty;
-        if (line is null || line.Length > 256 ||
+        if (line is null || line.Length > MaximumCommandChars ||
             !line.StartsWith("control ", StringComparison.Ordinal))
             return false;
         int delimiter = line.IndexOf(' ', "control ".Length);
@@ -305,6 +336,31 @@ internal sealed class DspLiveConsoleControls
 
     public static void RunSelfTests()
     {
+        using (var wire = new StringReader("control 1 boost 200\r\nreset\nstop\n"))
+        {
+            if (ReadCommand(wire) != "control 1 boost 200" ||
+                ReadCommand(wire) != "reset" || ReadCommand(wire) != "stop" ||
+                ReadCommand(wire) is not null)
+                throw new InvalidOperationException("Bounded native control framing changed valid commands.");
+        }
+        foreach (var ending in new[] { "\n", "\r\n" })
+            if (ReadCommand(new StringReader(new string('x', MaximumCommandChars) + ending))?.Length != MaximumCommandChars)
+                throw new InvalidOperationException("Exact command boundary rejected.");
+        foreach (string bad in new[] { "boost 300", "control 1 boost 300", "stop\r",
+            "reset\rboost 300\n", "boost 1\0" + "00\n", new string('x', MaximumCommandChars + 1) + "\n" })
+        {
+            var failedMailbox = new DspControlMailbox();
+            var receiver = new DspLiveConsoleControls(failedMailbox, 100, false, new float[7]);
+            bool rejected = false;
+            try
+            {
+                var command = ReadCommand(new StringReader(bad));
+                if (command is not null) receiver.TryHandle(command, out _);
+            }
+            catch (InvalidDataException) { rejected = true; }
+            if (!rejected || failedMailbox.Published != 0)
+                throw new InvalidOperationException("Incomplete/invalid native command escaped framing.");
+        }
         if (!IsStopCommand("stop") || !IsStopCommand(" STOP ") ||
             IsStopCommand("stop everything") || IsStopCommand("boost 100") ||
             IsStopCommand(null))
@@ -346,6 +402,6 @@ internal sealed class DspLiveConsoleControls
                 controls.TryHandle(cmd, out _, n))
                 throw new InvalidOperationException("Malformed tagged DSP request accepted.");
         }
-        Console.WriteLine("PASS: tagged native controls, legacy parser compatibility, receipt identity and rejection boundaries.");
+        Console.WriteLine("PASS: bounded newline-only native command framing, truncated/oversized rejection without DSP publication, tagged controls and receipt identity.");
     }
 }

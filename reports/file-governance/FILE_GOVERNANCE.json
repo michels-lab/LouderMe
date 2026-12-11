@@ -21,10 +21,12 @@
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {},
-  "finding_total": 0,
-  "inventory_fingerprint": "08fb2a4cd6f6a2ad7df4446da6f2e23491008d3d1c7503294f1863d558b7dba3",
-  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1
+  },
+  "finding_total": 1,
+  "inventory_fingerprint": "b640299ac97df9c6d38d2075ac781ead9d42437bc29262dbbec1758cbb68d610",
+  "evidence_fingerprint": "7835d13bdf769911573018f72e9418d5279ea7e5fc6fa4f4de4c9fc87edb2b42",
   "files": [
     {
       "path": ".gitattributes",
@@ -1235,7 +1237,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "70ae895e2ce35776857d0711efb6c391ff7f58fb"
+      "blob": "8cb6e61a562ba9d42edfd30aa1b91cdea6b8d12d"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeDirectForm.cs",
@@ -2614,7 +2616,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "8bc8c932b8da542bdb49e9de05133e9cbc4c5c59"
+      "blob": "407a815d9a376260fc27e0e8a48b853bef3e75d1"
     },
     {
       "path": "native/windows-bridge/AudioProcessingTelemetry.cs",
@@ -2649,28 +2651,28 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "c941b0c390b969e39ce91c27091f750905b53cec"
+      "blob": "76687e7f0f14ab83a82735185d172347d3b279bf"
     },
     {
       "path": "native/windows-bridge/DirectPhysicalEqComparison.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "cecb76c98a2c8b737262ed6328c8c8e749348766"
+      "blob": "8b442597c88732161761c95c0ee5e27ab17b23b2"
     },
     {
       "path": "native/windows-bridge/DirectPhysicalGainComparison.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "294b2dd48bc9992d9e8f392a517a1aec76eea42d"
+      "blob": "95274c9f812abed7f9c32f0a4c2facf7017a8393"
     },
     {
       "path": "native/windows-bridge/DirectPhysicalRouteFence.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "160d3953059b0a63353f40b67eeed3b6571b509a"
+      "blob": "541f1ff15c8146c22fd13b3c7cfc672a490c36c4"
     },
     {
       "path": "native/windows-bridge/DspLiveControls.cs",
@@ -2740,7 +2742,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "37366baa90035478fc1c06160ded44b349ba28b0"
+      "blob": "253c91ccd8b5927ba216b58e1a63de5a8420a9a1"
     },
     {
       "path": "native/windows-bridge/README.md",
@@ -2754,14 +2756,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "7f528bd3782004432acb7ef24aa22de3d821b598"
+      "blob": "3cd0c234082c38dd2f36c7342162cce8af09b9e7"
     },
     {
       "path": "native/windows-bridge/RouteContinuityGuard.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "632cb508db86803d4191b907295e9658023c3b4c"
+      "blob": "b7ba0e18858ef155916e19a18fec41ca79964f41"
     },
     {
       "path": "native/windows-bridge/RouteFormatEpoch.cs",
@@ -3030,7 +3032,17 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [],
+  "findings": [
+    {
+      "id": "1381fd684be2f815",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "PROJECT_LOG.md",
+      "observation": "9 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/NativeDirectAudio.cs, native/windows-bridge/AdaptiveBufferClock.cs, native/windows-bridge/DirectPhysicalDspProbe.cs, native/windows-bridge/DirectPhysicalEqComparison.cs, native/windows-bridge/DirectPhysicalGainComparison.cs, native/windows-bridge/DirectPhysicalRouteFence.cs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    }
+  ],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

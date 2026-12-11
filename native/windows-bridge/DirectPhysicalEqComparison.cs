@@ -99,7 +99,7 @@ internal static class DirectPhysicalEqComparison
         if (!PcmFormatAdapter.IsSupported(mix) || mix.Channels is < 1 or > 2 ||
             mix.SampleRate < 32000)
             throw new NotSupportedException("EQ LAB needs supported mono/stereo PCM at >=32 kHz.");
-        var route = new DirectPhysicalRouteFence(output);
+        using var route = new DirectPhysicalRouteFence(output);
         void VerifyRoute() => route.Verify();
         using var cancellation = new CancellationTokenSource();
         ConsoleCancelEventHandler cancel = (_, e) => { e.Cancel = true; cancellation.Cancel(); };

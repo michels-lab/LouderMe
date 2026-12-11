@@ -102,7 +102,8 @@ internal static class DirectPhysicalDspProbe
     {
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(output);
-        verifyRoute ??= new DirectPhysicalRouteFence(output).Verify;
+        using var ownedFence = verifyRoute is null ? new DirectPhysicalRouteFence(output) : null;
+        verifyRoute ??= ownedFence!.Verify;
         verifyRoute();
         if (output.State != DeviceState.Active ||
             output.FriendlyName.Contains("LouderMe Virtual",

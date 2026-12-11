@@ -74,7 +74,7 @@ internal sealed class AudioDeviceController : IDisposable
     public void Refresh()
     {
         MMDevice? next = null;
-        long startingRevision = _route.Revision;
+        var startingRevision = _route.BeginRefresh();
         string? selected = SelectedOutputId;
         try
         {
@@ -82,7 +82,7 @@ internal sealed class AudioDeviceController : IDisposable
                 next = _enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
             else
             {
-                if (!DiscoverOutputs().Any(x => string.Equals(x.Id, selected, StringComparison.Ordinal)))
+                if (DiscoverOutputs().Count(x => string.Equals(x.Id, selected, StringComparison.Ordinal)) != 1)
                     throw new InvalidOperationException(
                         "Selected Windows playback output is unavailable. Select another output or follow Windows default.");
                 next = _enumerator.GetDevice(selected);

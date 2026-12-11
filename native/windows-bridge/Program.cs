@@ -674,7 +674,7 @@ internal static class Program
                 if (args.Contains("--interactive-controls"))
                 {
                     var consoleControls = new DspLiveConsoleControls(
-                        liveControlQueue, boost, eqText is not null, eqGains);
+                        liveControlQueue, boost, eqText is not null, eqGains, engine.SupportedEqMask);
                     // The background reader owns only a bounded command pipe.
                     // It never changes the native engine or device routing directly.
                     var controlReader = new Thread(() =>
@@ -722,6 +722,7 @@ internal static class Program
                     }) { IsBackground = true, Name = "LouderMe-Lab-Controls" };
                     controlReader.Start();
                     Console.WriteLine("LAB live controls: boost 100..300 | eq off | eq seven comma-separated dB values | reset");
+                    Console.WriteLine($"LAB exact EQ capability mask=0x{engine.SupportedEqMask:X2}; unavailable bands require 0 dB.");
                     Console.WriteLine("Tagged GUI controls report applied only after processed PCM is admitted to the render queue.");
                     Console.WriteLine("Changes are applied on the next capture callback; no UI/console thread touches DSP.");
                 }

@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 434,
-  "classified_files_total": 429,
+  "tracked_files_total": 435,
+  "classified_files_total": 430,
   "docs_content_inspected": 149,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
@@ -16,7 +16,7 @@
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
-    "source": 154,
+    "source": 155,
     "test": 57,
     "text_metadata": 2,
     "workflow": 15
@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "b640299ac97df9c6d38d2075ac781ead9d42437bc29262dbbec1758cbb68d610",
-  "evidence_fingerprint": "7835d13bdf769911573018f72e9418d5279ea7e5fc6fa4f4de4c9fc87edb2b42",
+  "inventory_fingerprint": "f8a3cf025c0a6a02cac6f57011a61dc6372e132beb6f0bfa563009e6b1b66382",
+  "evidence_fingerprint": "05cb9de55c34745a1b4360c20c5a0d6558ee26091671bc0aff5d04229bce06d8",
   "files": [
     {
       "path": ".gitattributes",
@@ -1083,7 +1083,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "5147756d61fec7f9c62df61a72c765cc3b79aae2"
+      "blob": "65d82b1f17b3d82ad8b28a3005d526410cf23849"
     },
     {
       "path": "desktop/src/LouderMeDesktop/BoostCommitPolicy.cs",
@@ -1254,6 +1254,13 @@
       "blob": "604b6ddc4f153d7b1002880083fbe7d62d4d342d"
     },
     {
+      "path": "desktop/src/LouderMeDesktop/NativeRouteEvidenceSession.cs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "c2b23f4bcce5959a1993fdfd1f66a2955120ece4"
+    },
+    {
       "path": "desktop/src/LouderMeDesktop/NativeRouteLabForm.cs",
       "role": "source",
       "purpose": "code/test implementation",
@@ -1272,7 +1279,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "96b4ff17a222ad5a9661b83eca833e32e618049c"
+      "blob": "d5bca9a1c4f69e120c5b437fefe5ae21f13b6fea"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteTelemetry.cs",
@@ -1307,7 +1314,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "811b2e2c1c4b7fc276e874994e18155afd64d540"
+      "blob": "88afdc51873b37457e7efcafc7210e2e687c1c9b"
     },
     {
       "path": "desktop/src/LouderMeDesktop/PortableAudioPreferences.cs",
@@ -3034,11 +3041,11 @@
   ],
   "findings": [
     {
-      "id": "1381fd684be2f815",
+      "id": "27b459164bf2bdef",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "9 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/NativeDirectAudio.cs, native/windows-bridge/AdaptiveBufferClock.cs, native/windows-bridge/DirectPhysicalDspProbe.cs, native/windows-bridge/DirectPhysicalEqComparison.cs, native/windows-bridge/DirectPhysicalGainComparison.cs, native/windows-bridge/DirectPhysicalRouteFence.cs",
+      "observation": "13 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/AudioDeviceController.cs, desktop/src/LouderMeDesktop/NativeDirectAudio.cs, desktop/src/LouderMeDesktop/NativeRouteEvidenceSession.cs, desktop/src/LouderMeDesktop/NativeRouteSession.cs, desktop/src/LouderMeDesktop/PlaybackRouteEpoch.cs, native/windows-bridge/AdaptiveBufferClock.cs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

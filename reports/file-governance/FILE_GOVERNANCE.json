@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 435,
-  "classified_files_total": 430,
-  "docs_content_inspected": 149,
+  "tracked_files_total": 436,
+  "classified_files_total": 431,
+  "docs_content_inspected": 150,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 7,
     "config": 23,
-    "document": 141,
+    "document": 142,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
@@ -21,12 +21,10 @@
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1
-  },
-  "finding_total": 1,
-  "inventory_fingerprint": "f8a3cf025c0a6a02cac6f57011a61dc6372e132beb6f0bfa563009e6b1b66382",
-  "evidence_fingerprint": "05cb9de55c34745a1b4360c20c5a0d6558ee26091671bc0aff5d04229bce06d8",
+  "finding_counts": {},
+  "finding_total": 0,
+  "inventory_fingerprint": "7b59ac639871047e89d3be4c41f4f7d5b2d4bff5c128d72a6aea6dd77732f932",
+  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "files": [
     {
       "path": ".gitattributes",
@@ -236,7 +234,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "28edf9bc9ab3e9da3f38df10d8a5514d83a42bc0"
+      "blob": "b2f2d0cac1d8334a82812927a9166a92350ccb79"
     },
     {
       "path": ".michelslab/project.yml",
@@ -278,14 +276,14 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "1ebf56ed2ccbcb95f39157de42769551b84d1cca"
+      "blob": "ebe90499b53aec5289b5a2e54e386fc932187661"
     },
     {
       "path": "README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "a8a68e4fed0bfd36a291073b2450910dc6e5ab1e"
+      "blob": "1a126e4470fda18039a5fe20875fb1cb7655a717"
     },
     {
       "path": "app/build.gradle.kts",
@@ -1461,7 +1459,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "da7ed65707910bfceb4bcbdc29f4f866a37d4ef9"
+      "blob": "b5abff6c183fe4cb19e56db7aec92303aeba722b"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",
@@ -1489,7 +1487,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "32d38dc83a9b028b3869c9561a8b6c85597b13a7"
+      "blob": "392380cd73bb0bed7758611d29188089e69c0c7e"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -2155,6 +2153,13 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "8546ea9819b64e793ac51b98aca240b2d529e7b4"
+    },
+    {
+      "path": "docs/audits/GRANADA_2026-12-11_NATIVE_COMMAND_QUEUE_EQ_CAPABILITY.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "a212e93a6562c1ec300e58dfb41a3252953f0068"
     },
     {
       "path": "docs/audits/GRANADA_2026-12-11_NATIVE_SESSION_AND_OUTPUT_DISCOVERY.md",
@@ -3039,17 +3044,7 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [
-    {
-      "id": "27b459164bf2bdef",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "PROJECT_LOG.md",
-      "observation": "13 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/AudioDeviceController.cs, desktop/src/LouderMeDesktop/NativeDirectAudio.cs, desktop/src/LouderMeDesktop/NativeRouteEvidenceSession.cs, desktop/src/LouderMeDesktop/NativeRouteSession.cs, desktop/src/LouderMeDesktop/PlaybackRouteEpoch.cs, native/windows-bridge/AdaptiveBufferClock.cs",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    }
-  ],
+  "findings": [],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

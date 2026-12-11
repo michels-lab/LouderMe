@@ -34,6 +34,10 @@ int louderme_engine_set_boost(louderme_engine_handle handle, int enabled, int pe
     return 0;
 }
 
+uint32_t louderme_engine_supported_eq_mask(louderme_engine_handle handle) {
+    return handle ? static_cast<AudioEngine*>(handle)->supportedEqMask() : 0;
+}
+
 int louderme_engine_set_eq(
     louderme_engine_handle handle, int enabled, const float* gains) {
     if (!handle || !gains || (enabled != 0 && enabled != 1)) return -1;
@@ -44,7 +48,7 @@ int louderme_engine_set_eq(
             return -1;
         bands[i] = gains[i];
     }
-    engine.setEqBandsDb(bands);
+    if (!engine.setEqBandsDb(bands)) return -1;
     engine.setEqEnabled(enabled != 0);
     return 0;
 }

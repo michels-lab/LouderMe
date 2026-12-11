@@ -549,6 +549,38 @@ void limiterPacketBoundaryParity() {
     check(a == b, "limiter activation differs across PCM packet boundaries");
 }
 
+void exactBandCapability() {
+    for (const auto rate : {8000, 11025, 16000, 22050, 24000, 32000, 48000, 192000}) {
+        AudioEngine a(rate, 2), b(rate, 2);
+        unsigned expected = 0;
+        for (std::size_t i = 0; i < AudioEngine::BandCount; ++i)
+            if (AudioEngine::CenterHz[i] * 20.0 < rate * 9.0) expected |= 1u << i;
+        check(a.supportedEqMask() == expected, "Incorrect exact EQ capability mask");
+        std::array<float, AudioEngine::BandCount> gains{};
+        gains[0] = 4;
+        check(a.setEqBandsDb(gains) && b.setEqBandsDb(gains), "Supported low band rejected");
+        a.setEqEnabled(true); b.setEqEnabled(true);
+        for (std::size_t i = 0; i < gains.size(); ++i) {
+            if (expected & (1u << i)) continue;
+            auto bad = gains; bad[0] = -4; bad[i] = 10;
+            check(!a.setEqBandsDb(bad), "Unavailable band silently aliased");
+        }
+        std::vector<float> x(static_cast<std::size_t>(rate) * 2), y;
+        for (std::size_t i = 0; i < x.size()/2; ++i) {
+            x[2*i] = 0.03f * static_cast<float>(std::sin(2 * 3.141592653589793 * 60 * i / rate));
+            x[2*i+1] = -x[2*i] / 2;
+        }
+        y = x;
+        a.process(x.data(), x.size()/2); b.process(y.data(), y.size()/2);
+        check(x == y, "Rejected EQ command changed prior valid PCM");
+    }
+    check(AudioEngine(8000, 1).supportedEqMask() == 0x1f &&
+          AudioEngine(16000, 1).supportedEqMask() == 0x3f &&
+          AudioEngine(32000, 1).supportedEqMask() == 0x7f,
+          "Low-rate product frequency boundary changed");
+    std::cout << "PASS: exact EQ band capability, no Nyquist alias and atomic invalid-control rejection at eight rates\n";
+}
+
 void invalidAndFormats() {
     bool failed = false;
     try { AudioEngine invalid(48000, 0); }
@@ -584,6 +616,7 @@ int main() {
         limiterPacketBoundaryParity();
         linkedLimiterPreservesSpatialBalance();
         malformedPcmDoesNotPoisonEq();
+        exactBandCapability();
         invalidAndFormats();
         std::cout << "LouderME native DSP: tests passed\n";
         return 0;

@@ -21,6 +21,15 @@ internal sealed class NativeDsp : IDisposable
 
     private readonly DspHandle _handle;
     private readonly int _channels;
+    internal uint SupportedEqMask { get; }
+
+    internal static bool SupportsEqGains(uint mask, float[] gains)
+    {
+        if (mask == 0 || (mask & ~0x7fu) != 0 || gains.Length != 7) return false;
+        for (int i = 0; i < gains.Length; ++i)
+            if (gains[i] != 0f && (mask & (1u << i)) == 0) return false;
+        return true;
+    }
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.SafeDirectories)]
     [DllImport("louderme_audio_c", CallingConvention = CallingConvention.Cdecl)]
@@ -44,6 +53,10 @@ internal sealed class NativeDsp : IDisposable
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.SafeDirectories)]
     [DllImport("louderme_audio_c", CallingConvention = CallingConvention.Cdecl)]
+    private static extern uint louderme_engine_supported_eq_mask(DspHandle handle);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.SafeDirectories)]
+    [DllImport("louderme_audio_c", CallingConvention = CallingConvention.Cdecl)]
     private static extern unsafe int louderme_engine_process_checked(
         DspHandle handle, float* pcm, nuint sampleCount, int channels);
 
@@ -62,6 +75,11 @@ internal sealed class NativeDsp : IDisposable
         }
         try
         {
+            // Query the actual loaded native implementation; never infer
+            // capabilities from a second independently maintained band table.
+            SupportedEqMask = louderme_engine_supported_eq_mask(_handle);
+            if (!SupportsEqGains(SupportedEqMask, new float[7]))
+                throw new InvalidOperationException("Native exact EQ capability contract unavailable.");
             ConfigureBoost(boostPercent);
             ConfigureEqualizer(false, new float[7]);
             // Reject a stale v1 DLL without the additive checked symbol
@@ -104,6 +122,8 @@ internal sealed class NativeDsp : IDisposable
         foreach (var gain in gainsDb)
             if (!float.IsFinite(gain) || gain is < -10 or > 10)
                 throw new ArgumentException("EQ needs exactly seven finite gains in [-10,+10] dB.");
+        if (!SupportsEqGains(SupportedEqMask, gainsDb))
+            throw new ArgumentException("Nonzero EQ band unavailable at this source sample rate.", nameof(gainsDb));
         if (louderme_engine_set_eq(_handle, enabled ? 1 : 0, gainsDb) != 0)
             throw new InvalidOperationException("Native EQ configuration failed.");
     }
@@ -178,6 +198,17 @@ internal sealed class NativeDsp : IDisposable
             if (!worker.Wait(TimeSpan.FromSeconds(10)))
                 throw new InvalidOperationException("DSP cleanup failed to complete.");
         }
-        Console.WriteLine("PASS: checked PCM layouts, packet canaries, stale/disposed handle rejection and concurrent teardown.");
+        using (var low = new NativeDsp(8000, 1, 100))
+        using (var normal = new NativeDsp(48000, 1, 100))
+        {
+            if (low.SupportedEqMask != 0x1f || normal.SupportedEqMask != 0x7f)
+                throw new InvalidOperationException("Loaded DSP returned incorrect EQ capabilities.");
+            var valid = new float[7]; valid[0] = 4;
+            low.ConfigureEqualizer(true, valid);
+            var invalid = (float[])valid.Clone(); invalid[6] = 4;
+            Reject<ArgumentException>(() => low.ConfigureEqualizer(false, invalid));
+            normal.ConfigureEqualizer(true, invalid);
+        }
+        Console.WriteLine("PASS: checked PCM layouts, packet canaries, exact native EQ capability, stale/disposed handle rejection and concurrent teardown.");
     }
 }

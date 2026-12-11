@@ -20,7 +20,10 @@ public:
     void setBoostEnabled(bool enabled) noexcept;
     void setBoostPercent(int percent) noexcept;
     void setEqEnabled(bool enabled) noexcept;
-    void setEqBandsDb(const std::array<float, BandCount>& gainsDb) noexcept;
+    // Exact product frequencies only. A nonzero unavailable band rejects
+    // the entire request without changing either filter bank or pending intent.
+    unsigned supportedEqMask() const noexcept;
+    bool setEqBandsDb(const std::array<float, BandCount>& gainsDb) noexcept;
     void reset() noexcept;
     // In-place interleaved normalized float32 PCM. Invalid inputs are sanitized;
     // shared per-frame sample-peak reduction preserves relative channel balance.

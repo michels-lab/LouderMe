@@ -30,6 +30,10 @@ LOUDERME_AUDIO_API louderme_engine_handle louderme_engine_create(int sample_rate
 LOUDERME_AUDIO_API void louderme_engine_destroy(louderme_engine_handle engine);
 /* Return 0 on success; negative means invalid engine/arguments. */
 LOUDERME_AUDIO_API int louderme_engine_set_boost(louderme_engine_handle engine, int enabled, int percent);
+/* Additive ABI v1: exact supported center-frequency bitmask (bits 0..6).
+ * Zero indicates invalid handle. Nonzero gain on an unavailable band
+ * rejects the entire set_eq request, without changing the previous state. */
+LOUDERME_AUDIO_API uint32_t louderme_engine_supported_eq_mask(louderme_engine_handle engine);
 LOUDERME_AUDIO_API int louderme_engine_set_eq(louderme_engine_handle engine, int enabled, const float* seven_band_gains_db);
 /* Interleaved 32-bit floating point PCM, frames per channel.
  * Caller owns the memory. No allocations are made within process().

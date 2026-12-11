@@ -212,9 +212,13 @@ internal sealed class DspLiveConsoleControls
     private bool _eqOn;
     private float[] _bands;
     private long _lastTaggedRequestId;
+    private readonly uint _supportedEqMask;
 
-    public DspLiveConsoleControls(DspControlMailbox mailbox, int boost, bool eqOn, float[] bands)
+    public DspLiveConsoleControls(DspControlMailbox mailbox, int boost, bool eqOn, float[] bands, uint supportedEqMask)
     {
+        if (!NativeDsp.SupportsEqGains(supportedEqMask, bands))
+            throw new ArgumentException("Initial EQ contains an unavailable band.", nameof(bands));
+        _supportedEqMask = supportedEqMask;
         _mailbox = mailbox;
         _boost = boost;
         _eqOn = eqOn;
@@ -319,6 +323,11 @@ internal sealed class DspLiveConsoleControls
                     return false;
                 }
             }
+            if (!NativeDsp.SupportsEqGains(_supportedEqMask, next))
+            {
+                message = "Rejected: a requested EQ frequency is unavailable at the source sample rate.";
+                return false;
+            }
             _bands = next;
             _eqOn = true;
         }
@@ -350,7 +359,7 @@ internal sealed class DspLiveConsoleControls
             "reset\rboost 300\n", "boost 1\0" + "00\n", new string('x', MaximumCommandChars + 1) + "\n" })
         {
             var failedMailbox = new DspControlMailbox();
-            var receiver = new DspLiveConsoleControls(failedMailbox, 100, false, new float[7]);
+            var receiver = new DspLiveConsoleControls(failedMailbox, 100, false, new float[7], 0x7f);
             bool rejected = false;
             try
             {
@@ -366,7 +375,7 @@ internal sealed class DspLiveConsoleControls
             IsStopCommand(null))
             throw new InvalidOperationException("Native bridge stop session command contract changed.");
         var mailbox = new DspControlMailbox();
-        var controls = new DspLiveConsoleControls(mailbox, 100, false, new float[7]);
+        var controls = new DspLiveConsoleControls(mailbox, 100, false, new float[7], 0x7f);
         if (!controls.TryHandle("boost 150", out _) ||
             !controls.TryHandle("boost 300", out _) ||
             !controls.TryHandle("eq 0,0,0,0,8,0,0", out _) ||
@@ -402,6 +411,16 @@ internal sealed class DspLiveConsoleControls
                 controls.TryHandle(cmd, out _, n))
                 throw new InvalidOperationException("Malformed tagged DSP request accepted.");
         }
-        Console.WriteLine("PASS: bounded newline-only native command framing, truncated/oversized rejection without DSP publication, tagged controls and receipt identity.");
+        using var lowDsp = new NativeDsp(8000, 1, 100);
+        var lowMailbox = new DspControlMailbox();
+        var lowControls = new DspLiveConsoleControls(lowMailbox, 100, false, new float[7], lowDsp.SupportedEqMask);
+        if (!lowControls.TryHandle("eq 4,0,0,0,0,0,0", out _, 1) ||
+            lowControls.TryHandle("eq -4,0,0,0,0,4,4", out _, 2) ||
+            lowMailbox.Published != 1 || lowControls._bands[0] != 4 ||
+            !lowMailbox.ApplyPending(lowDsp) ||
+            !lowControls.TryHandle("boost 150", out _, 2) ||
+            !lowMailbox.ApplyPending(lowDsp))
+            throw new InvalidOperationException("Unavailable band reached DSP mailbox or changed prior intent.");
+        Console.WriteLine("PASS: bounded newline-only native command framing, truncated/oversized rejection without DSP publication, exact EQ capability, tagged controls and receipt identity.");
     }
 }

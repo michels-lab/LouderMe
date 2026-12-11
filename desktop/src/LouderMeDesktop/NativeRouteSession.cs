@@ -207,6 +207,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
         OwnedBridgeShutdown.RunSelfTests();
         NativeRouteTransportReceipt.RunSelfTests();
         RunPipeLifecycleSelfTests();
+        NativeRouteEvidenceSession.RunSelfTests();
     }
 
     private static string BuildBoostCommand(int percent)
@@ -285,36 +286,32 @@ internal sealed class NativeRouteSession : IAsyncDisposable
                 _childReceipt = childReceipt;
                 LastTransportReceipt = null;
                 child.StandardInput.AutoFlush = true;
+                var evidence = new NativeRouteEvidenceSession();
                 _stdoutDrain = DrainAsync(child.StandardOutput, line =>
                 {
-                    if (ReferenceEquals(_process, child) && SessionEpoch == epoch &&
-                        !_shutdownUnconfirmed && NativeRouteControlProtocol.IsReady(line))
+                    if (!ReferenceEquals(_process, child)) return;
+                    // The stdout reader is the single owner of this protocol
+                    // epoch. Invalid recognized messages fault its drain and
+                    // the existing pipe watcher stops only this exact child.
+                    var message = evidence.Observe(line);
+                    bool live = SessionEpoch == epoch && !_shutdownUnconfirmed;
+                    if (message.Kind == NativeRouteEvidenceSession.Kind.Ready && live)
                     {
                         started.TrySetResult(true);
                         StatusChanged?.Invoke(
                             "WASAPI streams started at 100%. Real external-app audio and acoustic gain are not yet verified.", epoch);
                     }
-                    else if (ReferenceEquals(_process, child) &&
-                        NativeRouteTransportReceipt.TryParse(line, out var finalReceipt))
+                    else if (message.Kind == NativeRouteEvidenceSession.Kind.Terminal)
                     {
-                        // Accept final accounting from the owned process even
-                        // after Stop has invalidated its live UI epoch.
-                        if (finalReceipt is not null) childReceipt.TrySetResult(finalReceipt);
+                        // Final accounting is accepted even after Stop
+                        // invalidates the live UI epoch, but only after
+                        // the whole ordered evidence contract validates.
+                        childReceipt.TrySetResult(message.Terminal!);
                     }
-                    else if (NativeRouteControlProtocol.TryParseReceipt(
-                        line, out var receipt))
-                    {
-                        AcceptReceipt(child, epoch, receipt);
-                    }
-                    else if (ReferenceEquals(_process, child) &&
-                        SessionEpoch == epoch &&
-                        NativeRouteTelemetry.TryParse(line, out var sample) && sample is not null)
-                    {
-                        // Publish only strictly parsed counters from the current
-                        // child. A stale exited session cannot update the UI.
-                        // A PCM frame may be silent; never claim acoustic proof.
-                        TransportChanged?.Invoke(sample, epoch);
-                    }
+                    else if (message.Kind == NativeRouteEvidenceSession.Kind.Control && live)
+                        AcceptReceipt(child, epoch, message.Control);
+                    else if (message.Kind == NativeRouteEvidenceSession.Kind.Telemetry && live)
+                        TransportChanged?.Invoke(message.Telemetry!, epoch);
                 }, started);
                 _stderrDrain = DrainAsync(child.StandardError, _ => { }, null);
                 await started.Task.WaitAsync(TimeSpan.FromSeconds(12), cancellationToken);

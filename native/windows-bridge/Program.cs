@@ -765,7 +765,6 @@ internal static class Program
                 var routeStarted = Stopwatch.GetTimestamp();
                 long lastStats = routeStarted;
                 long lastNotifiedControlId = 0;
-                long lastObservedQueueResets = 0;
                 long lastFormatCheck = routeStarted;
                 while (!shutdown.Wait(250))
                 {
@@ -845,26 +844,18 @@ internal static class Program
                     // Allow startup to settle before applying feedback.
                     var queue = playbackReader.Observe();
                     double queuedMs = queue.Retained * 1000.0 / outputFormat.SampleRate;
+                    long observationTicks = Stopwatch.GetTimestamp();
                     if (renderProgressWatchdog.Observe(
-                        Stopwatch.GetTimestamp(), queue.Enqueued, queue.Submitted,
-                        queue.Retained, outputFormat.SampleRate))
+                        observationTicks, queue.Enqueued, queue.Submitted,
+                        queue.Retained, outputFormat.SampleRate, queue.Resets))
                         throw new AudioRouteRecoverableException(
                             "Physical render callbacks stalled or made insufficient progress with queued PCM; " +
                             "release both selected endpoints instead of hiding a stalled route.");
-                    double correctionPpm = 0;
                     long currentResets = queue.Resets;
-                    if (currentResets != lastObservedQueueResets)
-                    {
-                        clockController.Reset();
-                        adapter.SetRateAdjustmentPpm(0);
-                        lastObservedQueueResets = currentResets;
-                    }
-                    if (Interlocked.Read(ref processedFrames) >=
-                        2L * inputFormat.SampleRate)
-                    {
-                        correctionPpm = clockController.Update(queuedMs);
-                        adapter.SetRateAdjustmentPpm(correctionPpm);
-                    }
+                    double correctionPpm = clockController.ObserveTransport(
+                        observationTicks, queue.Enqueued, queue.Retained,
+                        currentResets, outputFormat.SampleRate);
+                    adapter.SetRateAdjustmentPpm(correctionPpm);
                     if (Stopwatch.GetElapsedTime(lastStats) >= TimeSpan.FromSeconds(1))
                     {
                         var timing = processingTelemetry.Read();

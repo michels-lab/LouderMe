@@ -15,67 +15,63 @@ internal sealed class RenderProgressWatchdog
     private long _lastSampleTicks = -1;
     private long _lastEnqueuedFrames;
     private long _lastConsumedFrames;
-    private long _stallSinceTicks = -1;
-    private long _substantialSinceTicks = -1;
-    private long _substantialConsumedBaseline;
+    private long _cohortSinceTicks = -1;
+    private long _cohortTargetConsumed;
+    private long _lastQueueResets;
+    private int _cohortWindowSeconds;
     private const int TailStallWindowSeconds = 10;
 
     /// <summary>
-    /// Return true for a substantial queue with less than 10 ms of actual
-    /// progress in three seconds, or any nonempty tail with zero progress
-    /// for ten seconds. An empty/no-source queue never trips.
-    /// Inputs are monotonic cumulative counters except bufferedFrames,
-    /// which reflects current queue occupancy and may fall after a flush.
+    /// Follow an entire observed FIFO cohort, not just a nonzero read.
+    /// A substantial cohort must be submitted within three seconds, a short
+    /// tail within ten. A threshold dip cannot erase its deadline. A real
+    /// bounded queue reset explicitly discards the old cohort; a drained
+    /// queue starts no timer. No assertion of acoustic playback is made.
     /// </summary>
     public bool Observe(
         long nowTicks,
         long enqueuedFrames,
         long consumedFrames,
         long bufferedFrames,
-        int outputSampleRate)
+        int outputSampleRate,
+        long queueResets = 0)
     {
         if (nowTicks < 0 || enqueuedFrames < 0 || consumedFrames < 0 ||
-            bufferedFrames < 0 || outputSampleRate <= 0)
+            bufferedFrames < 0 || outputSampleRate <= 0 || queueResets < 0 ||
+            consumedFrames > enqueuedFrames || bufferedFrames > enqueuedFrames - consumedFrames)
             throw new ArgumentOutOfRangeException(nameof(nowTicks),
                 "Render-watchdog inputs must have valid nonnegative counters and sample rate.");
 
         if (_lastSampleTicks >= 0 &&
             (nowTicks < _lastSampleTicks ||
              enqueuedFrames < _lastEnqueuedFrames ||
-             consumedFrames < _lastConsumedFrames))
+             consumedFrames < _lastConsumedFrames ||
+             queueResets < _lastQueueResets))
             throw new InvalidDataException(
                 "Render-watchdog clock or PCM counters moved backward.");
 
-        bool payloadAdvanced = consumedFrames > _lastConsumedFrames;
-        bool substantialQueue = bufferedFrames >=
-            Math.Max(1, outputSampleRate / 20); // 50 ms
-
-        // A nonempty short tail can be stranded forever under the old 50 ms
-        // threshold. Use a longer tolerance for it; actual silence with no
-        // queued payload never starts the timer.
-        if (bufferedFrames == 0 || payloadAdvanced)
-            _stallSinceTicks = -1;
-        if (bufferedFrames > 0 && _stallSinceTicks < 0)
-            _stallSinceTicks = nowTicks;
-
-        // One tiny callback must not indefinitely reset the substantial
-        // backlog watchdog. Accumulate meaningful progress across samples.
-        if (!substantialQueue)
-            _substantialSinceTicks = -1;
-        else if (_substantialSinceTicks < 0 ||
-                 consumedFrames - _substantialConsumedBaseline >= Math.Max(1, outputSampleRate / 100))
+        bool substantial = bufferedFrames >= Math.Max(1, outputSampleRate / 20);
+        if (bufferedFrames == 0)
+            _cohortSinceTicks = -1;
+        else if (_cohortSinceTicks < 0 || consumedFrames >= _cohortTargetConsumed ||
+                 queueResets != _lastQueueResets)
         {
-            _substantialSinceTicks = nowTicks;
-            _substantialConsumedBaseline = consumedFrames;
+            // This target fits inside the validated enqueued frame count.
+            // New writes cannot move the target and microscopic reads do
+            // not renew it. After explicit flush, observe the new cohort.
+            _cohortSinceTicks = nowTicks;
+            _cohortTargetConsumed = consumedFrames + bufferedFrames;
+            _cohortWindowSeconds = substantial ? StallWindowSeconds : TailStallWindowSeconds;
         }
+        else if (substantial)
+            _cohortWindowSeconds = StallWindowSeconds; // latch until actual completion/reset
 
         _lastSampleTicks = nowTicks;
         _lastEnqueuedFrames = enqueuedFrames;
         _lastConsumedFrames = consumedFrames;
-        return (_substantialSinceTicks >= 0 &&
-                nowTicks - _substantialSinceTicks >= StallWindowSeconds * (long)Stopwatch.Frequency) ||
-               (_stallSinceTicks >= 0 &&
-                nowTicks - _stallSinceTicks >= TailStallWindowSeconds * (long)Stopwatch.Frequency);
+        _lastQueueResets = queueResets;
+        return _cohortSinceTicks >= 0 &&
+            nowTicks - _cohortSinceTicks >= _cohortWindowSeconds * (long)Stopwatch.Frequency;
     }
 
     public static void RunSelfTests()
@@ -128,8 +124,45 @@ internal sealed class RenderProgressWatchdog
         Require(!trickle.Observe(At(2), 4802, 2, 4800, 48000), "Premature trickle fault.");
         Require(trickle.Observe(At(3), 4803, 3, 4800, 48000),
             "Tiny callbacks masked a sustained render stall.");
-        Require(!trickle.Observe(At(3.1), 5280, 480, 4800, 48000),
-            "Meaningful cumulative consumption did not reset the watchdog.");
+        Require(trickle.Observe(At(3.1), 5280, 480, 4800, 48000),
+            "Ten milliseconds of progress falsely completed the original cohort.");
+        Require(!trickle.Observe(At(3.2), 9600, 4800, 4800, 48000),
+            "Actual completion of the original cohort did not renew the watchdog.");
+
+        // Same-failure fixtures: continuous tiny reads in a short queue,
+        // threshold oscillation, and periodic 10 ms reads that used to
+        // renew the substantial timer despite a 100 ms stranded cohort.
+        foreach (var (initial, step, oscillate, deadline) in new[] {
+            (1200, 1, false, 10), (2400, 1, true, 3), (4800, 160, false, 3)
+        })
+        {
+            var stalled = new RenderProgressWatchdog();
+            for (int i = 0; i <= deadline * 4; i++)
+                Require(stalled.Observe(At(i * .25), initial + (long)i * step,
+                    (long)i * step, initial - (oscillate ? i % 2 : 0), 48000) ==
+                    (i == deadline * 4), "FIFO cohort deadline escaped by trickle/threshold jitter.");
+        }
+        var tiny = new RenderProgressWatchdog();
+        for (int i = 0; i < 80; i++)
+            Require(!tiny.Observe(At(i * .25), i + 1, i, 1, 48000),
+                "Completed one-frame cohorts falsely stalled.");
+        var flushed = new RenderProgressWatchdog();
+        Require(!flushed.Observe(At(0), 4800, 0, 4800, 48000), "Flush fixture start.");
+        Require(!flushed.Observe(At(2.9), 9600, 0, 4800, 48000, 1), "Bounded flush did not start a new cohort.");
+        Require(!flushed.Observe(At(5.89), 9600, 0, 4800, 48000, 1), "New cohort timed out early.");
+        Require(flushed.Observe(At(5.91), 9600, 0, 4800, 48000, 1), "New cohort escaped its deadline.");
+        try
+        {
+            flushed.Observe(At(6), 9600, 0, 4800, 48000, 0);
+            throw new InvalidOperationException("Backward reset count accepted.");
+        }
+        catch (InvalidDataException) { }
+        try
+        {
+            new RenderProgressWatchdog().Observe(0, 1, 1, 1, 48000);
+            throw new InvalidOperationException("Impossible queued accounting accepted.");
+        }
+        catch (ArgumentOutOfRangeException) { }
 
         try
         {
@@ -158,7 +191,7 @@ internal sealed class RenderProgressWatchdog
 
         Console.WriteLine(
             "PASS: render-progress watchdog detects frozen physical payload reads, " +
-            "accepts idle/short transient queues and healthy render, detects stranded tails and trickle, " +
-            "and rejects invalid clock/counter data; device-free only.");
+            "accepts idle/healthy render, detects stranded FIFO cohorts, threshold jitter and trickle, " +
+            "tracks explicit queue resets and rejects invalid counters; device-free only.");
     }
 }

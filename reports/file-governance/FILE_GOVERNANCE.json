@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 432,
-  "classified_files_total": 427,
-  "docs_content_inspected": 147,
+  "tracked_files_total": 434,
+  "classified_files_total": 429,
+  "docs_content_inspected": 149,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 7,
     "config": 23,
-    "document": 139,
+    "document": 141,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
@@ -21,12 +21,10 @@
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1
-  },
-  "finding_total": 1,
-  "inventory_fingerprint": "b056e0f38e9285a8f6ff851a582cb15b315c4b42b77169edf6e964eeb456707e",
-  "evidence_fingerprint": "50b70597cd77c2f3b245693b1bfa36a7b337bff0254e379954dc179beb114f31",
+  "finding_counts": {},
+  "finding_total": 0,
+  "inventory_fingerprint": "08fb2a4cd6f6a2ad7df4446da6f2e23491008d3d1c7503294f1863d558b7dba3",
+  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "files": [
     {
       "path": ".gitattributes",
@@ -236,7 +234,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "979c5227a3dbef76581488b887d2294027773c23"
+      "blob": "28edf9bc9ab3e9da3f38df10d8a5514d83a42bc0"
     },
     {
       "path": ".michelslab/project.yml",
@@ -278,14 +276,14 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "898d8a4df817c72c278af9c043c7a6605da700cd"
+      "blob": "1ebf56ed2ccbcb95f39157de42769551b84d1cca"
     },
     {
       "path": "README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "1c1137811d60cfbb2847e1354243241a104c7264"
+      "blob": "a8a68e4fed0bfd36a291073b2450910dc6e5ab1e"
     },
     {
       "path": "app/build.gradle.kts",
@@ -1454,7 +1452,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "a817273b2f1dea769e01c2cc8841d197e0ede28a"
+      "blob": "da7ed65707910bfceb4bcbdc29f4f866a37d4ef9"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",
@@ -1482,7 +1480,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "225a6dff3fde9b2fe4bf8e28fa800d0b9e418f32"
+      "blob": "32d38dc83a9b028b3869c9561a8b6c85597b13a7"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -2122,6 +2120,13 @@
       "blob": "922e101208ffefba87eb2b9d7911967f97c72a9a"
     },
     {
+      "path": "docs/audits/GRANADA_2026-12-10_FIFO_CLOCK_AND_DIRECT_ROUTE_EPOCH.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "5f394f3d79421ec5ce064382640d43d9c7b0fa49"
+    },
+    {
       "path": "docs/audits/GRANADA_2026-12-10_NATIVE_BRIDGE_PIPE_LIFECYCLE.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -2141,6 +2146,13 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "8546ea9819b64e793ac51b98aca240b2d529e7b4"
+    },
+    {
+      "path": "docs/audits/GRANADA_2026-12-11_NATIVE_SESSION_AND_OUTPUT_DISCOVERY.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "e18103a160c4e47aa6f5e6d3e488ec95a37e70ea"
     },
     {
       "path": "docs/chatgpt-sources/README.md",
@@ -3018,17 +3030,7 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [
-    {
-      "id": "503513892c70275e",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "PROJECT_LOG.md",
-      "observation": "5 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/AboutForm.cs, desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs, desktop/src/LouderMeDesktop/DesktopUpdateSession.cs, desktop/src/LouderMeDesktop/NativeRouteSession.cs, native/windows-bridge/PcmFormatAdapter.cs",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    }
-  ],
+  "findings": [],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

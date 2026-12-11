@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace LouderMeAudioBridge;
 
 /// <summary>
@@ -11,6 +13,12 @@ internal sealed class AdaptiveBufferClock
     internal const double MaximumCorrectionPpm = 250.0;
     internal const double TargetBufferedMs = 50.0;
     private double _ppm;
+    private long _lastObservationTicks = -1;
+    private long _lastActiveTicks = -1;
+    private long _lastEnqueuedFrames;
+    private long _lastResetCount;
+    private long _warmupBaseline;
+    private int _observedRate;
 
     public double CurrentPpm => _ppm;
 
@@ -31,6 +39,46 @@ internal sealed class AdaptiveBufferClock
     }
 
     public void Reset() => _ppm = 0;
+
+    // Occupancy is only a clock observation while PCM is actually arriving.
+    // Empty idle queues are not evidence that the physical clock is fast.
+    // A bounded queue flush or at least one second without new accepted PCM
+    // invalidates the old estimate and requires two seconds of new payload.
+    // This method is called only by the management thread, never WASAPI.
+    internal double ObserveTransport(long nowTicks, long enqueuedFrames,
+        long bufferedFrames, long resetCount, int outputRate)
+    {
+        if (nowTicks < 0 || enqueuedFrames < 0 || bufferedFrames < 0 ||
+            bufferedFrames > enqueuedFrames || resetCount < 0 || outputRate <= 0)
+            throw new ArgumentOutOfRangeException(nameof(nowTicks));
+        if (_lastObservationTicks >= 0 &&
+            (nowTicks < _lastObservationTicks || enqueuedFrames < _lastEnqueuedFrames ||
+             resetCount < _lastResetCount || outputRate != _observedRate))
+            throw new InvalidDataException("Clock observation changed epoch or moved backward.");
+
+        bool first = _lastObservationTicks < 0;
+        bool newPayload = enqueuedFrames > _lastEnqueuedFrames;
+        bool idleGap = _lastActiveTicks >= 0 &&
+            nowTicks - _lastActiveTicks >= Stopwatch.Frequency;
+        if (first || resetCount != _lastResetCount || idleGap)
+        {
+            Reset();
+            // After a flush, none of the pre-flush frames count toward
+            // warmup. After an idle gap, only newly observed frames count.
+            _warmupBaseline = first || resetCount != _lastResetCount
+                ? enqueuedFrames : _lastEnqueuedFrames;
+            _lastActiveTicks = -1;
+        }
+        if (newPayload) _lastActiveTicks = nowTicks;
+        _lastObservationTicks = nowTicks;
+        _lastEnqueuedFrames = enqueuedFrames;
+        _lastResetCount = resetCount;
+        _observedRate = outputRate;
+
+        if (!newPayload || enqueuedFrames - _warmupBaseline < 2L * outputRate)
+            return _ppm;
+        return Update(bufferedFrames * 1000.0 / outputRate);
+    }
 
     public static void RunSelfTests()
     {
@@ -75,7 +123,56 @@ internal sealed class AdaptiveBufferClock
             throw new InvalidOperationException("NaN queue fill was accepted.");
         }
         catch (ArgumentOutOfRangeException) { }
+        // Real production observation path, not only the proportional core.
+        // Previously the cumulative source count remained eligible forever,
+        // so a ten-second pause drove the correction close to -250 ppm.
+        var live = new AdaptiveBufferClock();
+        long hz = Stopwatch.Frequency, total = 0;
+        for (int i = 0; i < 24; i++)
+        {
+            total += 12000;
+            double ppm = live.ObserveTransport(i * hz / 4, total, 2880, 0, 48000);
+            if (i < 8 && ppm != 0)
+                throw new InvalidOperationException("Clock changed before two seconds of new PCM.");
+        }
+        if (live.CurrentPpm < 100)
+            throw new InvalidOperationException("Active occupancy no longer drives bounded correction.");
+        for (int i = 24; i < 64; i++)
+        {
+            double ppm = live.ObserveTransport(i * hz / 4, total, 0, 0, 48000);
+            if (i >= 27 && ppm != 0)
+                throw new InvalidOperationException("Idle queue biased the next audio epoch.");
+        }
+        for (int i = 64; i < 71; i++)
+        {
+            total += 12000;
+            if (live.ObserveTransport(i * hz / 4, total, 2880, 0, 48000) != 0)
+                throw new InvalidOperationException("Resume inherited stale clock warmup.");
+        }
+        // Complete the resumed 2-second payload and then force a queue reset.
+        total += 12000;
+        if (live.ObserveTransport(71 * hz / 4, total, 2880, 0, 48000) <= 0)
+            throw new InvalidOperationException("Resumed clock did not reacquire after warmup.");
+        total += 12000;
+        if (live.ObserveTransport(72 * hz / 4, total, 2880, 1, 48000) != 0)
+            throw new InvalidOperationException("Queue reset inherited prior correction.");
+        for (int i = 73; i < 80; i++)
+        {
+            total += 12000;
+            if (live.ObserveTransport(i * hz / 4, total, 2880, 1, 48000) != 0)
+                throw new InvalidOperationException("Queue reset failed to restart warmup.");
+        }
+        total += 12000;
+        if (live.ObserveTransport(80 * hz / 4, total, 2880, 1, 48000) <= 0)
+            throw new InvalidOperationException("Clock failed to reacquire after bounded reset.");
+        try
+        {
+            live.ObserveTransport(81 * hz / 4, total, 2880, 0, 48000);
+            throw new InvalidOperationException("Clock accepted backward queue epoch.");
+        }
+        catch (InvalidDataException) { }
         Console.WriteLine("PASS: bounded ±250 ppm drift controller; " +
-            "synthetic independent sink clocks ±160 ppm stay stable.");
+            "synthetic independent sink clocks ±160 ppm stay stable; " +
+            "idle/resume/flush epochs reacquire only on new PCM.");
     }
 }

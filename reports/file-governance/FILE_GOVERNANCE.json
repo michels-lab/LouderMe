@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 445,
-  "classified_files_total": 440,
+  "tracked_files_total": 446,
+  "classified_files_total": 441,
   "docs_content_inspected": 152,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
@@ -16,7 +16,7 @@
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
-    "source": 161,
+    "source": 162,
     "test": 58,
     "text_metadata": 2,
     "workflow": 15
@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "41350cd8a85913b2a7b3174b00dea2a72646e52202d35d377538e34012cdfb18",
-  "evidence_fingerprint": "59ca55f2efe9d21680d5590d31b2765e105eb4c71feb960174b3621414a9aaab",
+  "inventory_fingerprint": "bbf66c814e2e7ed7c858924634b63fe2a49cbc3204eaf7bf229489be26e20958",
+  "evidence_fingerprint": "516e1951f9dbeeb7d8b60513274e98278db174340a870427df52a92fab13e57d",
   "files": [
     {
       "path": ".gitattributes",
@@ -1044,6 +1044,13 @@
       "blob": "d83ee4819cd584f1933bd65532d6fc832e717344"
     },
     {
+      "path": "desktop/src/LouderMeDesktop/ApoConnectionOperation.cs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "14563942d6f4bd2207a50f74089f1af490ebe407"
+    },
+    {
       "path": "desktop/src/LouderMeDesktop/ApoListeningOutputFence.cs",
       "role": "source",
       "purpose": "code/test implementation",
@@ -1132,7 +1139,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "c61da0f71e81fe6e656af53b5ffcb58dac9c046c"
+      "blob": "478431d2eda691c1d106db6b6e99ea804abf0512"
     },
     {
       "path": "desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs",
@@ -1244,7 +1251,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "7e5b97d6b03892bce8e8849abd31ec64ae07d98a"
+      "blob": "127dcfc9b79aacf35846a1db8813b76c4f057227"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeDirectAudio.cs",
@@ -1349,7 +1356,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "88e0f67d9768f64db3a6cf8bfa95eb9b1da38f5d"
+      "blob": "7cd6d63b8d4e206adb375ad36271ebc961630835"
     },
     {
       "path": "desktop/src/LouderMeDesktop/SplashForm.cs",
@@ -3111,11 +3118,11 @@
   ],
   "findings": [
     {
-      "id": "f584d593f258836b",
+      "id": "e39e76fe8464c36f",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "9 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/NativeDirectAudio.cs, native/independent-tone/Program.cs, native/windows-bridge/DirectPhysicalDspProbe.cs, native/windows-bridge/PcmFormatAdapter.cs, native/windows-bridge/PhysicalRouteTone.cs, native/windows-bridge/Program.cs",
+      "observation": "13 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/ApoConnectionOperation.cs, desktop/src/LouderMeDesktop/DesktopAudioSettings.cs, desktop/src/LouderMeDesktop/MainForm.cs, desktop/src/LouderMeDesktop/NativeDirectAudio.cs, desktop/src/LouderMeDesktop/Program.cs, native/independent-tone/Program.cs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

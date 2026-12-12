@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 445,
-  "classified_files_total": 440,
+  "tracked_files_total": 446,
+  "classified_files_total": 441,
   "docs_content_inspected": 152,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
@@ -16,7 +16,7 @@
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
-    "source": 161,
+    "source": 162,
     "test": 58,
     "text_metadata": 2,
     "workflow": 15
@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "41350cd8a85913b2a7b3174b00dea2a72646e52202d35d377538e34012cdfb18",
-  "evidence_fingerprint": "59ca55f2efe9d21680d5590d31b2765e105eb4c71feb960174b3621414a9aaab",
+  "inventory_fingerprint": "bbf66c814e2e7ed7c858924634b63fe2a49cbc3204eaf7bf229489be26e20958",
+  "evidence_fingerprint": "516e1951f9dbeeb7d8b60513274e98278db174340a870427df52a92fab13e57d",
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

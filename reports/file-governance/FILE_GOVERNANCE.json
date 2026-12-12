@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 444,
-  "classified_files_total": 439,
+  "tracked_files_total": 445,
+  "classified_files_total": 440,
   "docs_content_inspected": 152,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
@@ -16,7 +16,7 @@
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
-    "source": 160,
+    "source": 161,
     "test": 58,
     "text_metadata": 2,
     "workflow": 15
@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "a2621137b027ca05df069434f6ff685615a9eb6dd906aa5627ee2642d35982a3",
-  "evidence_fingerprint": "8950c3d9fcb44deff84ac7b5fa5ee51278e726a906de0bbc2b5708dcf342c627",
+  "inventory_fingerprint": "8d01b0272fa81bd189a4a7a7145f4cdcbd9524b408788aa676f56401483e1fef",
+  "evidence_fingerprint": "cc956a58cf73d6fcdd828bdba138167960a6ef288574c299a58eff17f56bc5d5",
   "files": [
     {
       "path": ".gitattributes",
@@ -236,7 +236,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "e77edd008b75c2c338e60ce32126bd69e9b6b23f"
+      "blob": "9d125612c9c6b313cef7640022a4ec16f354d8eb"
     },
     {
       "path": ".michelslab/project.yml",
@@ -278,7 +278,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "847d01a53b074cb7f18c2af834c6952565fc6811"
+      "blob": "9e6cf20b3911a975f54d2be3981ea989d97af7ff"
     },
     {
       "path": "README.md",
@@ -1044,6 +1044,13 @@
       "blob": "d83ee4819cd584f1933bd65532d6fc832e717344"
     },
     {
+      "path": "desktop/src/LouderMeDesktop/ApoListeningOutputFence.cs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "10b6259f7868f3b7bd6ca59121fee90efd02d895"
+    },
+    {
       "path": "desktop/src/LouderMeDesktop/ApoListeningProbe.cs",
       "role": "source",
       "purpose": "code/test implementation",
@@ -1083,7 +1090,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "22027e8d6aa21c01edd019d31f4e7eb6fa7ebad2"
+      "blob": "7a4c409d7885e17587f21abf1a55b364ff8a61e5"
     },
     {
       "path": "desktop/src/LouderMeDesktop/BoostCommitPolicy.cs",
@@ -1125,7 +1132,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "37af9da55a32c7df2a27b0de4e1f191cab5602b3"
+      "blob": "c61da0f71e81fe6e656af53b5ffcb58dac9c046c"
     },
     {
       "path": "desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs",
@@ -1209,7 +1216,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "16e273e0e13cc3b885b9f5ab2bde2b75124e27c2"
+      "blob": "7539cee83827e42d7a0f141508d6f913c452e749"
     },
     {
       "path": "desktop/src/LouderMeDesktop/EqualizerCommitPolicy.cs",
@@ -1237,7 +1244,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "9c30c33a3d9a16213b6c3f613ad8e9f5d7b2f49a"
+      "blob": "bdbc922a860c27cf983a92268584788b95251223"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeDirectAudio.cs",
@@ -1342,7 +1349,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "adc8c359cf568437056444da00e2d29749301db5"
+      "blob": "88e0f67d9768f64db3a6cf8bfa95eb9b1da38f5d"
     },
     {
       "path": "desktop/src/LouderMeDesktop/SplashForm.cs",
@@ -1496,7 +1503,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "a47481a591ba5f6673166f21c94b1f03969e0617"
+      "blob": "df33c5f77ec6f65e3e5c3e1282ae51a24fbde509"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",
@@ -1524,7 +1531,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "c546da9120112338dd1013e020f3c02ba000bb58"
+      "blob": "7c012f9eaea37452259804d578b8779a46cc03b7"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -3104,11 +3111,11 @@
   ],
   "findings": [
     {
-      "id": "faba337828cdf83e",
+      "id": "61afc77e1b52defa",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "5 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/ApoListeningProbe.cs, desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs, desktop/src/LouderMeDesktop/DesktopUpdateSession.cs, desktop/src/LouderMeDesktop/EqualizerApoEngine.cs, desktop/src/LouderMeDesktop/MainForm.cs",
+      "observation": "6 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/ApoListeningOutputFence.cs, desktop/src/LouderMeDesktop/AudioDeviceController.cs, desktop/src/LouderMeDesktop/DesktopAudioSettings.cs, desktop/src/LouderMeDesktop/EqualizerApoEngine.cs, desktop/src/LouderMeDesktop/MainForm.cs, desktop/src/LouderMeDesktop/Program.cs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

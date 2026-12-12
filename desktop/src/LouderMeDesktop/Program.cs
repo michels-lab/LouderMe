@@ -86,6 +86,7 @@ internal static class Program
                 ApoListeningProbe.RunSelfTests();
                 OutputRouteEvidencePolicy.RunSelfTests();
                 PlaybackRouteEpoch.RunSelfTests();
+                PlaybackVolumeIntent.RunSelfTests();
                 PlaybackOutputSelectionPolicy.RunSelfTests();
                 OutputDeviceVisualPolicy.RunSelfTests();
                 EqualizerCommitPolicy.RunSelfTests();

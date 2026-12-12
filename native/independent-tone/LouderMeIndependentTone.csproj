@@ -10,5 +10,6 @@
     <PackageReference Include="NAudio" Version="3.1.0" />
     <Compile Include="../windows-bridge/OwnedVirtualEndpoint.cs" Link="OwnedVirtualEndpoint.cs" />
     <Compile Include="../windows-bridge/EndpointMixFormat.cs" Link="EndpointMixFormat.cs" />
+    <Compile Include="../windows-bridge/RenderEndpointSnapshot.cs" Link="RenderEndpointSnapshot.cs" />
   </ItemGroup>
 </Project>

@@ -381,6 +381,22 @@ class IndependentSourceBoundaryTests(unittest.TestCase):
         self.assertIn('Link="EndpointMixFormat.cs"',
                       (APP.parent / "LouderMeIndependentTone.csproj").read_text())
 
+    def test_render_endpoint_collection_and_all_materialized_wrappers_are_owned(self):
+        helper = (ROOT / "native/windows-bridge/RenderEndpointSnapshot.cs").read_text()
+        for marker in ("using var collection = open();", "items.Add(at(collection, i));",
+                       "ReleaseAll(items)", "for (int i = items.Count - 1; i >= 0; i--)",
+                       "Injected endpoint materialization failure"):
+            self.assertIn(marker, helper)
+        for path in (BRIDGE, APP,
+                     ROOT / "desktop/src/LouderMeDesktop/AudioDeviceController.cs",
+                     ROOT / "desktop/src/LouderMeDesktop/NativeRouteSession.cs"):
+            source = path.read_text()
+            self.assertNotIn(".EnumerateAudioEndPoints(", source)
+            self.assertIn("RenderEndpointSnapshot.ReadActive(", source)
+        self.assertIn('using var endpoint = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, role)', BRIDGE.read_text())
+        self.assertIn("RenderEndpointSnapshot.RunSelfTests()", BRIDGE.read_text())
+        self.assertIn("RenderEndpointSnapshot.RunSelfTests()", APP.read_text())
+
     def test_final_default_route_bundle_is_bound_and_revalidated_after_cleanup(self):
         root = ROOT / "native/virtual-driver"
         lab = LAB.read_text()

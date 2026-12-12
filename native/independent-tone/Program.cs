@@ -50,6 +50,7 @@ internal static class Program
                 TestSpeakerMap();
                 OwnedVirtualEndpoint.RunSelfTests();
             EndpointMixFormat.RunSelfTests();
+            RenderEndpointSnapshot.RunSelfTests();
                 TestDefaultSelection();
                 TestPlaybackCompletion();
                 TestFormatContinuity();
@@ -78,11 +79,14 @@ internal static class Program
             // Default mode never opens the approved ID by enumeration. It
             // opens the actual OS-selected Multimedia endpoint and rejects
             // any mismatch with the independently approved virtual ID.
-            using var device = useDefault
-                ? enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia)
-                : enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active)
-                    .SingleOrDefault(x => x.ID == id)
-                    ?? throw new InvalidOperationException("Selected virtual endpoint is not active.");
+            using var active = useDefault ? null : RenderEndpointSnapshot.ReadActive(enumerator);
+            using var defaultDevice = useDefault
+                ? enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia) : null;
+            // Borrow exactly one wrapper from its owning snapshot, or own
+            // the real default directly. Never dispose the borrowed wrapper
+            // twice or abandon unselected endpoints on SingleOrDefault.
+            var device = (useDefault ? defaultDevice : active!.Items.SingleOrDefault(x => x.ID == id))
+                ?? throw new InvalidOperationException("Selected virtual endpoint is not active.");
             var sourceIdentity = OwnedVirtualEndpoint.RequireSource(device);
             ValidateSelection(id, device.ID, sourceIdentity.Type, device.State);
             // The independent process must itself fail closed, rather than

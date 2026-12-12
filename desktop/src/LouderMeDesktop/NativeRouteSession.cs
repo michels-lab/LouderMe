@@ -72,14 +72,10 @@ internal sealed class NativeRouteSession : IAsyncDisposable
     {
         using var enumerator = new MMDeviceEnumerator();
         var endpoints = new List<NativeRouteEndpoint>();
-        foreach (var device in enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
-        {
-            // Discovery retains immutable identities, never the COM endpoint.
-            // Repeated refresh and failed identity probes release each owner.
-            using (device)
-                endpoints.Add(new NativeRouteEndpoint(
-                    device.ID, device.FriendlyName, OwnedVirtualEndpoint.Inspect(device)));
-        }
+        using var snapshot = RenderEndpointSnapshot.ReadActive(enumerator);
+        foreach (var device in snapshot.Items)
+            endpoints.Add(new NativeRouteEndpoint(
+                device.ID, device.FriendlyName, OwnedVirtualEndpoint.Inspect(device)));
         return endpoints.OrderByDescending(x => x.IsVirtual).ThenBy(x => x.Name).ToArray();
     }
 

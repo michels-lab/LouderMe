@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 443,
-  "classified_files_total": 438,
+  "tracked_files_total": 444,
+  "classified_files_total": 439,
   "docs_content_inspected": 152,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
@@ -16,7 +16,7 @@
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
-    "source": 159,
+    "source": 160,
     "test": 58,
     "text_metadata": 2,
     "workflow": 15
@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "4522cd02ce96b04012c1f3fca566e19f03e579b82d4ec3a16f21f16e7c8e97f1",
-  "evidence_fingerprint": "8319cf3b77f40eed2c3e3d6ef8c7478d44837347ba327be8389c45f308a0cbb5",
+  "inventory_fingerprint": "dc8cd97cd1596a75d1300f58de302fa1f496b4e75d60a0a264a7e6a4aec1c09d",
+  "evidence_fingerprint": "e7a3e5a764fb13abced907b23613cbc8e1d93c14baf2032bf4f8142f0be82170",
   "files": [
     {
       "path": ".gitattributes",
@@ -236,7 +236,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "9150bae75c08abf90fd1e88146cbb8d652bae874"
+      "blob": "553ec2750c453aa1813d1594bc1698bfd4cdc449"
     },
     {
       "path": ".michelslab/project.yml",
@@ -278,7 +278,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "2450657827b827330676d137396c2a7ed0ca27c7"
+      "blob": "57902ada4388199ae743da24f9bf75cbac6eb035"
     },
     {
       "path": "README.md",
@@ -1184,6 +1184,13 @@
       "blob": "c2a66d35517f7be21f0133dd03493d293153d787"
     },
     {
+      "path": "desktop/src/LouderMeDesktop/DirectPlaybackConsent.cs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "e3874f0dadd288f17044ee21749e57dac3775253"
+    },
+    {
       "path": "desktop/src/LouderMeDesktop/EmbeddedNativeBridge.cs",
       "role": "source",
       "purpose": "code/test implementation",
@@ -1237,14 +1244,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "8cb6e61a562ba9d42edfd30aa1b91cdea6b8d12d"
+      "blob": "46d209228e83a0488775158acfeea025d73cfb75"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeDirectForm.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "122ed2578380fe3dd2d033a58402bff6d03d0b62"
+      "blob": "819573cf0ab03dfd5ed1d25ce38fa55ec6440991"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteControlProtocol.cs",
@@ -1489,7 +1496,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "189f3335a591ec79892a376b02a870e171fd3dfe"
+      "blob": "193045bbc71dcd9c5011f08ddf9b53872af1a1cf"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",
@@ -1517,7 +1524,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "f2d18aff6f6203be5434ce4af19e407a5a435631"
+      "blob": "28b12bc7b181d54b79b1c2a4a3a5770c220bbb72"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -3097,11 +3104,11 @@
   ],
   "findings": [
     {
-      "id": "701355c3ef062b2a",
+      "id": "9c7e87ce481738e2",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "18 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-louderme-desktop.yml, .github/workflows/release-louderme-desktop.yml, desktop/src/LouderMeDesktop/AudioDeviceController.cs, desktop/src/LouderMeDesktop/DesktopAudioSettings.cs, desktop/src/LouderMeDesktop/MainForm.cs, desktop/src/LouderMeDesktop/PlaybackRouteEpoch.cs",
+      "observation": "3 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/DirectPlaybackConsent.cs, desktop/src/LouderMeDesktop/NativeDirectAudio.cs, desktop/src/LouderMeDesktop/NativeDirectForm.cs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

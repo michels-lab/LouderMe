@@ -21,10 +21,12 @@
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {},
-  "finding_total": 0,
-  "inventory_fingerprint": "b0ef271a7e08009aa0542a6754e8fb49d75cb15e2591675fd7cf008b912aff03",
-  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1
+  },
+  "finding_total": 1,
+  "inventory_fingerprint": "41350cd8a85913b2a7b3174b00dea2a72646e52202d35d377538e34012cdfb18",
+  "evidence_fingerprint": "59ca55f2efe9d21680d5590d31b2765e105eb4c71feb960174b3621414a9aaab",
   "files": [
     {
       "path": ".gitattributes",
@@ -1249,7 +1251,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "46d209228e83a0488775158acfeea025d73cfb75"
+      "blob": "5f1f1ee2e18414e526a522218a56faaf89dec11a"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeDirectForm.cs",
@@ -2397,7 +2399,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "bd160f92a18370cdfb9db7269d37326a6b80bf3c"
+      "blob": "7ea2339faa27a3256169fcf779a46376693395b7"
     },
     {
       "path": "native/virtual-driver/DefaultRenderGuard.ps1",
@@ -2719,7 +2721,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "76687e7f0f14ab83a82735185d172347d3b279bf"
+      "blob": "e90d9e7ff95f4daa191ef3b3588150907c4cc85d"
     },
     {
       "path": "native/windows-bridge/DirectPhysicalEqComparison.cs",
@@ -2789,7 +2791,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f942c7d54018a10d27e707e1a6c66ca11a9c43a9"
+      "blob": "f990fc8393d075a68cb56f1920b1a3a482f465f8"
     },
     {
       "path": "native/windows-bridge/PcmTransportReceipt.cs",
@@ -2810,21 +2812,21 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "d42a741303084e58d4287cb5a187b9cab30b99a4"
+      "blob": "7e27d8a5d5059cd1b5cdd3ad299719eec5e94855"
     },
     {
       "path": "native/windows-bridge/Program.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "2b63969f682163e0056d21145a97cbcacf32462d"
+      "blob": "a532a61692679b0c15c503e14ba5ba698980ec6b"
     },
     {
       "path": "native/windows-bridge/README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "c95f154936bcf856602655d7b1cbb463ce2a661b"
+      "blob": "9a17585c72a126b56c7ab25f8b1467e9f6634515"
     },
     {
       "path": "native/windows-bridge/RenderProgressWatchdog.cs",
@@ -2845,14 +2847,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "3b6b722405fbf2d740f26ee6ac7c27fbc2374128"
+      "blob": "fda9c19790e40ec05aa0a87f6128c9e2b0d6e0f9"
     },
     {
       "path": "native/windows-bridge/RoutePreflight.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "c3d444d9a0d554b83ab24d8ef8d5187ff78b4508"
+      "blob": "320729106f5fb5b6529329a8f232fc79b8f5ecd0"
     },
     {
       "path": "native/windows-bridge/StreamingDownsampleLowPass.cs",
@@ -2866,7 +2868,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ef1c57a677bb14cf2bbee041cc514775faf9d511"
+      "blob": "26ef397257c924c5869914523c7587b6fbe63da3"
     },
     {
       "path": "native/windows-bridge/VirtualSpeakerMapVerifier.cs",
@@ -3107,7 +3109,17 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [],
+  "findings": [
+    {
+      "id": "f584d593f258836b",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "PROJECT_LOG.md",
+      "observation": "9 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/NativeDirectAudio.cs, native/independent-tone/Program.cs, native/windows-bridge/DirectPhysicalDspProbe.cs, native/windows-bridge/PcmFormatAdapter.cs, native/windows-bridge/PhysicalRouteTone.cs, native/windows-bridge/Program.cs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    }
+  ],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

@@ -1223,10 +1223,10 @@ internal static class DesktopSettingsStore
                 InspectImportBaseAtPath(leasePath, LoadFromPath(leasePath)));
             byte[] priorPrimary = File.ReadAllBytes(leasePath);
             byte[] priorBackup = File.ReadAllBytes(RecoveryPath(leasePath, 1));
-            bool denied = false;
+            bool restoreLeaseDenied = false;
             try { SaveImportedAtPath(leasePath, deniedImport, leaseEngine.AcquirePreferenceRestoreLease); }
-            catch (IOException) { denied = true; }
-            if (!denied || !File.ReadAllBytes(leasePath).SequenceEqual(priorPrimary) ||
+            catch (IOException) { restoreLeaseDenied = true; }
+            if (!restoreLeaseDenied || !File.ReadAllBytes(leasePath).SequenceEqual(priorPrimary) ||
                 !File.ReadAllBytes(RecoveryPath(leasePath, 1)).SequenceEqual(priorBackup))
                 throw new InvalidOperationException("Active APO accepted restore or mutated preferences.");
             leaseEngine.Apply(neutralAudio);

@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 447,
-  "classified_files_total": 442,
+  "tracked_files_total": 448,
+  "classified_files_total": 443,
   "docs_content_inspected": 152,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
@@ -16,15 +16,17 @@
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
-    "source": 163,
+    "source": 164,
     "test": 58,
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {},
-  "finding_total": 0,
-  "inventory_fingerprint": "65e06b38af36db6dcb833d2bb6f278c1186bdff0b06ad653d7d0f2429fb3bf79",
-  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1
+  },
+  "finding_total": 1,
+  "inventory_fingerprint": "a04a0ba0c55aacc20ef98cd352dcf8cf41475b308e43016d82a3523f8fa63249",
+  "evidence_fingerprint": "f13c2ca8451fa446accc65dc00f1bc747846ae2dad4b23cf1e74e5080fc61b3c",
   "files": [
     {
       "path": ".gitattributes",
@@ -1095,7 +1097,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "7a4c409d7885e17587f21abf1a55b364ff8a61e5"
+      "blob": "1dec669ed088208447dc66a4e8c2618b16b844f9"
     },
     {
       "path": "desktop/src/LouderMeDesktop/BoostCommitPolicy.cs",
@@ -1298,7 +1300,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "1f67113432677f1a5460b1f7cab16908bc7cfdb3"
+      "blob": "0b712ff4cc8f5418d0a4c0f48a09491027102618"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteTelemetry.cs",
@@ -2397,14 +2399,14 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "60522a47d6a1e41d598ea2aec551a4ffbccd55ed"
+      "blob": "9dfb7d40614aa266a448e693f3cac007dd42cc27"
     },
     {
       "path": "native/independent-tone/Program.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "aa75bc0ef3369f174dd4f186c70702f64ecc03a1"
+      "blob": "89f84a38b4dd66c8a9c0586f4adf17aefafb57c3"
     },
     {
       "path": "native/virtual-driver/DefaultRenderGuard.ps1",
@@ -2642,7 +2644,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "0855cc99ca77d4fc96e663fb946d55a0a6a5d730"
+      "blob": "c8164bbdbf9f3ab2f65b7727661e6f79a8730bac"
     },
     {
       "path": "native/virtual-driver/tests/test_package_wdk_lab.py",
@@ -2831,7 +2833,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "7758aad9c4b48045f39db9c31d4159c3790bcb77"
+      "blob": "51bd17ef180e1ffc3dba6f6849c9a0d8e46cba2b"
     },
     {
       "path": "native/windows-bridge/README.md",
@@ -2839,6 +2841,13 @@
       "purpose": "navigation/onboarding",
       "certainty": "rule",
       "blob": "9a17585c72a126b56c7ab25f8b1467e9f6634515"
+    },
+    {
+      "path": "native/windows-bridge/RenderEndpointSnapshot.cs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "ed8263ef471760525e3437982d9c1fbb9dd48beb"
     },
     {
       "path": "native/windows-bridge/RenderProgressWatchdog.cs",
@@ -3121,7 +3130,17 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [],
+  "findings": [
+    {
+      "id": "55a193b532d56b2b",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "PROJECT_LOG.md",
+      "observation": "7 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/AudioDeviceController.cs, desktop/src/LouderMeDesktop/NativeRouteSession.cs, native/independent-tone/LouderMeIndependentTone.csproj, native/independent-tone/Program.cs, native/virtual-driver/tests/test_independent_source_contract.py, native/windows-bridge/Program.cs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    }
+  ],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

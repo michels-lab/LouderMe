@@ -529,7 +529,7 @@ internal sealed class NativeRouteLabForm : Form
             await _session.SetBoostAsync(percent);
             if (!CanPublishUi || epoch != _session.SessionEpoch || !_session.CanControl) return;
             _lastAcceptedBoost = percent;
-            _status.Text = $"Native PCM callback applied Boost {percent}%. Audible gain still not independently verified.";
+            _status.Text = $"Native render received Boost {percent}% PCM. Audible gain still not independently verified.";
         }
         catch (Exception)
         {
@@ -560,7 +560,7 @@ internal sealed class NativeRouteLabForm : Form
             RestoreBoostSelection();
             _eqOn.Checked = false;
             foreach (var band in _bands) band.Value = 0;
-            _status.Text = "Native PCM callback applied reset: Boost 100%, EQ off, all bands flat.";
+            _status.Text = "Native render received reset PCM: Boost 100%, EQ off, all bands flat.";
         }
         catch (Exception)
         {
@@ -589,8 +589,8 @@ internal sealed class NativeRouteLabForm : Form
             await _session.SetEqualizerAsync(enabled, bands);
             if (!CanPublishUi || epoch != _session.SessionEpoch || !_session.CanControl) return;
             _status.Text = enabled
-                ? "Native PCM callback applied the supported equalizer controls."
-                : "Native PCM callback applied equalizer bypass.";
+                ? "Native render received PCM with supported equalizer controls."
+                : "Native render received equalizer bypass PCM.";
         }
         catch (ArgumentException)
         {

@@ -103,9 +103,13 @@ internal sealed class MonitoredRenderBuffer : IWaveProvider
 {
     internal enum Admission { Accepted, Dropped, Closed }
     internal readonly record struct Snapshot(long Enqueued, long Submitted, long Suppressed,
-        long Retained, long Flushed, long Resets, long Overflows, long Starved);
+        long Retained, long Flushed, long Resets, long Overflows, long Starved,
+        long SubmittedControlId);
     private readonly object _gate = new();
     private readonly byte[] _ring;
+    // Preallocated frame tags follow the PCM ring under the same lock.
+    private readonly long[] _controlIds;
+    private long _submittedControlId;
     private readonly Func<bool>? _canRender;
     private readonly AudioQueueRecovery _recovery = new();
     private int _read, _write, _count;
@@ -119,6 +123,7 @@ internal sealed class MonitoredRenderBuffer : IWaveProvider
             throw new ArgumentOutOfRangeException(nameof(duration));
         int frames = checked((int)Math.Ceiling(format.SampleRate * duration.TotalSeconds));
         _ring = new byte[checked(frames * format.BlockAlign)];
+        _controlIds = new long[frames];
         _canRender = canRender;
     }
 
@@ -127,12 +132,13 @@ internal sealed class MonitoredRenderBuffer : IWaveProvider
     {
         lock (_gate)
             return new(_enqueued, _submitted, _suppressed, _count / WaveFormat.BlockAlign,
-                _flushed, _resets, _overflows, _starved);
+                _flushed, _resets, _overflows, _starved, _submittedControlId);
     }
     private bool Open => _canRender?.Invoke() != false;
 
-    internal Admission Enqueue(ReadOnlySpan<byte> data, long nowTicks)
+    internal Admission Enqueue(ReadOnlySpan<byte> data, long nowTicks, long controlId = 0)
     {
+        if (controlId < 0) throw new ArgumentOutOfRangeException(nameof(controlId));
         if (data.Length == 0 || data.Length % WaveFormat.BlockAlign != 0 ||
             data.Length > _ring.Length)
             throw new InvalidDataException("Invalid or oversized output PCM packet.");
@@ -160,6 +166,9 @@ internal sealed class MonitoredRenderBuffer : IWaveProvider
             int first = Math.Min(data.Length, _ring.Length - _write);
             data[..first].CopyTo(_ring.AsSpan(_write, first));
             data[first..].CopyTo(_ring);
+            int align = WaveFormat.BlockAlign;
+            _controlIds.AsSpan(_write / align, first / align).Fill(controlId);
+            _controlIds.AsSpan(0, (data.Length - first) / align).Fill(controlId);
             _write = (_write + data.Length) % _ring.Length;
             _count += data.Length;
             _enqueued += data.Length / WaveFormat.BlockAlign;
@@ -181,6 +190,10 @@ internal sealed class MonitoredRenderBuffer : IWaveProvider
             int first = Math.Min(read, _ring.Length - _read);
             _ring.AsSpan(_read, first).CopyTo(data);
             _ring.AsSpan(0, read - first).CopyTo(data[first..]);
+            int align = WaveFormat.BlockAlign;
+            int tagStart = _read / align;
+            int firstFrames = first / align;
+            int wrappedFrames = (read - first) / align;
             _read = (_read + read) % _ring.Length;
             _count -= read;
             if (!Open)
@@ -189,7 +202,13 @@ internal sealed class MonitoredRenderBuffer : IWaveProvider
                 data.Clear();
                 return data.Length;
             }
-            _submitted += read / WaveFormat.BlockAlign;
+            // Only actual payload submitted by the render reader advances
+            // control confirmation. Flushes, suppression and padding do not.
+            foreach (long id in _controlIds.AsSpan(tagStart, firstFrames))
+                _submittedControlId = Math.Max(_submittedControlId, id);
+            foreach (long id in _controlIds.AsSpan(0, wrappedFrames))
+                _submittedControlId = Math.Max(_submittedControlId, id);
+            _submitted += read / align;
             if (read < data.Length) { data[read..].Clear(); _starved++; }
             return data.Length;
         }
@@ -249,6 +268,46 @@ internal sealed class MonitoredRenderBuffer : IWaveProvider
         Check(read.All(x => x == 0) && raced.Observe().Suppressed == 30 &&
             raced.Observe().Submitted == 0, "Gate closure during read leaked PCM.");
 
+        // Command tags must follow real FIFO payload, not queue admission.
+        var tagged = new MonitoredRenderBuffer(f, TimeSpan.FromMilliseconds(1));
+        tagged.Enqueue(input, t, 11);
+        Check(tagged.Observe().SubmittedControlId == 0, "Admission forged render receipt.");
+        tagged.Read(read.AsSpan(0, 20 * align));
+        Check(tagged.Observe().SubmittedControlId == 11, "Real payload lost command ID.");
+        tagged.Enqueue(input, t, 12);
+        tagged.Read(read.AsSpan(0, 10 * align));
+        Check(tagged.Observe().SubmittedControlId == 11, "Old PCM acknowledged newer command.");
+        tagged.Read(read.AsSpan(0, align));
+        Check(tagged.Observe().SubmittedControlId == 12, "Partial read lost new command.");
+        tagged.Read(read.AsSpan());
+        tagged.Read(read.AsSpan());
+        Check(tagged.Observe().SubmittedControlId == 12, "Padding changed command receipt.");
+        tagged.Enqueue(input, t, 0);
+        tagged.Read(read.AsSpan());
+        Check(tagged.Observe().SubmittedControlId == 12, "Legacy packet erased receipt.");
+
+        var flushedTags = new MonitoredRenderBuffer(f, TimeSpan.FromMilliseconds(1));
+        flushedTags.Enqueue(input, t, 21);
+        Check(flushedTags.Enqueue(input, t, 22) == Admission.Dropped &&
+            flushedTags.Enqueue(input, t, 23) == Admission.Dropped &&
+            flushedTags.Enqueue(input, t, 24) == Admission.Accepted &&
+            flushedTags.Observe().SubmittedControlId == 0,
+            "Drop/flush acknowledged unrendered command.");
+        flushedTags.Read(read.AsSpan(0, align));
+        Check(flushedTags.Observe().SubmittedControlId == 24, "Flush retained stale command tag.");
+        flushedTags.Read(read.AsSpan());
+        flushedTags.Enqueue(input, t, 0);
+        flushedTags.Read(read.AsSpan());
+        Check(flushedTags.Observe().SubmittedControlId == 24, "Ring reuse resurrected discarded tag.");
+
+        int tagGate = 0;
+        var suppressedTags = new MonitoredRenderBuffer(f, TimeSpan.FromMilliseconds(1), () => ++tagGate <= 3);
+        suppressedTags.Enqueue(input, t, 31);
+        suppressedTags.Read(read.AsSpan());
+        Check(suppressedTags.Observe().SubmittedControlId == 0 &&
+            suppressedTags.Observe().Suppressed == 30 && read.All(x => x == 0),
+            "Suppressed payload acknowledged a command.");
+
         // Exercise the actual shared queue with independent producer/reader.
         // Use spaced logical time so a deliberately fast fixture cannot
         // exhaust the production rolling reset budget merely by scheduling.
@@ -258,10 +317,10 @@ internal sealed class MonitoredRenderBuffer : IWaveProvider
         {
             started.Set();
             for (int i = 0; i < 1000; i++)
-                concurrent.Enqueue(input, (1L + i * 31L) * t);
+                concurrent.Enqueue(input, (1L + i * 31L) * t, i + 1);
         });
         Check(started.Wait(TimeSpan.FromSeconds(10)), "Producer did not start.");
-        long observed = 0;
+        long observed = 0, lastControl = 0;
         for (int i = 0; i < 1000; i++)
         {
             Array.Fill(read, (byte)0x77);
@@ -269,6 +328,10 @@ internal sealed class MonitoredRenderBuffer : IWaveProvider
             observed += read.Count(x => x == 0x55) / align;
             Check(read.All(x => x == 0 || x == 0x55), "Stale bytes escaped ring.");
             var live = concurrent.Observe();
+            Check(live.SubmittedControlId >= lastControl && live.SubmittedControlId <= 1000 &&
+                (live.Submitted == 0 ? live.SubmittedControlId == 0 : live.SubmittedControlId > 0),
+                "Concurrent control receipt escaped actual payload.");
+            lastControl = live.SubmittedControlId;
             PcmTransportReceipt.Validate(live.Enqueued, live.Submitted, live.Suppressed,
                 live.Retained, live.Flushed, live.Resets);
         }

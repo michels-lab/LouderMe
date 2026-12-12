@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "bfeeb243e716ad1ca2738afc07b1601eb151a47f9e4954388234aab8882f4c1d",
-  "evidence_fingerprint": "46bad8ba9eb4a2bfc9b64d2b128a41018f7f5864d41212d334ad865f1eae24a1",
+  "inventory_fingerprint": "ff7be39357ef376c6380e43e34c84cd5e084e99e55e431fb3d6a5453a2a93a90",
+  "evidence_fingerprint": "98001256c2f222895e9b018184fce3ae5740d79952ab86ddde52f0006cfaaddd",
   "files": [
     {
       "path": ".gitattributes",
@@ -236,7 +236,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "d2373ad222bf9c3cd29d1b8e18ba7835c7f368ac"
+      "blob": "5d17e0f1e2e2acb3f351fd5638289a691df52deb"
     },
     {
       "path": ".michelslab/project.yml",
@@ -278,7 +278,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "a2e03f9fe2b8a9e5c2fdf36f2568c8a3a9aef165"
+      "blob": "202446609826275b6393dd4aaaf97eea51c93d31"
     },
     {
       "path": "README.md",
@@ -1230,7 +1230,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "e5cfa543cd4b6e75ecd137c9a5ae47f7a3ef1b80"
+      "blob": "cd4ff4d290d99d920407970a4958571b2d90e6f1"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeDirectAudio.cs",
@@ -1342,7 +1342,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "55fcd831b6b8012572391c82acdb38e40cad1fe7"
+      "blob": "4996f7a64f483d0eba671dcf848dca6e4ea436b3"
     },
     {
       "path": "desktop/src/LouderMeDesktop/StorePackageContext.cs",
@@ -1384,7 +1384,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "948f186d6fdafdba16eae50ef021bc29c5647dbb"
+      "blob": "b678ac084be2fbb1138c3e5e1e040eb8291b5f17"
     },
     {
       "path": "desktop/tools/create_store_manifest.py",
@@ -1461,7 +1461,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "3c8aad40374aa98e229533bfb29f04b9c3fd5165"
+      "blob": "bf264e79bad5b1bd2644832c448aa8e2c8d02d52"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",
@@ -1489,7 +1489,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "c90ee1b850c00b8ce8bb8dfc31f29eec0420413f"
+      "blob": "7a7b66c1b729e9e5c0e42382696c78105507df86"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -3069,11 +3069,11 @@
   ],
   "findings": [
     {
-      "id": "aa953c9a768d5acf",
+      "id": "4ee5b6a556aed0b6",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "3 implementation/config paths changed since this log's last commit; examples: native/virtual-driver/tests/test_independent_source_contract.py, native/windows-bridge/Program.cs, native/windows-bridge/RouteContinuityGuard.cs",
+      "observation": "3 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/MainForm.cs, desktop/src/LouderMeDesktop/StartupManager.cs, desktop/tools/check_windows_settings_upgrade.ps1",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

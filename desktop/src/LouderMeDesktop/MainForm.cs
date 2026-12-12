@@ -50,7 +50,8 @@ internal sealed class MainForm : Form
         _activeListeningProbe?.RestorationPending == true;
     private bool InstallerHandoff => _updates.Session.InstallationHandoffActive;
     private bool _neutralizingEffects;
-    private bool AudioEditBlocked => ProbeBusy || _connectingEngine || _neutralizingEffects || InstallerHandoff;
+    private bool AudioOperationActive => ProbeBusy || _connectingEngine || _neutralizingEffects;
+    private bool AudioEditBlocked => AudioOperationActive || InstallerHandoff;
     private bool PreferencesRecoveryRequired => DesktopSettingsStore.RequiresExplicitRecovery(_settings);
     private bool EffectEditBlocked => AudioEditBlocked || PreferencesRecoveryRequired;
     private readonly List<Control> _installationSensitiveControls = new();
@@ -2531,8 +2532,11 @@ internal sealed class MainForm : Form
             _eqBandValues[i].Text = $"{_eqBands[i].Value:+0.0;-0.0;0.0} dB";
     }
 
+    // The update session itself owns the installer handoff fence. This
+    // predicate must remain meaningful AFTER it acquires that fence, so
+    // the final shell gate can recheck conflicting work and window lifetime.
     private bool CanInstallUpdate() =>
-        !_closingForProbe && !IsDisposed && !Disposing && !AudioEditBlocked &&
+        !_closingForProbe && !IsDisposed && !Disposing && !AudioOperationActive &&
         _nativeCheckCancellation is null &&
         !_boostApplyPending && !_eqApplyPending && !_volumeIntent.Active && !_volume.Capture &&
         !_boost.Capture && !_eqWave.IsDragging;

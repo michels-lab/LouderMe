@@ -55,25 +55,38 @@ void AudioEngine::setEqEnabled(bool enabled) noexcept {
     configureLimiterTarget();
 }
 
-void AudioEngine::setEqBandsDb(
+unsigned AudioEngine::supportedEqMask() const noexcept {
+    unsigned mask = 0;
+    for (std::size_t i = 0; i < BandCount; ++i)
+        if (static_cast<double>(CenterHz[i]) * 20.0 < sampleRate_ * 9.0)
+            mask |= 1u << i;
+    return mask;
+}
+
+bool AudioEngine::setEqBandsDb(
     const std::array<float, BandCount>& gainsDb) noexcept {
+    const auto supported = supportedEqMask();
+    for (std::size_t i = 0; i < BandCount; ++i)
+        if (gainsDb[i] != 0.0f && (supported & (1u << i)) == 0)
+            return false;
     std::array<float, BandCount> next{};
     for (std::size_t i = 0; i < BandCount; ++i)
         next[i] = std::isfinite(gainsDb[i])
             ? std::clamp(gainsDb[i], -10.0f, 10.0f) : 0.0f;
     if (next == bandGainsDb_) {
         hasPendingBands_ = false;
-        return;
+        return true;
     }
     if (currentEqMix_ > 0.0 && currentBandTransition_ < 1.0) {
         // Retargeting a two-bank fade immediately would discard its still
         // audible old bank and jump to an un-warmed filter. Coalesce instead.
         pendingBandGainsDb_ = next;
         hasPendingBands_ = true;
-        return;
+        return true;
     }
     hasPendingBands_ = false;
     startBandTransition(next);
+    return true;
 }
 
 void AudioEngine::startBandTransition(
@@ -100,8 +113,9 @@ void AudioEngine::Biquad::configurePeak(
         clear();
         return;
     }
-    const auto freq = std::min(frequency, sampleRate * 0.45);
-    const double omega = 2.0 * Pi * freq / sampleRate;
+    // Only supported center frequencies reach non-flat configuration.
+    // Never fold two product bands onto the same artificial center.
+    const double omega = 2.0 * Pi * frequency / sampleRate;
     const double amplitude = std::pow(10.0, gainDb / 40.0);
     const double alpha = std::sin(omega) / (2.0 * 1.2); // peaking EQ, Q=1.2
     const double a0 = 1.0 + alpha / amplitude;

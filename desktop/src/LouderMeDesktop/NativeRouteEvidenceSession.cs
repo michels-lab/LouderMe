@@ -13,6 +13,7 @@ internal sealed class NativeRouteEvidenceSession
         NativeRouteTransportReceipt? Terminal = null);
 
     private bool _ready, _finished, _invalid;
+    internal uint SupportedEqMask { get; private set; }
     private NativeRouteTelemetry? _last;
 
     internal Message Observe(string line)
@@ -26,8 +27,10 @@ internal sealed class NativeRouteEvidenceSession
     {
         if (line.StartsWith("NATIVE_PCM_ROUTE_STARTED", StringComparison.Ordinal))
         {
-            if (_ready || _finished || !NativeRouteControlProtocol.IsReady(line))
+            if (_ready || _finished ||
+                !LouderMeAudioBridge.NativeRouteCapabilityWire.TryParseReady(line, out uint mask))
                 throw new InvalidDataException("Duplicate or incompatible native readiness.");
+            SupportedEqMask = mask;
             _ready = true;
             return new(Kind.Ready);
         }
@@ -87,7 +90,7 @@ internal sealed class NativeRouteEvidenceSession
 
     internal static void RunSelfTests()
     {
-        const string ready = "NATIVE_PCM_ROUTE_STARTED protocol=2";
+        const string ready = "NATIVE_PCM_ROUTE_STARTED protocol=3 eqMask=7F";
         const string live = "sourceFrames=100 queuedPhysicalFrames=100 renderConsumedFrames=70 " +
             "droppedSourceFrames=10 overflows=2 queueResets=1 flushedOutputFrames=10 " +
             "starvedRenderReads=3 liveCommandsPublished=3 liveCommandsApplied=2 liveCommandsSuperseded=1";
@@ -102,7 +105,7 @@ internal sealed class NativeRouteEvidenceSession
         }
         var good = new NativeRouteEvidenceSession();
         Check(good.Observe("Formats: virtual").Kind == Kind.Diagnostic &&
-            good.Observe(ready).Kind == Kind.Ready &&
+            good.Observe(ready).Kind == Kind.Ready && good.SupportedEqMask == 0x7f &&
             good.Observe(live).Kind == Kind.Telemetry &&
             good.Observe(live).Kind == Kind.Telemetry &&
             good.Observe("NATIVE_CONTROL_APPLIED id=7").Kind == Kind.Control &&
@@ -142,7 +145,8 @@ internal sealed class NativeRouteEvidenceSession
         var after = new NativeRouteEvidenceSession();
         after.Observe(ready); after.Observe(terminal); Reject(after, live);
         var shortRun = new NativeRouteEvidenceSession();
-        shortRun.Observe(ready);
+        shortRun.Observe("NATIVE_PCM_ROUTE_STARTED protocol=3 eqMask=1F");
+        Check(shortRun.SupportedEqMask == 0x1f, "Low-rate capability did not bind to session.");
         Check(shortRun.Observe("NATIVE_PCM_TRANSPORT_RECEIPT queued=0 submitted=0 suppressed=0 retained=0 flushed=0").Terminal is not null,
             "Valid short zero-PCM session rejected.");
         Console.WriteLine("PASS: native owned evidence epoch, monotonic PCM/control counters, terminal consistency, duplicate/late/invalid receipt rejection.");

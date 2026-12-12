@@ -11,10 +11,10 @@ internal readonly record struct NativeControlReceipt(long Id, NativeControlRecei
 
 internal static class NativeRouteControlProtocol
 {
-    // V1 acknowledged setters before a processed packet was queued. Do not
-    // mistake an older test kit for the stronger V2 receipt contract.
+    // V3 retains the V2 processed-packet receipt contract and binds the
+    // actual native EQ capabilities to readiness. Older kits are rejected.
     internal static bool IsReady(string? line) =>
-        line == "NATIVE_PCM_ROUTE_STARTED protocol=2";
+        LouderMeAudioBridge.NativeRouteCapabilityWire.TryParseReady(line, out _);
     internal static string Tag(long id, string action)
     {
         if (id <= 0) throw new ArgumentOutOfRangeException(nameof(id));
@@ -72,10 +72,11 @@ internal static class NativeRouteControlProtocol
 
     internal static void RunContractSelfTests()
     {
-        if (!IsReady("NATIVE_PCM_ROUTE_STARTED protocol=2") ||
+        LouderMeAudioBridge.NativeRouteCapabilityWire.RunSelfTests();
+        if (!IsReady("NATIVE_PCM_ROUTE_STARTED protocol=3 eqMask=7F") ||
             IsReady("NATIVE_PCM_ROUTE_STARTED") ||
-            IsReady("NATIVE_PCM_ROUTE_STARTED protocol=3") ||
-            IsReady("NATIVE_PCM_ROUTE_STARTED protocol=2 extra"))
+            IsReady("NATIVE_PCM_ROUTE_STARTED protocol=2") ||
+            IsReady("NATIVE_PCM_ROUTE_STARTED protocol=3 eqMask=7F extra"))
             throw new InvalidOperationException("Incompatible bridge startup was accepted.");
         if (Tag(17, "boost 300") != "control 17 boost 300" ||
             !TryParseReceipt("NATIVE_CONTROL_QUEUED id=17", out var queued) ||

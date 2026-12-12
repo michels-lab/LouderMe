@@ -30,6 +30,10 @@ internal sealed class AudioQueueRecovery
             throw new ArgumentOutOfRangeException(nameof(nowTicks));
         _lastTicks = nowTicks;
         Expire(_losses, ref _lossCount, nowTicks, 3L * Stopwatch.Frequency);
+        // Consecutive losses are a suffix of the rolling loss window.
+        // No capture callbacks during silence must not keep a burst alive.
+        // The independent 30-second reset budget is deliberately unchanged.
+        _consecutiveOverflows = Math.Min(_consecutiveOverflows, _lossCount);
         Expire(_resets, ref _resetCount, nowTicks, 30L * Stopwatch.Frequency);
         // The sixth loss in three seconds triggers recovery even when every
         // intervening healthy packet reset the consecutive-burst counter.
@@ -69,12 +73,22 @@ internal sealed class AudioQueueRecovery
                 (i == 5 ? Action.FlushStaleAndAccept : Action.DropNewest), "Intermittent loss escaped recovery.");
             intermittent.OnHealthyWrite();
         }
+        var spaced = new AudioQueueRecovery();
+        for (int i = 0; i < 12; i++)
+            Check(spaced.OnOverflow((1L + i * 4L) * t) == Action.DropNewest,
+                "Isolated overflow after inactivity was treated as sustained loss.");
+        var sliding = new AudioQueueRecovery();
+        Check(sliding.OnOverflow(t) == Action.DropNewest &&
+            sliding.OnOverflow(3 * t) == Action.DropNewest &&
+            sliding.OnOverflow(5 * t) == Action.DropNewest &&
+            sliding.OnOverflow(5 * t) == Action.FlushStaleAndAccept,
+            "Consecutive count did not expire at the rolling window boundary.");
         bool backward = false;
         try { intermittent.OnOverflow(t); }
         catch (ArgumentOutOfRangeException) { backward = true; }
         Check(backward, "Backward overflow clock accepted.");
         MonitoredRenderBuffer.RunSelfTests();
-        Console.WriteLine("PASS: bounded queue flush, exact payload counting, concurrent flush/write and PCM shutdown gate.");
+        Console.WriteLine("PASS: bounded queue flush, inactive overflow epoch expiry, exact payload counting, concurrent flush/write and PCM shutdown gate.");
     }
 }
 
@@ -209,6 +223,20 @@ internal sealed class MonitoredRenderBuffer : IWaveProvider
             "Flush accounting is not exact.");
         Check(PcmTransportReceipt.Validate(snap.Enqueued, snap.Submitted, snap.Suppressed,
             snap.Retained, snap.Flushed, snap.Resets).Flushed == 30, "Flush receipt failed.");
+        var spacedQueue = new MonitoredRenderBuffer(f, TimeSpan.FromMilliseconds(1));
+        spacedQueue.Enqueue(input, t);
+        var distinct = new byte[input.Length]; Array.Fill(distinct, (byte)0x66);
+        for (int i = 1; i <= 8; i++)
+            Check(spacedQueue.Enqueue(distinct, (1L + i * 4L) * t) == Admission.Dropped,
+                "Isolated losses flushed owned payload across inactive gaps.");
+        spacedQueue.Read(read.AsSpan(0, input.Length));
+        var spacedSnap = spacedQueue.Observe();
+        Check(read.AsSpan(0, input.Length).SequenceEqual(input) &&
+            spacedSnap.Resets == 0 && spacedSnap.Flushed == 0 &&
+            spacedSnap.Overflows == 8 && spacedSnap.Submitted == 30,
+            "Separated loss epoch corrupted ring or accounting.");
+        PcmTransportReceipt.Validate(spacedSnap.Enqueued, spacedSnap.Submitted,
+            spacedSnap.Suppressed, spacedSnap.Retained, spacedSnap.Flushed, spacedSnap.Resets);
         bool open = true;
         var closed = new MonitoredRenderBuffer(f, TimeSpan.FromMilliseconds(1), () => open);
         closed.Enqueue(input, t); open = false;

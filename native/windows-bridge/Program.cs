@@ -132,6 +132,7 @@ internal static class Program
             }
             if (args.Contains("--check-controls"))
             {
+                NativeRouteCapabilityWire.RunSelfTests();
                 NativeDsp.RunSelfTests();
                 DspControlMailbox.RunSelfTests();
                 DspLiveConsoleControls.RunSelfTests();
@@ -648,6 +649,7 @@ internal static class Program
             };
 
             using var shutdown = new ManualResetEventSlim(false);
+            Exception? controlChannelError = null;
             void RequestStop()
             {
                 pcmGate.Close();
@@ -673,15 +675,15 @@ internal static class Program
                 if (args.Contains("--interactive-controls"))
                 {
                     var consoleControls = new DspLiveConsoleControls(
-                        liveControlQueue, boost, eqText is not null, eqGains);
-                    // Background reader may block on Console.ReadLine; it never
-                    // changes the native engine or device routing directly.
+                        liveControlQueue, boost, eqText is not null, eqGains, engine.SupportedEqMask);
+                    // The background reader owns only a bounded command pipe.
+                    // It never changes the native engine or device routing directly.
                     var controlReader = new Thread(() =>
                     {
                         try
                         {
                             string? command;
-                            while ((command = Console.ReadLine()) is not null)
+                            while ((command = DspLiveConsoleControls.ReadCommand(Console.In)) is not null)
                             {
                                 // "stop" is a graceful, session-scoped shutdown
                                 // request from the GUI. It never modifies an OS
@@ -708,7 +710,10 @@ internal static class Program
                                 }
                             }
                         }
-                        catch (IOException) { /* parent control channel lost */ }
+                        catch (Exception ex) when (ex is IOException or InvalidDataException or ObjectDisposedException)
+                        {
+                            Interlocked.CompareExchange(ref controlChannelError, ex, null);
+                        }
                         finally
                         {
                             // Interactive bridge is owned by its control
@@ -718,6 +723,7 @@ internal static class Program
                     }) { IsBackground = true, Name = "LouderMe-Lab-Controls" };
                     controlReader.Start();
                     Console.WriteLine("LAB live controls: boost 100..300 | eq off | eq seven comma-separated dB values | reset");
+                    Console.WriteLine($"LAB exact EQ capability mask=0x{engine.SupportedEqMask:X2}; unavailable bands require 0 dB.");
                     Console.WriteLine("Tagged GUI controls report applied only after processed PCM is admitted to the render queue.");
                     Console.WriteLine("Changes are applied on the next capture callback; no UI/console thread touches DSP.");
                 }
@@ -753,7 +759,7 @@ internal static class Program
                 if (!provePhysicalRoute)
                 {
                     Console.WriteLine(args.Contains("--interactive-controls")
-                        ? "NATIVE_PCM_ROUTE_STARTED protocol=2" : "NATIVE_PCM_ROUTE_STARTED");
+                        ? NativeRouteCapabilityWire.FormatReady(engine.SupportedEqMask) : "NATIVE_PCM_ROUTE_STARTED");
                     Console.Out.Flush();
                 }
                 // Flush readiness only AFTER both WASAPI captures are active.
@@ -909,6 +915,8 @@ internal static class Program
             VerifyPnpRoute();
             routeGuard.CheckFormat(formatEpoch, source.AudioClient.MixFormat, physical.AudioClient.MixFormat);
             eqRouteFence?.Verify();
+            if (Volatile.Read(ref controlChannelError) is Exception channelFault)
+                throw new IOException("Native control channel failed before confirmed shutdown.", channelFault);
             var finalQueue = playbackReader.Observe();
             var transport = PcmTransportReceipt.Validate(
                 finalQueue.Enqueued, finalQueue.Submitted, finalQueue.Suppressed,

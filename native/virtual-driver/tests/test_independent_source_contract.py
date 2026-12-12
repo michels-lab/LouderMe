@@ -59,7 +59,26 @@ class IndependentSourceBoundaryTests(unittest.TestCase):
                        "Kind.Unknown", "RunSelfTests"):
             self.assertIn(marker, identity)
         self.assertIn("OwnedVirtualEndpoint.Inspect(device)", bridge)
-        self.assertIn("OwnedVirtualEndpoint.RequireSameSource(source, sourceIdentity)", bridge)
+        # Both selected identities now belong to the cross-attempt
+        # continuity owner, rather than two freshly captured local values.
+        self.assertIn("routeGuard.VerifyOrPinIdentity(sourceIdentity, sinkIdentity)", bridge)
+        self.assertIn("OwnedVirtualEndpoint.Inspect(source), OwnedVirtualEndpoint.Inspect(physical)", bridge)
+        self.assertLess(bridge.index("routeGuard.VerifyOrPinIdentity(sourceIdentity, sinkIdentity)"),
+                        bridge.index("using var capture = new WasapiLoopbackCapture(source)"))
+        self.assertLess(bridge.index("routeGuard.VerifyOrPinFormats("),
+                        bridge.index("playback.Play();"))
+        guard = (ROOT / "native/windows-bridge/RouteContinuityGuard.cs").read_text()
+        for marker in ("_pinnedIdentity is { } pinned && pinned != observed",
+                       "_pinnedIdentity ??= observed",
+                       "CheckFormat(_pinnedMix, sourceMix, sinkMix)",
+                       "CheckFormat(_pinnedCapture, actualCapture, sinkMix)",
+                       "Replacement PnP path accepted on retry.",
+                       "Changed mix/capture format accepted on retry.",
+                       "Initial unactivated session allowed automatic retry."):
+            self.assertIn(marker, guard)
+        self.assertIn("continuity?.CanRetry != true", bridge)
+        self.assertIn("routeGuard.MarkAttemptActivated()", bridge)
+        self.assertLess(bridge.index("capture.StartRecording();"), bridge.index("routeGuard.MarkAttemptActivated()"))
         self.assertIn("OwnedVirtualEndpoint.RequireSameSource(endpoint, ownedIdentity)", bridge)
         self.assertIn("source.Identity.Type != OwnedVirtualEndpoint.Kind.OwnedLab", preflight)
         self.assertNotIn('!source.Name.Contains("LouderMe Virtual"', preflight)

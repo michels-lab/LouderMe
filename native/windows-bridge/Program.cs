@@ -53,7 +53,7 @@ internal static class Program
             for (int attempt = 1; attempt <= attempts; attempt++)
             {
                 int exit = RunSingleSession(args, defaultRouteFence, ref continuity);
-                if (exit != 75 || attempt == attempts) return exit;
+                if (exit != 75 || attempt == attempts || continuity?.CanRetry != true) return exit;
                 Console.Error.WriteLine(
                     $"Experimental route interrupted. Same endpoint IDs only; " +
                     $"retry {attempt}/{attempts - 1} after 2 seconds.");
@@ -372,7 +372,7 @@ internal static class Program
             continuity ??= new RouteContinuityGuard(sourceId, outputId);
             continuity.Attach(); // fail closed if registration cannot be established
             var routeGuard = continuity;
-            routeGuard.RequireSafe();
+            routeGuard.BeginAttempt();
             var pcmGate = new RoutePcmGate(routeGuard);
 
             // Never fall back to the new Windows default device after a
@@ -396,10 +396,11 @@ internal static class Program
             var sourceIdentity = OwnedVirtualEndpoint.RequireSource(source);
             var sinkIdentity = OwnedVirtualEndpoint.RequireOutput(physical);
             OwnedVirtualEndpoint.RequireInteractiveConsent(args, sourceIdentity, sinkIdentity);
+            routeGuard.VerifyOrPinIdentity(sourceIdentity, sinkIdentity);
             void VerifyPnpRoute()
             {
-                OwnedVirtualEndpoint.RequireSameSource(source, sourceIdentity);
-                OwnedVirtualEndpoint.RequireSameOutput(physical, sinkIdentity);
+                routeGuard.VerifyOrPinIdentity(
+                    OwnedVirtualEndpoint.Inspect(source), OwnedVirtualEndpoint.Inspect(physical));
             }
             VerifyPnpRoute();
 
@@ -424,8 +425,8 @@ internal static class Program
             // Sound control-panel change can keep an endpoint ID Active but
             // replace its mix format. The adapter/queue must never continue
             // interpreting PCM using stale channel order or sample width.
-            var formatEpoch = new RouteFormatEpoch(
-                source.AudioClient.MixFormat, outputFormat);
+            var formatEpoch = routeGuard.VerifyOrPinFormats(
+                source.AudioClient.MixFormat, outputFormat, inputFormat);
             // Decode to native float32, run own DSP on ALL source channels,
             // then map explicit 5.1/7.1 speaker positions to a physical
             // front-stereo sink when needed. Unknown layouts fail closed.
@@ -753,6 +754,7 @@ internal static class Program
                 if (sourceToneOutput is not null) { toneStarted = true; sourceToneOutput.Play(); }
                 routeGuard.RequireSafe();
                 if (!pcmGate.IsOpen) throw new IOException("Stream stopped during route activation.");
+                routeGuard.MarkAttemptActivated();
                 // Stream activation ONLY. Does not claim third-party audio
                 // entered the virtual endpoint, native gain reached speakers,
                 // signed-driver readiness or acoustically measured output.

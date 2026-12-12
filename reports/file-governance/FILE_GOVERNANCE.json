@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 442,
-  "classified_files_total": 437,
+  "tracked_files_total": 443,
+  "classified_files_total": 438,
   "docs_content_inspected": 152,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
@@ -16,7 +16,7 @@
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
-    "source": 158,
+    "source": 159,
     "test": 58,
     "text_metadata": 2,
     "workflow": 15
@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "ad1ed1a2e8b4fbbb4c80944f4b3a8545f75818a7e5d216c4b213b8a1054d79d0",
-  "evidence_fingerprint": "a1d489c5f16e79040175eba96a1653f895ea490f2ee9521f3e5f6ebafbe34958",
+  "inventory_fingerprint": "4522cd02ce96b04012c1f3fca566e19f03e579b82d4ec3a16f21f16e7c8e97f1",
+  "evidence_fingerprint": "8319cf3b77f40eed2c3e3d6ef8c7478d44837347ba327be8389c45f308a0cbb5",
   "files": [
     {
       "path": ".gitattributes",
@@ -1083,7 +1083,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "65d82b1f17b3d82ad8b28a3005d526410cf23849"
+      "blob": "22027e8d6aa21c01edd019d31f4e7eb6fa7ebad2"
     },
     {
       "path": "desktop/src/LouderMeDesktop/BoostCommitPolicy.cs",
@@ -1230,7 +1230,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a6cebcd3703e28e7e58474be0eded8d6fd6afefc"
+      "blob": "ebbe699feddc0ae6ee24142378c68e94bbe4feae"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeDirectAudio.cs",
@@ -1314,7 +1314,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "88afdc51873b37457e7efcafc7210e2e687c1c9b"
+      "blob": "a90c54d97950c0664ec6a9b71c29d22f63c6d50e"
+    },
+    {
+      "path": "desktop/src/LouderMeDesktop/PlaybackVolumeIntent.cs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "b186b433ce93733c86912700d1b3d31fa674d62e"
     },
     {
       "path": "desktop/src/LouderMeDesktop/PortableAudioPreferences.cs",
@@ -1328,7 +1335,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "62539b20a550cacdd31227d6503ddbb7b74d15aa"
+      "blob": "adc8c359cf568437056444da00e2d29749301db5"
     },
     {
       "path": "desktop/src/LouderMeDesktop/SplashForm.cs",
@@ -3090,11 +3097,11 @@
   ],
   "findings": [
     {
-      "id": "0f2815a912a5aa29",
+      "id": "701355c3ef062b2a",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "14 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-louderme-desktop.yml, .github/workflows/release-louderme-desktop.yml, desktop/src/LouderMeDesktop/DesktopAudioSettings.cs, desktop/src/LouderMeDesktop/MainForm.cs, desktop/src/LouderMeDesktop/PortableAudioPreferences.cs, desktop/tools/WindowsQaProcess.ps1",
+      "observation": "18 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-louderme-desktop.yml, .github/workflows/release-louderme-desktop.yml, desktop/src/LouderMeDesktop/AudioDeviceController.cs, desktop/src/LouderMeDesktop/DesktopAudioSettings.cs, desktop/src/LouderMeDesktop/MainForm.cs, desktop/src/LouderMeDesktop/PlaybackRouteEpoch.cs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

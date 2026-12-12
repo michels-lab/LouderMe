@@ -2,6 +2,9 @@ using NAudio.CoreAudioApi;
 
 namespace LouderMeDesktop;
 
+internal readonly record struct PlaybackOutputSnapshot(string Id, string Name,
+    long Revision, int VolumePercent, bool Muted);
+
 internal sealed class AudioDeviceController : IDisposable
 {
     private readonly MMDeviceEnumerator _enumerator = new();
@@ -59,17 +62,27 @@ internal sealed class AudioDeviceController : IDisposable
     public string DeviceName => Device.FriendlyName;
     public string DeviceId => Device.ID;
 
-    public int VolumePercent
+    // The selected COM endpoint is owned by the UI thread. Read values
+    // together and reject the entire snapshot if a notification invalidates
+    // the route during either read. Never publish a mixed output/value pair.
+    public PlaybackOutputSnapshot ReadSnapshot()
     {
-        get => (int)Math.Round(Device.AudioEndpointVolume.MasterVolumeLevelScalar * 100d);
-        set => Device.AudioEndpointVolume.MasterVolumeLevelScalar = Math.Clamp(value, 0, 100) / 100f;
+        var device = Device;
+        long revision = _deviceRevision;
+        string id = device.ID;
+        var snapshot = new PlaybackOutputSnapshot(id, device.FriendlyName,
+            revision, ReadVolume(device), device.AudioEndpointVolume.Mute);
+        if (!IsCurrentSnapshot(snapshot))
+            throw new InvalidOperationException("Playback route changed while reading its controls.");
+        return snapshot;
     }
 
-    public bool Muted
-    {
-        get => Device.AudioEndpointVolume.Mute;
-        set => Device.AudioEndpointVolume.Mute = value;
-    }
+    public bool IsCurrentSnapshot(PlaybackOutputSnapshot snapshot) =>
+        _device is not null && _deviceRevision == snapshot.Revision &&
+        _route.IsCurrent(snapshot.Id, snapshot.Revision, _device.ID);
+
+    private static int ReadVolume(MMDevice device) =>
+        Math.Clamp((int)Math.Round(device.AudioEndpointVolume.MasterVolumeLevelScalar * 100d), 0, 100);
 
     public void Refresh()
     {
@@ -124,21 +137,31 @@ internal sealed class AudioDeviceController : IDisposable
             _route.Matches(expectedId, expectedRevision, _device!.ID);
     }
 
-    public bool TrySetVolumeForOutput(string? expectedId, long expectedRevision, int percent)
+    public bool TrySetVolumeForOutput(string? expectedId, long expectedRevision, int percent,
+        out int observedPercent)
     {
+        observedPercent = 0;
         if (!VerifyRoute(expectedId, expectedRevision)) return false;
-        // COM write stays bound to this exact device object. The OS event and
-        // COM call cannot be atomic; a post-write epoch check reports uncertainty.
-        _device!.AudioEndpointVolume.MasterVolumeLevelScalar =
-            Math.Clamp(percent, 0, 100) / 100f;
-        return _route.Matches(expectedId, expectedRevision, _device.ID);
+        var device = _device!;
+        // COM write stays on this exact endpoint. A notification cannot be
+        // atomic with the OS call; never transfer the intent to a new device
+        // or claim success if the generation changed during the write/read.
+        return PlaybackOutputWrite.TryCommit(
+            () => _route.Matches(expectedId, expectedRevision, device.ID),
+            () => device.AudioEndpointVolume.MasterVolumeLevelScalar = Math.Clamp(percent, 0, 100) / 100f,
+            () => ReadVolume(device), out observedPercent);
     }
 
-    public bool TrySetMuteForOutput(string? expectedId, long expectedRevision, bool mute)
+    public bool TrySetMuteForOutput(string? expectedId, long expectedRevision, bool mute,
+        out bool observedMute)
     {
+        observedMute = false;
         if (!VerifyRoute(expectedId, expectedRevision)) return false;
-        _device!.AudioEndpointVolume.Mute = mute;
-        return _route.Matches(expectedId, expectedRevision, _device.ID);
+        var device = _device!;
+        return PlaybackOutputWrite.TryCommit(
+            () => _route.Matches(expectedId, expectedRevision, device.ID),
+            () => device.AudioEndpointVolume.Mute = mute,
+            () => device.AudioEndpointVolume.Mute, out observedMute);
     }
 
     private MMDevice Device => _device ?? throw new InvalidOperationException(

@@ -27,12 +27,19 @@ internal sealed class NativeRouteLabForm : Form
     private Task<NativeRouteStatus>? _diagnosticTask;
     private CancellationTokenSource? _startCancellation;
     private bool _closing;
-    private bool CanPublishUi => !_closing && !IsDisposed && !Disposing;
+    private bool CanPublishUi => !_closing && !_lifetime.IsCancellationRequested && !IsDisposed && !Disposing;
     private bool _changingBoost;
     private bool _busy;
     private bool _allowClose;
-    private bool _commandBusy;
+    private readonly NativeRouteIntentGate _intents = new();
     private int _lastAcceptedBoost = 100;
+    private string _lastAcceptedEq = "EQ bypassed";
+    private long _acceptedControlEpoch = -1;
+    private bool _hasSubmittedControl;
+    private readonly Label _appliedControls = new()
+    {
+        AutoSize = true, MaximumSize = new Size(550, 0), ForeColor = BrandColors.Muted
+    };
 
     internal NativeRouteLabForm()
     {
@@ -110,6 +117,8 @@ internal sealed class NativeRouteLabForm : Form
         root.Controls.Add(_eqCapability);
         root.Controls.Add(_applyEq);
         root.Controls.Add(_resetDsp);
+        root.Controls.Add(Note("EQ values are staged selections. Apply and a native PCM submission receipt are required before they count as accepted effects."));
+        root.Controls.Add(_appliedControls);
         var operations = new FlowLayoutPanel
         {
             Width = 590, Height = 50, WrapContents = true
@@ -186,6 +195,7 @@ internal sealed class NativeRouteLabForm : Form
             e.Cancel = true;
             if (_closing) return;
             _closing = true;
+            _intents.Cancel();
             _lifetime.Cancel();
             UpdateControls();
             try
@@ -228,7 +238,7 @@ internal sealed class NativeRouteLabForm : Form
 
     private void RefreshDevices()
     {
-        if (_busy || _session.IsRunning) return;
+        if (_busy || _intents.Busy || _session.IsRunning || !CanPublishUi) return;
         // Retain only EXACT previously selected device IDs. Never silently
         // re-route to a different speaker after a USB/Bluetooth hot-swap.
         var previousVirtual = _virtual.SelectedItem as NativeRouteEndpoint;
@@ -266,7 +276,7 @@ internal sealed class NativeRouteLabForm : Form
     {
         if (IsDisposed || Disposing) return;
         var running = _session.IsRunning;
-        var idle = !_busy && !_closing && !_lifetime.IsCancellationRequested &&
+        var idle = !_busy && !_intents.Busy && !_closing && !_lifetime.IsCancellationRequested &&
             !_session.ShutdownUnconfirmed;
         var canControl = _session.CanControl;
         var pairSelected = _virtual.SelectedItem is NativeRouteEndpoint &&
@@ -282,28 +292,39 @@ internal sealed class NativeRouteLabForm : Form
         _stop.Enabled = !_closing && (cancelStart ||
             (!_busy && (running || _session.ShutdownUnconfirmed)));
         _stop.Text = _startCancellation is not null ? "Cancel startup and release audio" : "Stop and release audio";
-        _boost.Enabled = idle && canControl && !_commandBusy;
-        _eqOn.Enabled = idle && canControl && !_commandBusy;
-        _applyEq.Enabled = idle && canControl && !_commandBusy;
-        _resetDsp.Enabled = idle && canControl && !_commandBusy;
+        _boost.Enabled = idle && canControl;
+        _eqOn.Enabled = idle && canControl;
+        _applyEq.Enabled = idle && canControl;
+        _resetDsp.Enabled = idle && canControl;
         uint mask = _session.SupportedEqMask;
         int available = 0;
         for (int i = 0; i < _bands.Length; i++)
         {
             bool supported = LouderMeAudioBridge.NativeRouteCapabilityWire.BandAvailable(mask, i);
             if (supported) available++;
-            _bands[i].Enabled = idle && canControl && !_commandBusy && supported;
+            _bands[i].Enabled = idle && canControl && supported;
             _bandLabels[i].ForeColor = supported ? BrandColors.Text : BrandColors.Muted;
             if (canControl && !supported) _bands[i].Value = 0;
         }
         _eqCapability.Text = canControl
             ? $"{available}/7 exact EQ bands supported by this source. Unavailable bands are disabled at 0 dB."
             : "EQ availability will be reported by the native engine after safe startup.";
+        _appliedControls.Text = NativeRouteIntentGate.DescribeAccepted(
+            _session.SessionEpoch, _acceptedControlEpoch, canControl, _hasSubmittedControl,
+            _lastAcceptedBoost, _lastAcceptedEq);
+    }
+
+    private void AcceptSubmittedControls(long epoch, int? boost = null, string? eq = null)
+    {
+        if (boost.HasValue) _lastAcceptedBoost = boost.Value;
+        if (eq is not null) _lastAcceptedEq = eq;
+        _acceptedControlEpoch = epoch;
+        _hasSubmittedControl = true;
     }
 
     private async Task DiagnoseSelectedRouteAsync()
     {
-        if (_busy || _session.IsRunning || _closing || _lifetime.IsCancellationRequested ||
+        if (_busy || _intents.Busy || _session.IsRunning || !CanPublishUi ||
             _virtual.SelectedItem is not NativeRouteEndpoint source ||
             _physical.SelectedItem is not NativeRouteEndpoint sink)
             return;
@@ -331,37 +352,46 @@ internal sealed class NativeRouteLabForm : Form
 
     private async Task StartRouteAsync()
     {
-        if (_busy || _session.IsRunning || _session.ShutdownUnconfirmed ||
+        if (_busy || _intents.Busy || _session.IsRunning || _session.ShutdownUnconfirmed ||
             _closing || _lifetime.IsCancellationRequested ||
             _virtual.SelectedItem is not NativeRouteEndpoint source ||
             _physical.SelectedItem is not NativeRouteEndpoint sink)
             return;
-        var consent = MessageBox.Show(
-            "Start an EXPERIMENTAL independent Windows route at 100% Boost?\n\n" +
-            $"Source: {source.Name}\nPhysical output: {sink.Name}\n\n" +
-            "Turn off Global Boost and EQ first. LouderMe keeps the existing neutral managed APO configuration read-only during this route. " +
-            "LouderMe will not set the default playback endpoint. " +
-            "A separate audio application must be routed to the selected virtual device. " +
-            "No driver will be installed. The speaker/headphone output may be audible.",
-            "LouderMe native DSP lab",
-            MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
-        if (consent != DialogResult.Yes || !CanPublishUi || _busy ||
-            _session.IsRunning || _session.ShutdownUnconfirmed ||
-            _virtual.SelectedItem is not NativeRouteEndpoint currentSource ||
-            _physical.SelectedItem is not NativeRouteEndpoint currentSink ||
-            !currentSource.SameEndpoint(source) || !currentSink.SameEndpoint(sink))
-            return;
+        var snapshot = _snapshot;
+        var intent = _intents.TryBegin();
+        if (intent is null) return;
         using var startCancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _startCancellation = startCancellation;
         _busy = true;
-        UpdateControls();
-        _status.Text = "Checking selected native source/output IDs…";
-        _transport.Text = "Waiting for bridge start; no transport data or audio verification yet.";
-        _transport.ForeColor = BrandColors.Muted;
         try
         {
+            // Reserve BEFORE the modal message pump. Stop/Close can revoke
+            // this exact consent; other controls cannot replace its intent.
+            UpdateControls();
+            bool SameSelection() => CanPublishUi && !startCancellation.IsCancellationRequested &&
+                !_session.IsRunning && !_session.ShutdownUnconfirmed &&
+                ReferenceEquals(snapshot, _snapshot) &&
+                _virtual.SelectedItem is NativeRouteEndpoint currentSource &&
+                _physical.SelectedItem is NativeRouteEndpoint currentSink &&
+                currentSource.SameEndpoint(source) && currentSink.SameEndpoint(sink);
+            if (!intent.Confirm(SameSelection, () => MessageBox.Show(this,
+                "Start an EXPERIMENTAL independent Windows route at 100% Boost?\n\n" +
+                $"Source: {source.Name}\nPhysical output: {sink.Name}\n\n" +
+                "Turn off Global Boost and EQ first. LouderMe keeps the existing neutral managed APO configuration read-only during this route. " +
+                "LouderMe will not set the default playback endpoint. " +
+                "A separate audio application must be routed to the selected virtual device. " +
+                "No driver will be installed. The speaker/headphone output may be audible.",
+                "LouderMe native DSP lab", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                MessageBoxDefaultButton.Button2) == DialogResult.Yes))
+            {
+                if (CanPublishUi) _status.Text = "Native startup not authorized. No audio route was started.";
+                return;
+            }
+            _status.Text = "Checking selected native source/output IDs…";
+            _transport.Text = "Waiting for bridge start; no transport data or audio verification yet.";
+            _transport.ForeColor = BrandColors.Muted;
             await StartCancellableAsync(
-                token => _session.StartAsync(_snapshot, source.Id, sink.Id, token),
+                token => _session.StartAsync(snapshot, source.Id, sink.Id, token),
                 _session.StopAsync, startCancellation.Token);
             // A stop click queued after readiness but before the form's
             // continuation must still reap the exact startup, not publish it.
@@ -370,7 +400,7 @@ internal sealed class NativeRouteLabForm : Form
                 await _session.StopAsync();
                 startCancellation.Token.ThrowIfCancellationRequested();
             }
-            if (!CanPublishUi || !_session.CanControl) return;
+            if (!intent.IsCurrent || !CanPublishUi || !_session.CanControl) return;
             // Reset both logical control and live C++ engine to unity.
             _changingBoost = true;
             try { _boost.SelectedItem = 100; }
@@ -378,6 +408,9 @@ internal sealed class NativeRouteLabForm : Form
             _eqOn.Checked = false;
             foreach (var band in _bands) band.Value = 0;
             _lastAcceptedBoost = 100;
+            _lastAcceptedEq = "EQ bypassed";
+            _acceptedControlEpoch = _session.SessionEpoch;
+            _hasSubmittedControl = false;
             _status.Text =
                 "Own virtual→physical WASAPI streams started at 100%. " +
                 "Real audio from another app and acoustic gain are NOT verified.";
@@ -412,6 +445,7 @@ internal sealed class NativeRouteLabForm : Form
         finally
         {
             _startCancellation = null;
+            intent.Dispose();
             _busy = false;
             UpdateControls();
         }
@@ -436,12 +470,14 @@ internal sealed class NativeRouteLabForm : Form
         if (_startCancellation is { } pendingStart)
         {
             if (pendingStart.IsCancellationRequested) return;
+            _intents.Cancel();
             pendingStart.Cancel();
             _status.Text = "Cancelling native startup; waiting for owned process exit.";
             UpdateControls();
             return;
         }
         if (_busy || (!_session.IsRunning && !_session.ShutdownUnconfirmed)) return;
+        _intents.Cancel();
         _busy = true;
         UpdateControls();
         try
@@ -489,6 +525,7 @@ internal sealed class NativeRouteLabForm : Form
         if (starts != 2 || stops != 1) throw new InvalidOperationException("Failed startup duplicated session-owned cleanup.");
         StartCancellableAsync(_ => { starts++; return Task.CompletedTask; }, Stop, CancellationToken.None).GetAwaiter().GetResult();
         if (starts != 3 || stops != 1) throw new InvalidOperationException("Successful startup was stopped.");
+        NativeRouteIntentGate.RunSelfTests();
         Console.WriteLine("PASS: cancellable native route startup, cancellation/readiness race and exact cleanup ownership.");
     }
 
@@ -501,34 +538,35 @@ internal sealed class NativeRouteLabForm : Form
 
     private async Task ApplyBoostAsync()
     {
-        if (_changingBoost || _busy || _commandBusy || !_session.CanControl ||
+        if (_changingBoost || _busy || _intents.Busy || !CanPublishUi || !_session.CanControl ||
             _boost.SelectedItem is not int percent)
             return;
-        // Consent is for the route that existed BEFORE the modal dialog.
         long epoch = _session.SessionEpoch;
-        if (percent > 150 &&
-            MessageBox.Show(
+        var intent = _intents.TryBegin();
+        if (intent is null) return;
+        try
+        {
+            // The command remains owned through the warning AND submitted
+            // PCM acknowledgement. No nested gain/EQ/reset can overtake it.
+            UpdateControls();
+            bool SameCommand() => CanPublishUi && epoch == _session.SessionEpoch &&
+                _session.CanControl && !_busy && _boost.SelectedItem is int selected && selected == percent;
+            if (!intent.Confirm(SameCommand, () => percent <= 150 || MessageBox.Show(this,
                 $"Experimental native Boost {percent}% can produce high signal levels and clipping. " +
                 "Do you confirm this level for the selected physical output?",
                 "Confirm high native gain", MessageBoxButtons.YesNo,
-                MessageBoxIcon.Warning) != DialogResult.Yes)
-        {
-            if (CanPublishUi && epoch == _session.SessionEpoch)
+                MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes))
             {
-                RestoreBoostSelection();
-                _status.Text = "Higher Boost cancelled. Previous accepted setting retained.";
+                if (CanPublishUi && epoch == _session.SessionEpoch && _session.CanControl)
+                {
+                    RestoreBoostSelection();
+                    _status.Text = "Boost was not authorized. Previous accepted setting retained.";
+                }
+                return;
             }
-            return;
-        }
-        if (!CanPublishUi || epoch != _session.SessionEpoch || !_session.CanControl || _busy)
-            return;
-        _commandBusy = true;
-        UpdateControls();
-        try
-        {
             await _session.SetBoostAsync(percent);
-            if (!CanPublishUi || epoch != _session.SessionEpoch || !_session.CanControl) return;
-            _lastAcceptedBoost = percent;
+            if (!intent.IsCurrent || !CanPublishUi || epoch != _session.SessionEpoch || !_session.CanControl) return;
+            AcceptSubmittedControls(epoch, boost: percent);
             _status.Text = $"Native render received Boost {percent}% PCM. Audible gain still not independently verified.";
         }
         catch (Exception)
@@ -541,22 +579,24 @@ internal sealed class NativeRouteLabForm : Form
         }
         finally
         {
-            _commandBusy = false;
+            intent.Dispose();
             UpdateControls();
         }
     }
 
     private async Task ResetDspAsync()
     {
-        if (_busy || _commandBusy || !_session.CanControl) return;
+        if (_busy || _intents.Busy || !CanPublishUi || !_session.CanControl) return;
         long epoch = _session.SessionEpoch;
-        _commandBusy = true;
-        UpdateControls();
+        var intent = _intents.TryBegin();
+        if (intent is null) return;
         try
         {
+            UpdateControls();
+            if (!intent.IsCurrent || !CanPublishUi || epoch != _session.SessionEpoch || !_session.CanControl) return;
             await _session.ResetDspAsync();
-            if (!CanPublishUi || epoch != _session.SessionEpoch || !_session.CanControl) return;
-            _lastAcceptedBoost = 100;
+            if (!intent.IsCurrent || !CanPublishUi || epoch != _session.SessionEpoch || !_session.CanControl) return;
+            AcceptSubmittedControls(epoch, boost: 100, eq: "EQ bypassed");
             RestoreBoostSelection();
             _eqOn.Checked = false;
             foreach (var band in _bands) band.Value = 0;
@@ -571,23 +611,29 @@ internal sealed class NativeRouteLabForm : Form
         }
         finally
         {
-            _commandBusy = false;
+            intent.Dispose();
             UpdateControls();
         }
     }
 
     private async Task ApplyEqAsync()
     {
-        if (_busy || _commandBusy || !_session.CanControl) return;
+        if (_busy || _intents.Busy || !CanPublishUi || !_session.CanControl) return;
         long epoch = _session.SessionEpoch;
-        _commandBusy = true;
-        UpdateControls();
+        var intent = _intents.TryBegin();
+        if (intent is null) return;
         try
         {
+            UpdateControls();
+            if (!intent.IsCurrent || !CanPublishUi || epoch != _session.SessionEpoch || !_session.CanControl) return;
             var bands = _bands.Select(x => (float)x.Value).ToArray();
             bool enabled = _eqOn.Checked;
             await _session.SetEqualizerAsync(enabled, bands);
-            if (!CanPublishUi || epoch != _session.SessionEpoch || !_session.CanControl) return;
+            if (!intent.IsCurrent || !CanPublishUi || epoch != _session.SessionEpoch || !_session.CanControl) return;
+            AcceptSubmittedControls(epoch, eq: enabled
+                ? "EQ " + string.Join(" / ", bands.Select(band => band.ToString("+0.0;-0.0;0.0",
+                    System.Globalization.CultureInfo.InvariantCulture))) + " dB"
+                : "EQ bypassed");
             _status.Text = enabled
                 ? "Native render received PCM with supported equalizer controls."
                 : "Native render received equalizer bypass PCM.";
@@ -606,7 +652,7 @@ internal sealed class NativeRouteLabForm : Form
         }
         finally
         {
-            _commandBusy = false;
+            intent.Dispose();
             UpdateControls();
         }
     }

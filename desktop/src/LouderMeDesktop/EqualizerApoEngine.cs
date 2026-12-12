@@ -79,7 +79,17 @@ internal sealed class EqualizerApoEngine
         using (lease) return neutral;
     }
 
-    // Only the explicitly started native route owns this read lease. Keep
+    // Both explicit preference restoration and independent native playback
+    // reuse the exact neutral inspection and retain the existing file
+    // handles for their full owning operation. Store does not inspect APO.
+    internal IDisposable AcquirePreferenceRestoreLease()
+    {
+        if (StorePackageContext.IsPackaged) return new ConfigReadLease(null, null);
+        if (TryOpenNeutralRoute(out var lease) && lease is not null) return lease;
+        throw new IOException("Disable Global Boost and EQ before restoring preferences.");
+    }
+
+    // The explicitly started native route owns this read lease. Keep
     // existing APO files pinned with FileShare.Read, so concurrent managed
     // writers (including another LouderMe copy) cannot turn on a second DSP.
     // Missing files have no handle to pin; the session checks again during

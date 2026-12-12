@@ -1244,8 +1244,7 @@ internal sealed class MainForm : Form
             if (choice != DialogResult.OK || !CanRepairLocalPreferences()) return;
             // SaveImported verifies the original snapshot again inside the
             // writer gate and refuses a nonneutral managed audio route.
-            DesktopSettingsStore.SaveImported(repair, () =>
-                StorePackageContext.IsPackaged || _apo.ManagedRouteIsNeutralForRestore());
+            DesktopSettingsStore.SaveImported(repair, _apo.AcquirePreferenceRestoreLease);
             _settings = repair;
             _lastAudioTestEvidence = null;
             LoadState();
@@ -1349,8 +1348,7 @@ internal sealed class MainForm : Form
             // a settings import. Require the managed route to be neutral first.
             // Commit the immutable preview, not a new selection inferred
             // after the modal dialog. The writer rechecks all generations.
-            DesktopSettingsStore.SaveImported(restored, () =>
-                StorePackageContext.IsPackaged || _apo.ManagedRouteIsNeutralForRestore());
+            DesktopSettingsStore.SaveImported(restored, _apo.AcquirePreferenceRestoreLease);
             _settings = restored;
             _lastAudioTestEvidence = null;
             LoadState();

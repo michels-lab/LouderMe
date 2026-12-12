@@ -111,7 +111,7 @@ internal static class DirectPhysicalDspProbe
             throw new InvalidOperationException(
                 "Direct experiment requires an active PHYSICAL output, not a virtual endpoint.");
 
-        var mix = output.AudioClient.MixFormat;
+        var mix = EndpointMixFormat.Read(output);
         var payload = PreparePcm(mix, boost, eqGains, frequencyHz);
         using var source = new RawSourceWaveStream(
             new MemoryStream(payload, writable: false), mix);

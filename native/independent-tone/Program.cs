@@ -49,6 +49,7 @@ internal static class Program
                 TestTone();
                 TestSpeakerMap();
                 OwnedVirtualEndpoint.RunSelfTests();
+            EndpointMixFormat.RunSelfTests();
                 TestDefaultSelection();
                 TestPlaybackCompletion();
                 TestFormatContinuity();
@@ -95,13 +96,13 @@ internal static class Program
             notifications.PropertyValueChanged += (_, e) =>
                 continuity.OnPropertyChanged(e.DeviceId, e.PropertyKey.formatId, e.PropertyKey.propertyId);
 
-            var format = device.AudioClient.MixFormat;
+            var format = EndpointMixFormat.Read(device);
             void RequireRouteUnchanged()
             {
                 continuity.RequireSafe();
                 OwnedVirtualEndpoint.RequireSameSource(device, sourceIdentity);
                 ValidateSelection(id, device.ID, sourceIdentity.Type, device.State);
-                RequireSameFormat(format, device.AudioClient.MixFormat);
+                RequireSameFormat(format, EndpointMixFormat.Read(device));
                 if (useDefault)
                 {
                     using var current = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);

@@ -234,7 +234,7 @@ internal static class NativeDirectAudio
             RequireSelectedOutput([new(output.ID, output.FriendlyName, OwnedVirtualEndpoint.Inspect(output))],
                 outputId, selected);
         }
-        var mix = output.AudioClient.MixFormat;
+        var mix = EndpointMixFormat.Read(output);
         var selectedSpeakers = ResolveSpeakers(mix, speaker);
         _ = RequireFrequency(mix, boost, eqBand);
         consent.AwaitApproval(output.FriendlyName + "\n" + selectedSpeakers.Description,
@@ -322,6 +322,7 @@ internal static class NativeDirectAudio
         }
         Console.WriteLine("PASS: direct A/B uses consented PnP identity, rejects replacement and ambiguous/unknown outputs.");
         DirectPlaybackConsent.RunSelfTests();
+        EndpointMixFormat.RunSelfTests();
         NativeDsp.RunSelfTests();
         foreach (int rate in new[] { 44100, 48000, 96000 })
         foreach (int channels in new[] { 1, 2 })

@@ -29,9 +29,6 @@ internal sealed class DspControlMailbox
     private long _applied;
     private long _superseded;
     private long _lastAppliedRequestId; // 0 = legacy untracked command
-    private long _lastQueuedRequestId; // successful processing AND queue admission
-    public long LastQueuedRequestId => Interlocked.Read(ref _lastQueuedRequestId);
-
     public long LastAppliedRequestId => Interlocked.Read(ref _lastAppliedRequestId);
     public long Published => Interlocked.Read(ref _published);
     public long Applied => Interlocked.Read(ref _applied);
@@ -60,17 +57,12 @@ internal sealed class DspControlMailbox
         if (command is null) return false;
         engine.ConfigureBoost(command.Boost);
         engine.ConfigureEqualizer(command.EqEnabled, command.EqDb);
-        // Only the real WASAPI PCM callback reaches this point. A receipt is
-        // a native-engine setter acknowledgement, NOT audible sound proof.
+        // This ID tags the processed packet, NOT a completion receipt.
+        // Only the render ring may confirm actual submitted payload.
         Interlocked.Exchange(ref _lastAppliedRequestId, command.RequestId);
         Interlocked.Increment(ref _applied);
         return true;
     }
-
-    // Only the PCM callback calls this AFTER successful native processing,
-    // format conversion and queue admission. Setters alone cannot complete UI.
-    public void ConfirmPacketQueued() =>
-        Interlocked.Exchange(ref _lastQueuedRequestId, LastAppliedRequestId);
 
     public static void RunSelfTests()
     {
@@ -179,23 +171,38 @@ internal sealed class DspControlMailbox
             receiptQueue.LastAppliedRequestId != 42 ||
             receiptQueue.Superseded != 1 || receiptQueue.Applied != 1)
             throw new InvalidOperationException("Tagged DSP receipt was not tied to the applied callback.");
-        if (receiptQueue.LastQueuedRequestId != 0)
-            throw new InvalidOperationException("Setter-only command forged a queued PCM receipt.");
-        // A dropped packet has no ConfirmPacketQueued call. The next
-        // successful packet can acknowledge only the current DSP command.
+        // Exercise the real native setters, DSP PCM and render ring as
+        // one chain. Command 42 may be queued then discarded; neither
+        // setter completion nor admission is a render-side receipt.
+        var render = new MonitoredRenderBuffer(
+            NAudio.Wave.WaveFormat.CreateIeeeFloatWaveFormat(48000, 2),
+            TimeSpan.FromMilliseconds(150));
+        long ticks = System.Diagnostics.Stopwatch.Frequency;
+        engine.Process(samples, samples.Length, 2);
+        if (render.Enqueue(samples, ticks, receiptQueue.LastAppliedRequestId) !=
+            MonitoredRenderBuffer.Admission.Accepted || render.Observe().SubmittedControlId != 0)
+            throw new InvalidOperationException("Native setters or enqueue forged render receipt.");
         receiptQueue.Publish(175, false, new float[7], 43);
         receiptQueue.ApplyPending(engine);
-        if (receiptQueue.LastQueuedRequestId != 0)
-            throw new InvalidOperationException("Dropped packet confirmed a command.");
         engine.Process(samples, samples.Length, 2);
-        receiptQueue.ConfirmPacketQueued();
-        if (receiptQueue.LastQueuedRequestId != 43)
-            throw new InvalidOperationException("Accepted PCM did not acknowledge exact surviving command.");
+        if (render.Enqueue(samples, ticks, receiptQueue.LastAppliedRequestId) !=
+            MonitoredRenderBuffer.Admission.Dropped ||
+            render.Observe().SubmittedControlId != 0)
+            throw new InvalidOperationException("Dropped native packet acknowledged control.");
+        byte[] output = new byte[samples.Length];
+        render.Read(output.AsSpan());
+        if (render.Observe().SubmittedControlId != 42)
+            throw new InvalidOperationException("Renderer acknowledged an unsubmitted newer command.");
+        if (render.Enqueue(samples, ticks, receiptQueue.LastAppliedRequestId) !=
+            MonitoredRenderBuffer.Admission.Accepted)
+            throw new InvalidOperationException("Native packet retry was not admitted.");
+        render.Read(output.AsSpan());
+        if (render.Observe().SubmittedControlId != 43)
+            throw new InvalidOperationException("Native PCM did not confirm the exact submitted command.");
         receiptQueue.Publish(100, false, new float[7]); // legacy command has no ID
         receiptQueue.ApplyPending(engine);
-        receiptQueue.ConfirmPacketQueued();
-        if (receiptQueue.LastAppliedRequestId != 0 || receiptQueue.LastQueuedRequestId != 0)
-            throw new InvalidOperationException("Legacy DSP command retained a prior receipt.");
+        if (receiptQueue.LastAppliedRequestId != 0)
+            throw new InvalidOperationException("Legacy DSP command retained a prior tag.");
 
         Console.WriteLine(
             "PASS: native DSP live controls, bounded valid parameter snapshots, " +

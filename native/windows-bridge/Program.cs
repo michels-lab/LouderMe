@@ -620,7 +620,7 @@ internal static class Program
                         decodedScratch, decodedLength, outputScratch);
                     if (convertedLength == 0) return;
                     var admission = playbackReader.Enqueue(outputScratch.AsSpan(0, convertedLength),
-                        Stopwatch.GetTimestamp());
+                        Stopwatch.GetTimestamp(), liveControlQueue.LastAppliedRequestId);
                     if (admission == MonitoredRenderBuffer.Admission.Closed) return;
                     if (admission == MonitoredRenderBuffer.Admission.Dropped)
                     {
@@ -628,7 +628,7 @@ internal static class Program
                         return;
                     }
                     Interlocked.Add(ref processedFrames, sourceFrames);
-                    if (pcmGate.IsOpen) liveControlQueue.ConfirmPacketQueued();
+                    // Only the render reader, not enqueue, confirms the command.
                 }
                 catch (Exception error)
                 {
@@ -780,15 +780,6 @@ internal static class Program
                     eqRouteFence?.Verify();
                     if (renderStop.IsStopped)
                         throw new AudioRouteRecoverableException("Physical renderer stopped before requested shutdown.");
-                    // Only an accepted PCM packet publishes LastQueuedRequestId.
-                    // The console thread performs all stdout writes; no I/O
-                    // or managed allocations are added to the PCM callback.
-                    long appliedId = liveControlQueue.LastQueuedRequestId;
-                    if (pcmGate.IsOpen && appliedId > lastNotifiedControlId)
-                    {
-                        Console.WriteLine($"NATIVE_CONTROL_APPLIED id={appliedId}");
-                        lastNotifiedControlId = appliedId;
-                    }
                     if (Volatile.Read(ref monitorError) is Exception observerFault)
                         throw new IOException("Physical PCM loopback observer failed.", observerFault);
                     if (monitorStarted && monitorStop.IsStopped)
@@ -859,6 +850,13 @@ internal static class Program
                         throw new AudioRouteRecoverableException(
                             "Physical render callbacks stalled or made insufficient progress with queued PCM; " +
                             "release both selected endpoints instead of hiding a stalled route.");
+                    // Publish only actual FIFO payload after route/fault checks.
+                    routeGuard.RequireSafe();
+                    if (pcmGate.IsOpen && queue.SubmittedControlId > lastNotifiedControlId)
+                    {
+                        Console.WriteLine($"NATIVE_CONTROL_SUBMITTED id={queue.SubmittedControlId}");
+                        lastNotifiedControlId = queue.SubmittedControlId;
+                    }
                     long currentResets = queue.Resets;
                     double correctionPpm = clockController.ObserveTransport(
                         observationTicks, queue.Enqueued, queue.Retained,

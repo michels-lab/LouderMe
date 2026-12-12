@@ -90,7 +90,7 @@ internal sealed class NativeRouteEvidenceSession
 
     internal static void RunSelfTests()
     {
-        const string ready = "NATIVE_PCM_ROUTE_STARTED protocol=3 eqMask=7F";
+        const string ready = "NATIVE_PCM_ROUTE_STARTED protocol=4 eqMask=7F";
         const string live = "sourceFrames=100 queuedPhysicalFrames=100 renderConsumedFrames=70 " +
             "droppedSourceFrames=10 overflows=2 queueResets=1 flushedOutputFrames=10 " +
             "starvedRenderReads=3 liveCommandsPublished=3 liveCommandsApplied=2 liveCommandsSuperseded=1";
@@ -108,7 +108,7 @@ internal sealed class NativeRouteEvidenceSession
             good.Observe(ready).Kind == Kind.Ready && good.SupportedEqMask == 0x7f &&
             good.Observe(live).Kind == Kind.Telemetry &&
             good.Observe(live).Kind == Kind.Telemetry &&
-            good.Observe("NATIVE_CONTROL_APPLIED id=7").Kind == Kind.Control &&
+            good.Observe("NATIVE_CONTROL_SUBMITTED id=7").Kind == Kind.Control &&
             good.Observe("NATIVE_CONTROL_QUEUED id=7").Kind == Kind.Control &&
             good.Observe(terminal).Terminal?.Submitted == 80 &&
             good.Observe("Capture stopped.").Kind == Kind.Diagnostic,
@@ -120,7 +120,7 @@ internal sealed class NativeRouteEvidenceSession
         Reject(new NativeRouteEvidenceSession(), live);
         Reject(new NativeRouteEvidenceSession(), "NATIVE_PCM_ROUTE_STARTED protocol=1");
         foreach (var bad in new[] { ready, "sourceFrames=oops",
-            "NATIVE_CONTROL_APPLIED id=0",
+            "NATIVE_CONTROL_SUBMITTED id=0",
             live.Replace("sourceFrames=100", "sourceFrames=99"),
             live.Replace("queuedPhysicalFrames=100", "queuedPhysicalFrames=99"),
             live.Replace("renderConsumedFrames=70", "renderConsumedFrames=69"),
@@ -145,7 +145,7 @@ internal sealed class NativeRouteEvidenceSession
         var after = new NativeRouteEvidenceSession();
         after.Observe(ready); after.Observe(terminal); Reject(after, live);
         var shortRun = new NativeRouteEvidenceSession();
-        shortRun.Observe("NATIVE_PCM_ROUTE_STARTED protocol=3 eqMask=1F");
+        shortRun.Observe("NATIVE_PCM_ROUTE_STARTED protocol=4 eqMask=1F");
         Check(shortRun.SupportedEqMask == 0x1f, "Low-rate capability did not bind to session.");
         Check(shortRun.Observe("NATIVE_PCM_TRANSPORT_RECEIPT queued=0 submitted=0 suppressed=0 retained=0 flushed=0").Terminal is not null,
             "Valid short zero-PCM session rejected.");

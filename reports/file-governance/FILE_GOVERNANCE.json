@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 446,
-  "classified_files_total": 441,
+  "tracked_files_total": 447,
+  "classified_files_total": 442,
   "docs_content_inspected": 152,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
@@ -16,15 +16,17 @@
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
-    "source": 162,
+    "source": 163,
     "test": 58,
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {},
-  "finding_total": 0,
-  "inventory_fingerprint": "413b543f20613cd60644ad2155caf5015d1112ddd91e38483f8d4c889e7876f7",
-  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1
+  },
+  "finding_total": 1,
+  "inventory_fingerprint": "7d932bdbe9ae1d752a62712b251c49d8328ff6db59544f5b6b2d92b55cdbcf10",
+  "evidence_fingerprint": "6531138f4c00fda823f975c5f48629ac91654e837c5a7a159ac650133fabf041",
   "files": [
     {
       "path": ".gitattributes",
@@ -1256,7 +1258,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "0515c4e34c1957d30f646235c52ff4c37e062eaf"
+      "blob": "8778688f7e4881efa7e3d9e896851db7aee81dc6"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeDirectForm.cs",
@@ -2397,14 +2399,14 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "b90265f2154242a489e9d1ceb9ef917712afc0ca"
+      "blob": "60522a47d6a1e41d598ea2aec551a4ffbccd55ed"
     },
     {
       "path": "native/independent-tone/Program.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "0f260809d1e807d9c83800bca40a41ad5084011d"
+      "blob": "aa75bc0ef3369f174dd4f186c70702f64ecc03a1"
     },
     {
       "path": "native/virtual-driver/DefaultRenderGuard.ps1",
@@ -2642,7 +2644,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "93efb7af3eece45b7e417b87a0e03bc0212b97a5"
+      "blob": "0855cc99ca77d4fc96e663fb946d55a0a6a5d730"
     },
     {
       "path": "native/virtual-driver/tests/test_package_wdk_lab.py",
@@ -2726,7 +2728,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "e90d9e7ff95f4daa191ef3b3588150907c4cc85d"
+      "blob": "c98a9608a0c9e1310a2b245ddac2b4f622988739"
     },
     {
       "path": "native/windows-bridge/DirectPhysicalEqComparison.cs",
@@ -2747,7 +2749,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "541f1ff15c8146c22fd13b3c7cfc672a490c36c4"
+      "blob": "2712ff991efe650a60baef02cd6de0d8b271832d"
     },
     {
       "path": "native/windows-bridge/DspLiveControls.cs",
@@ -2755,6 +2757,13 @@
       "purpose": "code/test implementation",
       "certainty": "rule",
       "blob": "78741add8c075715bea858a5179272cb05556c89"
+    },
+    {
+      "path": "native/windows-bridge/EndpointMixFormat.cs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "532e89e1771f74d13b53ff745f3477e7d47c9ddb"
     },
     {
       "path": "native/windows-bridge/LoopbackToneVerifier.cs",
@@ -2824,7 +2833,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a532a61692679b0c15c503e14ba5ba698980ec6b"
+      "blob": "7758aad9c4b48045f39db9c31d4159c3790bcb77"
     },
     {
       "path": "native/windows-bridge/README.md",
@@ -3114,7 +3123,17 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [],
+  "findings": [
+    {
+      "id": "1d10a13b87e5fb41",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "PROJECT_LOG.md",
+      "observation": "8 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/NativeDirectAudio.cs, native/independent-tone/LouderMeIndependentTone.csproj, native/independent-tone/Program.cs, native/virtual-driver/tests/test_independent_source_contract.py, native/windows-bridge/DirectPhysicalDspProbe.cs, native/windows-bridge/DirectPhysicalRouteFence.cs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    }
+  ],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

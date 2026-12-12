@@ -71,11 +71,16 @@ internal sealed class NativeRouteSession : IAsyncDisposable
     internal static IReadOnlyList<NativeRouteEndpoint> Discover()
     {
         using var enumerator = new MMDeviceEnumerator();
-        return enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active)
-            .Select(x => new NativeRouteEndpoint(
-                x.ID, x.FriendlyName, OwnedVirtualEndpoint.Inspect(x)))
-            .OrderByDescending(x => x.IsVirtual).ThenBy(x => x.Name)
-            .ToArray();
+        var endpoints = new List<NativeRouteEndpoint>();
+        foreach (var device in enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
+        {
+            // Discovery retains immutable identities, never the COM endpoint.
+            // Repeated refresh and failed identity probes release each owner.
+            using (device)
+                endpoints.Add(new NativeRouteEndpoint(
+                    device.ID, device.FriendlyName, OwnedVirtualEndpoint.Inspect(device)));
+        }
+        return endpoints.OrderByDescending(x => x.IsVirtual).ThenBy(x => x.Name).ToArray();
     }
 
     // Preserve an explicitly chosen endpoint only if the exact ID still exists
@@ -211,6 +216,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
         NativeRouteTransportReceipt.RunSelfTests();
         RunPipeLifecycleSelfTests();
         NativeRouteEvidenceSession.RunSelfTests();
+        NativeRouteLabForm.RunStartupCancellationSelfTests();
     }
 
     private static string BuildBoostCommand(int percent)
@@ -324,6 +330,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
                 // Publish capabilities only after the owned process passed
                 // readiness, pipe and neutral-route checks. Lifecycle owner
                 // serializes this write with stop/replacement, not stdout.
+                cancellationToken.ThrowIfCancellationRequested();
                 Volatile.Write(ref _readyEqMask, evidence.SupportedEqMask);
                 StatusChanged?.Invoke(
                     "WASAPI streams started at 100%. Real external-app audio and acoustic gain are not yet verified.", epoch);

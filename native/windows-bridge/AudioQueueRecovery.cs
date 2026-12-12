@@ -208,7 +208,7 @@ internal sealed class MonitoredRenderBuffer : IWaveProvider
                 _submittedControlId = Math.Max(_submittedControlId, id);
             foreach (long id in _controlIds.AsSpan(0, wrappedFrames))
                 _submittedControlId = Math.Max(_submittedControlId, id);
-            _submitted += read / align;
+            _submitted += read / WaveFormat.BlockAlign;
             if (read < data.Length) { data[read..].Clear(); _starved++; }
             return data.Length;
         }

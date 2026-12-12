@@ -133,6 +133,38 @@ class IndependentSourceBoundaryTests(unittest.TestCase):
         self.assertIn('EXTERNAL_SOURCE_READY', text)
         self.assertNotIn('Stop-Process -Name', text)
 
+    def test_live_control_receipt_follows_actual_render_payload(self):
+        bridge = BRIDGE.read_text()
+        ring = (ROOT / "native/windows-bridge/AudioQueueRecovery.cs").read_text()
+        mailbox = (ROOT / "native/windows-bridge/DspLiveControls.cs").read_text()
+        wire = (ROOT / "native/windows-bridge/NativeRouteCapabilityWire.cs").read_text()
+        protocol = (ROOT / "desktop/src/LouderMeDesktop/NativeRouteControlProtocol.cs").read_text()
+        self.assertIn("liveControlQueue.LastAppliedRequestId", bridge)
+        self.assertNotIn("ConfirmPacketQueued", bridge)
+        self.assertNotIn("LastQueuedRequestId", mailbox)
+        self.assertNotIn("ConfirmPacketQueued", mailbox)
+        self.assertIn("queue.SubmittedControlId > lastNotifiedControlId", bridge)
+        self.assertIn("NATIVE_CONTROL_SUBMITTED id={queue.SubmittedControlId}", bridge)
+        self.assertNotIn("NATIVE_CONTROL_APPLIED id=", bridge)
+        self.assertIn("protocol=4 eqMask=", wire)
+        self.assertIn("NATIVE_CONTROL_SUBMITTED id=", protocol)
+        # The render-read path is the only writer of the receipt. Suppressed
+        # payload returns before the receipt can advance; padding is not read.
+        read = ring[ring.index("public int Read(Span<byte> data)"):ring.index("internal static void RunSelfTests()", ring.index("public int Read(Span<byte> data)"))]
+        self.assertLess(read.index("_suppressed += read"), read.index("_submittedControlId = Math.Max"))
+        self.assertLess(read.index("_submittedControlId = Math.Max"), read.index("_submitted += read"))
+        self.assertIn("firstFrames = first / align", read)
+        self.assertIn("wrappedFrames = (read - first) / align", read)
+        enqueue = ring[ring.index("internal Admission Enqueue"):ring.index("public int Read(byte[]")]
+        self.assertNotIn("_submittedControlId =", enqueue)
+        self.assertIn(".Fill(controlId)", enqueue)
+        # Executable .NET tests separately prove wrap, discard, suppression
+        # and the actual C ABI native DSP -> ring -> render chain.
+        for fixture in ("Admission forged render receipt", "Drop/flush acknowledged unrendered command",
+                        "Suppressed payload acknowledged a command"):
+            self.assertIn(fixture, ring)
+        self.assertIn("Dropped native packet acknowledged control", mailbox)
+
     def test_silence_control_is_distinct_full_window_and_fail_closed(self):
         control = (ROOT / "native/virtual-driver/NoSourceControlCheck.ps1").read_text()
         runner = RUNNER.read_text()

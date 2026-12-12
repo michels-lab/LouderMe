@@ -15,7 +15,7 @@ internal static class Program
         WaveFormat? mixFormat;
         try
         {
-            mixFormat = device.AudioClient.MixFormat;
+            mixFormat = EndpointMixFormat.Read(device);
         }
         catch (System.Runtime.InteropServices.COMException)
         {
@@ -118,6 +118,7 @@ internal static class Program
                 OwnedVirtualEndpoint.RunSelfTests();
                 RoutePreflight.RunSelfTests();
                 RouteFormatEpoch.RunSelfTests();
+                EndpointMixFormat.RunSelfTests();
                 DefaultRenderRouteFence.RunSelfTests();
                 RouteContinuityGuard.RunSelfTests();
                 CaptureStopReceipt.RunSelfTests();
@@ -420,13 +421,13 @@ internal static class Program
             routeGuard.RequireSafe();
             using var capture = new WasapiLoopbackCapture(source);
             var inputFormat = capture.WaveFormat;
-            var outputFormat = physical.AudioClient.MixFormat;
+            var outputFormat = EndpointMixFormat.Read(physical);
             // Capture the exact selected endpoint format epoch. A Windows
             // Sound control-panel change can keep an endpoint ID Active but
             // replace its mix format. The adapter/queue must never continue
             // interpreting PCM using stale channel order or sample width.
             var formatEpoch = routeGuard.VerifyOrPinFormats(
-                source.AudioClient.MixFormat, outputFormat, inputFormat);
+                EndpointMixFormat.Read(source), outputFormat, inputFormat);
             // Decode to native float32, run own DSP on ALL source channels,
             // then map explicit 5.1/7.1 speaker positions to a physical
             // front-stereo sink when needed. Unknown layouts fail closed.
@@ -740,7 +741,7 @@ internal static class Program
                 // a mid-initialization switch never starts bridge audio.
                 defaultRouteFence.VerifyOrPin(enumerator);
                 VerifyPnpRoute();
-                routeGuard.CheckFormat(formatEpoch, source.AudioClient.MixFormat, physical.AudioClient.MixFormat);
+                routeGuard.CheckFormat(formatEpoch, EndpointMixFormat.Read(source), EndpointMixFormat.Read(physical));
                 routeGuard.RequireSafe();
                 if (!pcmGate.IsOpen) throw new IOException("Control channel closed before activation.");
                 // Even partially started clients require owned cleanup.
@@ -819,8 +820,8 @@ internal static class Program
                         try
                         {
                             routeGuard.CheckFormat(formatEpoch,
-                                source.AudioClient.MixFormat,
-                                physical.AudioClient.MixFormat);
+                                EndpointMixFormat.Read(source),
+                                EndpointMixFormat.Read(physical));
                         }
                         catch (System.Runtime.InteropServices.COMException)
                         {
@@ -913,7 +914,7 @@ internal static class Program
             routeGuard.RequireSafe();
             defaultRouteFence.VerifyOrPin(enumerator);
             VerifyPnpRoute();
-            routeGuard.CheckFormat(formatEpoch, source.AudioClient.MixFormat, physical.AudioClient.MixFormat);
+            routeGuard.CheckFormat(formatEpoch, EndpointMixFormat.Read(source), EndpointMixFormat.Read(physical));
             eqRouteFence?.Verify();
             if (Volatile.Read(ref controlChannelError) is Exception channelFault)
                 throw new IOException("Native control channel failed before confirmed shutdown.", channelFault);
@@ -1036,7 +1037,7 @@ internal static class Program
             OwnedVirtualEndpoint.RequireSameSource(endpoint, ownedIdentity);
             if (endpoint.State != DeviceState.Active)
                 throw new IOException("Virtual LAB endpoint no longer active.");
-            var live = endpoint.AudioClient.MixFormat;
+            var live = EndpointMixFormat.Read(endpoint);
             epoch.EnsureUnchanged(live, live);
         }
         void MeasureFor(TimeSpan interval)

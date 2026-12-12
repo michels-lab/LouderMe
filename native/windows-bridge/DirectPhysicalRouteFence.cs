@@ -73,7 +73,7 @@ internal sealed class DirectPhysicalRouteFence : IDisposable
             _notifications = notifications;
             _identity = OwnedVirtualEndpoint.RequireOutput(output);
             _volume = _endpointVolume.MasterVolumeLevelScalar;
-            var mix = output.AudioClient.MixFormat;
+            var mix = EndpointMixFormat.Read(output);
             _epoch = new RouteFormatEpoch(mix, mix);
             Verify();
         }
@@ -114,7 +114,7 @@ internal sealed class DirectPhysicalRouteFence : IDisposable
             _endpointVolume.MasterVolumeLevelScalar,
             _endpointVolume.Mute, _output.State == DeviceState.Active,
             _output.FriendlyName.Contains("LouderMe Virtual", StringComparison.OrdinalIgnoreCase));
-        var mix = _output.AudioClient.MixFormat;
+        var mix = EndpointMixFormat.Read(_output);
         _epoch.EnsureUnchanged(mix, mix);
         _events.RequireSafe(); // catch notifications during the snapshot
     }

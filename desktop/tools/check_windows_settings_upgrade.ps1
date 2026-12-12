@@ -58,15 +58,24 @@ function Hash([string]$Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 function Invoke-Owned([string]$Exe, [string[]]$Arguments, [int]$Timeout) {
+    $label = (Split-Path -Leaf $Exe) + ' ' + (($Arguments | Where-Object { $_ -like '--*' -or $_ -like '/TASKS*' }) -join ' ')
+    Write-Host "START_OWNED_FIXTURE: $label (timeout=${Timeout}s)"
     $process = Start-Process -FilePath $Exe -ArgumentList $Arguments -PassThru
     try {
         if (-not $process.WaitForExit($Timeout * 1000)) {
-            # Kill only the owned QA process, never arbitrary app processes.
-            $process.Kill($true)
-            $process.WaitForExit()
-            throw 'Owned installer or contract process timed out.'
+            # Kill only the exact owned QA process tree. Never wait without
+            # a deadline for a stuck installer/GUI to acknowledge termination.
+            if (-not $process.HasExited) {
+                try { $process.Kill($true) }
+                catch [InvalidOperationException] { if (-not $process.HasExited) { throw } }
+            }
+            if (-not $process.WaitForExit(10000)) {
+                throw "Owned fixture termination NOT confirmed: $label"
+            }
+            throw "Owned fixture timed out and exited: $label"
         }
-        if ($process.ExitCode -ne 0) { throw "Owned process failed: $($process.ExitCode)." }
+        if ($process.ExitCode -ne 0) { throw "Owned fixture failed ($($process.ExitCode)): $label" }
+        Write-Host "PASS_OWNED_FIXTURE: $label"
     } finally { $process.Dispose() }
 }
 function Verify-Fixture([string]$Expected) {
@@ -160,11 +169,30 @@ if ($Phase -eq 'Candidate') {
     $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($startupRun,$true)
     try { $key.SetValue($startupName,$unsupported,[Microsoft.Win32.RegistryValueKind]::None) }
     finally { $key.Dispose() }
+    # Query type AND raw payload, not GetValue's default for REG_NONE.
+    # This independent fixture verifies that no mutation changed its bytes.
+    Add-Type -TypeDefinition @'
+using System;
+using Microsoft.Win32.SafeHandles;
+using System.Runtime.InteropServices;
+public static class LouderMeQaRegistryBytes {
+    [DllImport("advapi32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
+    public static extern int RegQueryValueExW(SafeRegistryHandle key, string name,
+        IntPtr reserved, out uint type, [Out] byte[] data, ref uint size);
+}
+'@
     function Require-UnsupportedStartup {
         $readKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($startupRun,$false)
         try {
-            if ($null -eq $readKey -or $readKey.GetValueKind($startupName) -ne [Microsoft.Win32.RegistryValueKind]::None) {
-                throw 'Unsupported startup registration was removed or overwritten.'
+            if ($null -eq $readKey) { throw 'Unsupported startup registration disappeared.' }
+            [uint32]$type = 0
+            $raw = [byte[]]::new(32)
+            [uint32]$size = $raw.Length
+            $result = [LouderMeQaRegistryBytes]::RegQueryValueExW($readKey.Handle, $startupName,
+                [IntPtr]::Zero, [ref]$type, $raw, [ref]$size)
+            if ($result -ne 0 -or $type -ne 0 -or $size -ne $unsupported.Length -or
+                [Convert]::ToHexString($raw,0,[int]$size) -cne [Convert]::ToHexString($unsupported)) {
+                throw 'Unsupported startup registration type or exact raw payload changed.'
             }
         } finally { if ($null -ne $readKey) { $readKey.Dispose() } }
     }

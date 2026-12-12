@@ -63,7 +63,27 @@ int main() {
         require(louderme_engine_process_checked(engine, guarded.data(), 6, 2) == 0, "valid checked PCM rejected");
         require(std::abs(guarded[0] - 0.30f) < 0.001f, "rejected control changed last accepted gain");
         require(guarded[6] == 123.0f && guarded[7] == -123.0f, "checked PCM wrote beyond provided sample count");
+        require(louderme_engine_supported_eq_mask(engine) == 0x7f, "48 kHz EQ mask wrong");
+        require(louderme_engine_supported_eq_mask(nullptr) == 0, "Null EQ mask wrong");
         louderme_engine_destroy(engine);
+        const auto low = louderme_engine_create(8000, 1);
+        const auto reference = louderme_engine_create(8000, 1);
+        require(low && reference, "8 kHz engine failed");
+        require(louderme_engine_supported_eq_mask(low) == 0x1f, "8 kHz EQ mask wrong");
+        auto accepted = flat; accepted[0] = 4;
+        require(louderme_engine_set_eq(low, 1, accepted.data()) == 0 &&
+                louderme_engine_set_eq(reference, 1, accepted.data()) == 0, "Low EQ rejected");
+        auto unavailable = flat; unavailable[5] = 4; unavailable[6] = -4;
+        require(louderme_engine_set_eq(low, 0, unavailable.data()) != 0,
+                "Unsupported EQ request accepted or bypass changed");
+        std::vector<float> lowPcm(8000), refPcm;
+        for (size_t i = 0; i < lowPcm.size(); ++i)
+            lowPcm[i] = 0.03f * static_cast<float>(std::sin(2 * 3.141592653589793 * 60 * i / 8000));
+        refPcm = lowPcm;
+        require(louderme_engine_process_checked(low, lowPcm.data(), lowPcm.size(), 1) == 0 &&
+                louderme_engine_process_checked(reference, refPcm.data(), refPcm.size(), 1) == 0 &&
+                lowPcm == refPcm, "Rejected EQ modified active DSP through ABI");
+        louderme_engine_destroy(low); louderme_engine_destroy(reference);
         for (int channels : {1, 2, 6, 8}) {
             const auto h = louderme_engine_create(48000, channels);
             require(h != nullptr, "layout create failed");

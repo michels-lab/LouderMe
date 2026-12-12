@@ -212,13 +212,48 @@ internal sealed class DspLiveConsoleControls
     private bool _eqOn;
     private float[] _bands;
     private long _lastTaggedRequestId;
+    private readonly uint _supportedEqMask;
 
-    public DspLiveConsoleControls(DspControlMailbox mailbox, int boost, bool eqOn, float[] bands)
+    public DspLiveConsoleControls(DspControlMailbox mailbox, int boost, bool eqOn, float[] bands, uint supportedEqMask)
     {
+        if (!NativeDsp.SupportsEqGains(supportedEqMask, bands))
+            throw new ArgumentException("Initial EQ contains an unavailable band.", nameof(bands));
+        _supportedEqMask = supportedEqMask;
         _mailbox = mailbox;
         _boost = boost;
         _eqOn = eqOn;
         _bands = (float[])bands.Clone();
+    }
+
+    // The owned control channel accepts complete newline-framed commands
+    // only. ReadLine would allocate arbitrary input and accept EOF-truncated
+    // commands. One optional CR is valid solely as part of CRLF.
+    internal const int MaximumCommandChars = 256;
+
+    internal static string? ReadCommand(TextReader reader)
+    {
+        Span<char> payload = stackalloc char[MaximumCommandChars];
+        int length = 0;
+        while (true)
+        {
+            int next = reader.Read();
+            if (next < 0)
+            {
+                if (length == 0) return null;
+                throw new InvalidDataException("Native control channel ended inside a command.");
+            }
+            char ch = (char)next;
+            if (ch == '\n') return new string(payload[..length]);
+            if (ch == '\r')
+            {
+                if (reader.Read() != '\n')
+                    throw new InvalidDataException("Native control channel has invalid CRLF framing.");
+                return new string(payload[..length]);
+            }
+            if (length == payload.Length || char.IsControl(ch))
+                throw new InvalidDataException("Native control channel exceeded its framing contract.");
+            payload[length++] = ch;
+        }
     }
 
     internal static bool IsStopCommand(string? text) =>
@@ -231,7 +266,7 @@ internal sealed class DspLiveConsoleControls
     {
         requestId = 0;
         command = string.Empty;
-        if (line is null || line.Length > 256 ||
+        if (line is null || line.Length > MaximumCommandChars ||
             !line.StartsWith("control ", StringComparison.Ordinal))
             return false;
         int delimiter = line.IndexOf(' ', "control ".Length);
@@ -288,6 +323,11 @@ internal sealed class DspLiveConsoleControls
                     return false;
                 }
             }
+            if (!NativeDsp.SupportsEqGains(_supportedEqMask, next))
+            {
+                message = "Rejected: a requested EQ frequency is unavailable at the source sample rate.";
+                return false;
+            }
             _bands = next;
             _eqOn = true;
         }
@@ -305,12 +345,37 @@ internal sealed class DspLiveConsoleControls
 
     public static void RunSelfTests()
     {
+        using (var wire = new StringReader("control 1 boost 200\r\nreset\nstop\n"))
+        {
+            if (ReadCommand(wire) != "control 1 boost 200" ||
+                ReadCommand(wire) != "reset" || ReadCommand(wire) != "stop" ||
+                ReadCommand(wire) is not null)
+                throw new InvalidOperationException("Bounded native control framing changed valid commands.");
+        }
+        foreach (var ending in new[] { "\n", "\r\n" })
+            if (ReadCommand(new StringReader(new string('x', MaximumCommandChars) + ending))?.Length != MaximumCommandChars)
+                throw new InvalidOperationException("Exact command boundary rejected.");
+        foreach (string bad in new[] { "boost 300", "control 1 boost 300", "stop\r",
+            "reset\rboost 300\n", "boost 1\0" + "00\n", new string('x', MaximumCommandChars + 1) + "\n" })
+        {
+            var failedMailbox = new DspControlMailbox();
+            var receiver = new DspLiveConsoleControls(failedMailbox, 100, false, new float[7], 0x7f);
+            bool rejected = false;
+            try
+            {
+                var command = ReadCommand(new StringReader(bad));
+                if (command is not null) receiver.TryHandle(command, out _);
+            }
+            catch (InvalidDataException) { rejected = true; }
+            if (!rejected || failedMailbox.Published != 0)
+                throw new InvalidOperationException("Incomplete/invalid native command escaped framing.");
+        }
         if (!IsStopCommand("stop") || !IsStopCommand(" STOP ") ||
             IsStopCommand("stop everything") || IsStopCommand("boost 100") ||
             IsStopCommand(null))
             throw new InvalidOperationException("Native bridge stop session command contract changed.");
         var mailbox = new DspControlMailbox();
-        var controls = new DspLiveConsoleControls(mailbox, 100, false, new float[7]);
+        var controls = new DspLiveConsoleControls(mailbox, 100, false, new float[7], 0x7f);
         if (!controls.TryHandle("boost 150", out _) ||
             !controls.TryHandle("boost 300", out _) ||
             !controls.TryHandle("eq 0,0,0,0,8,0,0", out _) ||
@@ -346,6 +411,16 @@ internal sealed class DspLiveConsoleControls
                 controls.TryHandle(cmd, out _, n))
                 throw new InvalidOperationException("Malformed tagged DSP request accepted.");
         }
-        Console.WriteLine("PASS: tagged native controls, legacy parser compatibility, receipt identity and rejection boundaries.");
+        using var lowDsp = new NativeDsp(8000, 1, 100);
+        var lowMailbox = new DspControlMailbox();
+        var lowControls = new DspLiveConsoleControls(lowMailbox, 100, false, new float[7], lowDsp.SupportedEqMask);
+        if (!lowControls.TryHandle("eq 4,0,0,0,0,0,0", out _, 1) ||
+            lowControls.TryHandle("eq -4,0,0,0,0,4,4", out _, 2) ||
+            lowMailbox.Published != 1 || lowControls._bands[0] != 4 ||
+            !lowMailbox.ApplyPending(lowDsp) ||
+            !lowControls.TryHandle("boost 150", out _, 2) ||
+            !lowMailbox.ApplyPending(lowDsp))
+            throw new InvalidOperationException("Unavailable band reached DSP mailbox or changed prior intent.");
+        Console.WriteLine("PASS: bounded newline-only native command framing, truncated/oversized rejection without DSP publication, exact EQ capability, tagged controls and receipt identity.");
     }
 }

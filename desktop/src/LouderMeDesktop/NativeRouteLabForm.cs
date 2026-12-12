@@ -13,6 +13,8 @@ internal sealed class NativeRouteLabForm : Form
     private readonly ComboBox _boost = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 125 };
     private readonly CheckBox _eqOn = new() { Text = "Enable own 7-band EQ", AutoSize = true };
     private readonly NumericUpDown[] _bands = new NumericUpDown[7];
+    private readonly Label[] _bandLabels = new Label[7];
+    private readonly Label _eqCapability = new() { AutoSize = true, MaximumSize = new Size(550, 0), ForeColor = BrandColors.Muted };
     private readonly Button _refresh = new() { Text = "Refresh devices", AutoSize = true };
     private readonly Button _diagnose = new() { Text = "Check selected route", AutoSize = true };
     private readonly Button _start = new() { Text = "Start native route (lab)", AutoSize = true };
@@ -23,6 +25,7 @@ internal sealed class NativeRouteLabForm : Form
     private readonly Label _transport = new() { AutoSize = true, MaximumSize = new Size(570, 0) };
     private readonly CancellationTokenSource _lifetime = new();
     private Task<NativeRouteStatus>? _diagnosticTask;
+    private CancellationTokenSource? _startCancellation;
     private bool _closing;
     private bool CanPublishUi => !_closing && !IsDisposed && !Disposing;
     private bool _changingBoost;
@@ -89,11 +92,12 @@ internal sealed class NativeRouteLabForm : Form
                 Width = 79, Height = 80, WrapContents = false,
                 FlowDirection = FlowDirection.TopDown
             };
-            column.Controls.Add(new Label
+            _bandLabels[i] = new Label
             {
                 Text = NativeDirectAudio.Bands[i].ToString(System.Globalization.CultureInfo.InvariantCulture) + " Hz",
                 AutoSize = true, ForeColor = BrandColors.Muted
-            });
+            };
+            column.Controls.Add(_bandLabels[i]);
             _bands[i] = new NumericUpDown
             {
                 DecimalPlaces = 1, Minimum = -10, Maximum = 10, Increment = 0.5M,
@@ -103,6 +107,7 @@ internal sealed class NativeRouteLabForm : Form
             bandsRow.Controls.Add(column);
         }
         root.Controls.Add(bandsRow);
+        root.Controls.Add(_eqCapability);
         root.Controls.Add(_applyEq);
         root.Controls.Add(_resetDsp);
         var operations = new FlowLayoutPanel
@@ -271,12 +276,29 @@ internal sealed class NativeRouteLabForm : Form
         _physical.Enabled = idle && !running;
         _diagnose.Enabled = idle && !running && pairSelected;
         _start.Enabled = idle && !running && pairSelected;
-        _stop.Enabled = !_busy && !_closing && (running || _session.ShutdownUnconfirmed);
+        // Stop must also cancel preflight / readiness, not wait until the
+        // potentially audible child has finished its startup sequence.
+        bool cancelStart = _startCancellation is { IsCancellationRequested: false };
+        _stop.Enabled = !_closing && (cancelStart ||
+            (!_busy && (running || _session.ShutdownUnconfirmed)));
+        _stop.Text = _startCancellation is not null ? "Cancel startup and release audio" : "Stop and release audio";
         _boost.Enabled = idle && canControl && !_commandBusy;
         _eqOn.Enabled = idle && canControl && !_commandBusy;
         _applyEq.Enabled = idle && canControl && !_commandBusy;
         _resetDsp.Enabled = idle && canControl && !_commandBusy;
-        foreach (var b in _bands) b.Enabled = idle && canControl && !_commandBusy;
+        uint mask = _session.SupportedEqMask;
+        int available = 0;
+        for (int i = 0; i < _bands.Length; i++)
+        {
+            bool supported = LouderMeAudioBridge.NativeRouteCapabilityWire.BandAvailable(mask, i);
+            if (supported) available++;
+            _bands[i].Enabled = idle && canControl && !_commandBusy && supported;
+            _bandLabels[i].ForeColor = supported ? BrandColors.Text : BrandColors.Muted;
+            if (canControl && !supported) _bands[i].Value = 0;
+        }
+        _eqCapability.Text = canControl
+            ? $"{available}/7 exact EQ bands supported by this source. Unavailable bands are disabled at 0 dB."
+            : "EQ availability will be reported by the native engine after safe startup.";
     }
 
     private async Task DiagnoseSelectedRouteAsync()
@@ -329,6 +351,8 @@ internal sealed class NativeRouteLabForm : Form
             _physical.SelectedItem is not NativeRouteEndpoint currentSink ||
             !currentSource.SameEndpoint(source) || !currentSink.SameEndpoint(sink))
             return;
+        using var startCancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _startCancellation = startCancellation;
         _busy = true;
         UpdateControls();
         _status.Text = "Checking selected native source/output IDs…";
@@ -336,17 +360,36 @@ internal sealed class NativeRouteLabForm : Form
         _transport.ForeColor = BrandColors.Muted;
         try
         {
-            await _session.StartAsync(_snapshot, source.Id, sink.Id, _lifetime.Token);
-            if (!CanPublishUi) return;
+            await StartCancellableAsync(
+                token => _session.StartAsync(_snapshot, source.Id, sink.Id, token),
+                _session.StopAsync, startCancellation.Token);
+            // A stop click queued after readiness but before the form's
+            // continuation must still reap the exact startup, not publish it.
+            if (startCancellation.IsCancellationRequested)
+            {
+                await _session.StopAsync();
+                startCancellation.Token.ThrowIfCancellationRequested();
+            }
+            if (!CanPublishUi || !_session.CanControl) return;
             // Reset both logical control and live C++ engine to unity.
             _changingBoost = true;
             try { _boost.SelectedItem = 100; }
             finally { _changingBoost = false; }
             _eqOn.Checked = false;
+            foreach (var band in _bands) band.Value = 0;
             _lastAcceptedBoost = 100;
             _status.Text =
                 "Own virtual→physical WASAPI streams started at 100%. " +
                 "Real audio from another app and acoustic gain are NOT verified.";
+        }
+        catch (OperationCanceledException) when (startCancellation.IsCancellationRequested)
+        {
+            if (!CanPublishUi) return;
+            _status.Text = _session.ShutdownUnconfirmed
+                ? "Startup cancelled but process exit NOT confirmed. Retry Stop."
+                : "Native startup cancelled; no active route accepted.";
+            _transport.Text = _session.LastTransportReceipt?.DisplayText ?? "No live PCM counters.";
+            _transport.ForeColor = _session.ShutdownUnconfirmed ? BrandColors.Gold : BrandColors.Muted;
         }
         catch (LegacyApoRouteConflictException ex)
         {
@@ -368,13 +411,36 @@ internal sealed class NativeRouteLabForm : Form
         }
         finally
         {
+            _startCancellation = null;
             _busy = false;
             UpdateControls();
         }
     }
 
+    // The session owns cleanup if Start throws. Once it returns successfully,
+    // this caller owns cancellation that raced with confirmed readiness.
+    internal static async Task StartCancellableAsync(Func<CancellationToken, Task> start,
+        Func<Task> stop, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        await start(token);
+        if (token.IsCancellationRequested)
+        {
+            await stop();
+            token.ThrowIfCancellationRequested();
+        }
+    }
+
     private async Task StopRouteAsync()
     {
+        if (_startCancellation is { } pendingStart)
+        {
+            if (pendingStart.IsCancellationRequested) return;
+            pendingStart.Cancel();
+            _status.Text = "Cancelling native startup; waiting for owned process exit.";
+            UpdateControls();
+            return;
+        }
         if (_busy || (!_session.IsRunning && !_session.ShutdownUnconfirmed)) return;
         _busy = true;
         UpdateControls();
@@ -399,6 +465,31 @@ internal sealed class NativeRouteLabForm : Form
             _busy = false;
             UpdateControls();
         }
+    }
+
+    internal static void RunStartupCancellationSelfTests()
+    {
+        int starts = 0, stops = 0;
+        Task Stop() { stops++; return Task.CompletedTask; }
+        using var before = new CancellationTokenSource();
+        before.Cancel();
+        static void ExpectCancel(Task task)
+        {
+            try { task.GetAwaiter().GetResult(); }
+            catch (OperationCanceledException) { return; }
+            throw new InvalidOperationException("Cancelled route startup was accepted.");
+        }
+        ExpectCancel(StartCancellableAsync(_ => { starts++; return Task.CompletedTask; }, Stop, before.Token));
+        if (starts != 0 || stops != 0) throw new InvalidOperationException("Cancelled startup launched a process.");
+        using var after = new CancellationTokenSource();
+        ExpectCancel(StartCancellableAsync(_ => { starts++; after.Cancel(); return Task.CompletedTask; }, Stop, after.Token));
+        if (starts != 1 || stops != 1) throw new InvalidOperationException("Readiness/cancellation race did not release route.");
+        using var during = new CancellationTokenSource();
+        ExpectCancel(StartCancellableAsync(token => { starts++; during.Cancel(); token.ThrowIfCancellationRequested(); return Task.CompletedTask; }, Stop, during.Token));
+        if (starts != 2 || stops != 1) throw new InvalidOperationException("Failed startup duplicated session-owned cleanup.");
+        StartCancellableAsync(_ => { starts++; return Task.CompletedTask; }, Stop, CancellationToken.None).GetAwaiter().GetResult();
+        if (starts != 3 || stops != 1) throw new InvalidOperationException("Successful startup was stopped.");
+        Console.WriteLine("PASS: cancellable native route startup, cancellation/readiness race and exact cleanup ownership.");
     }
 
     private void RestoreBoostSelection()
@@ -498,8 +589,13 @@ internal sealed class NativeRouteLabForm : Form
             await _session.SetEqualizerAsync(enabled, bands);
             if (!CanPublishUi || epoch != _session.SessionEpoch || !_session.CanControl) return;
             _status.Text = enabled
-                ? "Native PCM callback applied seven-band equalizer controls."
+                ? "Native PCM callback applied the supported equalizer controls."
                 : "Native PCM callback applied equalizer bypass.";
+        }
+        catch (ArgumentException)
+        {
+            if (CanPublishUi && epoch == _session.SessionEpoch)
+                _status.Text = "EQ request contains an unavailable band; no command was sent. Previous processing retained.";
         }
         catch (Exception)
         {

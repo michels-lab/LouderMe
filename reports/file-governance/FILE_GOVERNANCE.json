@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 436,
-  "classified_files_total": 431,
-  "docs_content_inspected": 150,
+  "tracked_files_total": 438,
+  "classified_files_total": 433,
+  "docs_content_inspected": 151,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
   "roles": {
@@ -12,19 +12,21 @@
     "bitacora": 2,
     "build_script": 7,
     "config": 23,
-    "document": 142,
+    "document": 143,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
-    "source": 155,
+    "source": 156,
     "test": 57,
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {},
-  "finding_total": 0,
-  "inventory_fingerprint": "7b59ac639871047e89d3be4c41f4f7d5b2d4bff5c128d72a6aea6dd77732f932",
-  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1
+  },
+  "finding_total": 1,
+  "inventory_fingerprint": "165430a73df9a47f42b647d528036e1ff84e07d664c45849fab26af10aa2b70e",
+  "evidence_fingerprint": "47568a19650a75c4556dd999a88b82f08d47e60ee4379eaac29cc6581e4dcc24",
   "files": [
     {
       "path": ".gitattributes",
@@ -94,7 +96,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "b20e9a308413bb01d8e2d6027e956de2f6ecc226"
+      "blob": "74aeeaa46f77df6c8e328ea4d46b1e9a20e9a597"
     },
     {
       "path": ".github/workflows/file-governance-audit.yml",
@@ -234,7 +236,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "b2f2d0cac1d8334a82812927a9166a92350ccb79"
+      "blob": "eb26483254eb0e85b215df5073776934fc15efc2"
     },
     {
       "path": ".michelslab/project.yml",
@@ -276,14 +278,14 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "ebe90499b53aec5289b5a2e54e386fc932187661"
+      "blob": "f79120669024a19049bc1ba0414b556521845f32"
     },
     {
       "path": "README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "1a126e4470fda18039a5fe20875fb1cb7655a717"
+      "blob": "f26dddfcca365e60156cd3e7ccb9ad85d0aadd32"
     },
     {
       "path": "app/build.gradle.kts",
@@ -1249,21 +1251,21 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "604b6ddc4f153d7b1002880083fbe7d62d4d342d"
+      "blob": "c2946392898111810cb221518d17f2af33dceb53"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteEvidenceSession.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "c2b23f4bcce5959a1993fdfd1f66a2955120ece4"
+      "blob": "5023e385864452e10da2472c59a841f02fe464bf"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteLabForm.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "db1f5a9257ca366aea175ebcd696343282feb8e4"
+      "blob": "88c1d7066f95db1456210b2c6413090269aee400"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteReadiness.cs",
@@ -1277,7 +1279,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "d5bca9a1c4f69e120c5b437fefe5ae21f13b6fea"
+      "blob": "bd94ff98b4eb6e0376307e93fe0a31fd47663cc9"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteTelemetry.cs",
@@ -1459,7 +1461,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "b5abff6c183fe4cb19e56db7aec92303aeba722b"
+      "blob": "08143fd15c38f7bd5cc0f3e78620e0b012c885d1"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",
@@ -1487,7 +1489,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "392380cd73bb0bed7758611d29188089e69c0c7e"
+      "blob": "2980bd80fd7c15ffdaf1f767425b02d0439fae63"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -2155,6 +2157,13 @@
       "blob": "8546ea9819b64e793ac51b98aca240b2d529e7b4"
     },
     {
+      "path": "docs/audits/GRANADA_2026-12-11_NATIVE_CAPABILITY_STARTUP_AND_PACKAGE_QA.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "4f6f340f5162a497af26df8fc3f6bd1089f86618"
+    },
+    {
       "path": "docs/audits/GRANADA_2026-12-11_NATIVE_COMMAND_QUEUE_EQ_CAPABILITY.md",
       "role": "document",
       "purpose": "manual/decision/report/historical note",
@@ -2292,42 +2301,42 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "058f9924f254da5962598643f01141db2186dadc"
+      "blob": "9aeecbb9f5465fbdc8de2b3330aa3ab00d38ce2d"
     },
     {
       "path": "native/audio-engine/include/louderme/AudioEngineC.h",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "62b9b85ab0193fe73126a0eb70ef80c0b64ac241"
+      "blob": "ae9d920836d2ee81c1c4c81eb468522bbd57c345"
     },
     {
       "path": "native/audio-engine/src/AudioEngine.cpp",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "8a0904bb7ca7b00e1d73efd7fc17091df3a8b5b5"
+      "blob": "998bcbefe8123c2bbb6dc500c03de4fc6fc50048"
     },
     {
       "path": "native/audio-engine/src/AudioEngineC.cpp",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "9bd6118969ae0615b5a11dbce4e66387d8515375"
+      "blob": "41740b6613cb000cf83d2767b3fb1a7459ee7709"
     },
     {
       "path": "native/audio-engine/tests/AudioEngineCAbiTests.cpp",
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "85e98725a5253307ef834dbf5f1ceafaf6a73100"
+      "blob": "260979c7b66840807defaebf2de1af43f1e2c3e1"
     },
     {
       "path": "native/audio-engine/tests/AudioEngineTests.cpp",
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "992ac7b61e1cde4c577819f6829a1c72ace1ed4f"
+      "blob": "2a31edd524d430f73fce0243d0d78041650e3d07"
     },
     {
       "path": "native/independent-tone/LouderMeIndependentTone.csproj",
@@ -2642,7 +2651,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "33b8c883b9797a24287dd552c6c4c13d6fc610a5"
+      "blob": "4dd6b914f0482b6aece2ff3a3437ae3973f90fb5"
     },
     {
       "path": "native/windows-bridge/CaptureStopReceipt.cs",
@@ -2691,7 +2700,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "e8a57633200e3ce71911774430cc9d478a5e5f9e"
+      "blob": "4fbbdd325bff6ebc9479276bb503610a311c06da"
     },
     {
       "path": "native/windows-bridge/LoopbackToneVerifier.cs",
@@ -2712,7 +2721,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "26daf012fe52d60bda51aa36cd303cf4ffc64d68"
+      "blob": "ee9f2d053d14254b171b84e47ef90fac86e3e278"
+    },
+    {
+      "path": "native/windows-bridge/NativeRouteCapabilityWire.cs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "14a3c5ff3368ecdd0d8d3b9f96d1f9c18e5547a2"
     },
     {
       "path": "native/windows-bridge/OwnedVirtualEndpoint.cs",
@@ -2754,7 +2770,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "253c91ccd8b5927ba216b58e1a63de5a8420a9a1"
+      "blob": "aeb1a29d18f73796d7abdd26acedacb3fe60f675"
     },
     {
       "path": "native/windows-bridge/README.md",
@@ -2950,7 +2966,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "975837df896fa8655c72f65120da11f86aac13a6"
+      "blob": "ad96f8f072273e6554619ed048ebce46d7dfe9de"
     },
     {
       "path": "tools/test_repository_file_auditor.py",
@@ -3044,7 +3060,17 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [],
+  "findings": [
+    {
+      "id": "1c7227d1970c83b4",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "PROJECT_LOG.md",
+      "observation": "17 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-louderme-desktop.yml, desktop/src/LouderMeDesktop/NativeRouteControlProtocol.cs, desktop/src/LouderMeDesktop/NativeRouteEvidenceSession.cs, desktop/src/LouderMeDesktop/NativeRouteLabForm.cs, desktop/src/LouderMeDesktop/NativeRouteSession.cs, native/audio-engine/include/louderme/AudioEngine.hpp",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    }
+  ],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

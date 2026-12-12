@@ -868,6 +868,7 @@ internal static class Program
                     if (Stopwatch.GetElapsedTime(lastStats) >= TimeSpan.FromSeconds(1))
                     {
                         var timing = processingTelemetry.Read();
+                        var commands = liveControlQueue.Observe();
                         Console.WriteLine(
                             $"sourceFrames={Interlocked.Read(ref processedFrames)} " +
                             $"queuedPhysicalFrames={queue.Enqueued} " +
@@ -882,9 +883,9 @@ internal static class Program
                             $"overflows={queue.Overflows} " +
                             $"queueResets={currentResets} " +
                             $"flushedOutputFrames={queue.Flushed} " +
-                            $"liveCommandsPublished={liveControlQueue.Published} " +
-                            $"liveCommandsApplied={liveControlQueue.Applied} " +
-                            $"liveCommandsSuperseded={liveControlQueue.Superseded}");
+                            $"liveCommandsPublished={commands.Published} " +
+                            $"liveCommandsApplied={commands.Applied} " +
+                            $"liveCommandsSuperseded={commands.Superseded}");
                         if (queuedMs > 160)
                             Console.Error.WriteLine(
                                 "WARNING: experimental render queue above 160 ms; " +

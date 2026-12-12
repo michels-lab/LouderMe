@@ -30,6 +30,7 @@ internal sealed record NativeRouteTelemetry(
     ];
 
     internal bool HasLoss => DroppedSourceFrames > 0 || Overflows > 0 || QueueResets > 0 || FlushedOutputFrames > 0;
+    internal long CommandsPending => CommandsPublished - CommandsApplied - CommandsSuperseded;
 
     internal string DisplayText =>
         "Captured PCM frames (may include silence): " + SourceFrames.ToString("N0", CultureInfo.InvariantCulture) +
@@ -44,7 +45,7 @@ internal sealed record NativeRouteTelemetry(
         "\nDSP commands: " + CommandsApplied.ToString("N0", CultureInfo.InvariantCulture) +
         " applied / " + CommandsPublished.ToString("N0", CultureInfo.InvariantCulture) +
         " published  |  " + CommandsSuperseded.ToString("N0", CultureInfo.InvariantCulture) +
-        " superseded" +
+        " superseded  |  " + CommandsPending.ToString("N0", CultureInfo.InvariantCulture) + " pending" +
         (HasLoss ? "\nWARNING: transport dropped or flushed PCM. Check the selected route." :
             SourceFrames == 0 ? "\nWaiting for virtual capture frames; route startup is not proof of sound." :
             "\nPCM transport observed; audibility and third-party playback NOT verified.");
@@ -75,6 +76,13 @@ internal sealed record NativeRouteTelemetry(
             counters["flushedOutputFrames"] > counters["queuedPhysicalFrames"] - counters["renderConsumedFrames"] ||
             (counters["flushedOutputFrames"] != 0 && counters["queueResets"] == 0))
             return false;
+        // Producer and consumer now publish one coherent command tuple.
+        // A single immutable mailbox can have at most one pending command.
+        long published = counters["liveCommandsPublished"], applied = counters["liveCommandsApplied"],
+            superseded = counters["liveCommandsSuperseded"];
+        if (applied > published || superseded > published - applied ||
+            published - applied - superseded > 1)
+            return false;
         sample = new NativeRouteTelemetry(
             counters["sourceFrames"], counters["queuedPhysicalFrames"],
             counters["renderConsumedFrames"], counters["droppedSourceFrames"],
@@ -100,6 +108,10 @@ internal sealed record NativeRouteTelemetry(
             !sample.DisplayText.Contains("NOT verified", StringComparison.Ordinal) ||
             sample.DisplayText.Contains("sound verified", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Native transport status valid parse/presentation failed.");
+        var pending = valid.Replace("liveCommandsPublished=3", "liveCommandsPublished=4");
+        if (!TryParse(pending, out var waiting) || waiting?.CommandsPending != 1 ||
+            !waiting.DisplayText.Contains("1 pending", StringComparison.Ordinal))
+            throw new InvalidOperationException("Pending native command accounting not visible.");
         var lossy = valid.Replace("droppedSourceFrames=0", "droppedSourceFrames=900");
         if (!TryParse(lossy, out var loss) || loss is null || !loss.HasLoss ||
             !loss.DisplayText.Contains("WARNING", StringComparison.Ordinal))
@@ -123,6 +135,10 @@ internal sealed record NativeRouteTelemetry(
             valid.Replace("flushedOutputFrames=0", "flushedOutputFrames=1"),
             flushed.Replace("flushedOutputFrames=300", "flushedOutputFrames=601"),
             valid.Replace("liveCommandsApplied=2", "somethingElse=2"),
+            valid.Replace("liveCommandsApplied=2", "liveCommandsApplied=4"),
+            valid.Replace("liveCommandsSuperseded=1", "liveCommandsSuperseded=2"),
+            valid.Replace("liveCommandsPublished=3", "liveCommandsPublished=5"),
+            valid.Replace("liveCommandsPublished=3", "liveCommandsPublished=9223372036854775807"),
             valid + new string(' ', 1601)
         })
             if (TryParse(invalid, out _))

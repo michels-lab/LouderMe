@@ -515,6 +515,14 @@ internal sealed class MainForm : Form
         };
         if (_startWithWindows.CheckState != expectedStartupState)
             throw new InvalidOperationException("Startup checkbox disagrees with current registry state.");
+        if (Environment.GetEnvironmentVariable("LOUDERME_QA_STARTUP_UNAVAILABLE") == "1")
+        {
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" ||
+                Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted" ||
+                startupState != StartupRegistrationState.Unavailable ||
+                _startWithWindows.CheckState != CheckState.Indeterminate || _startWithWindows.Enabled)
+                throw new InvalidOperationException("Unsupported real registry value was not presented as unavailable.");
+        }
         if (DesktopSettingsStore.InstalledLegacyFixtureRequested)
         {
             if (startupState != StartupRegistrationState.Other ||

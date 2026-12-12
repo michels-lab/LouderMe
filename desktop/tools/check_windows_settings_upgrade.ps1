@@ -58,15 +58,24 @@ function Hash([string]$Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 function Invoke-Owned([string]$Exe, [string[]]$Arguments, [int]$Timeout) {
+    $label = (Split-Path -Leaf $Exe) + ' ' + (($Arguments | Where-Object { $_ -like '--*' -or $_ -like '/TASKS*' }) -join ' ')
+    Write-Host "START_OWNED_FIXTURE: $label (timeout=${Timeout}s)"
     $process = Start-Process -FilePath $Exe -ArgumentList $Arguments -PassThru
     try {
         if (-not $process.WaitForExit($Timeout * 1000)) {
-            # Kill only the owned QA process, never arbitrary app processes.
-            $process.Kill($true)
-            $process.WaitForExit()
-            throw 'Owned installer or contract process timed out.'
+            # Kill only the exact owned QA process tree. Never wait without
+            # a deadline for a stuck installer/GUI to acknowledge termination.
+            if (-not $process.HasExited) {
+                try { $process.Kill($true) }
+                catch [InvalidOperationException] { if (-not $process.HasExited) { throw } }
+            }
+            if (-not $process.WaitForExit(10000)) {
+                throw "Owned fixture termination NOT confirmed: $label"
+            }
+            throw "Owned fixture timed out and exited: $label"
         }
-        if ($process.ExitCode -ne 0) { throw "Owned process failed: $($process.ExitCode)." }
+        if ($process.ExitCode -ne 0) { throw "Owned fixture failed ($($process.ExitCode)): $label" }
+        Write-Host "PASS_OWNED_FIXTURE: $label"
     } finally { $process.Dispose() }
 }
 function Verify-Fixture([string]$Expected) {
@@ -151,6 +160,59 @@ if ($Phase -eq 'Candidate') {
         Invoke-Owned $installed @('--layout-smoke-test') 60
         Write-Host 'INSTALLED_STARTUP_OTHER_COPY_UI_AND_STALE_LAUNCH_PASS'
     } finally { Remove-Item Env:LOUDERME_QA_LEGACY_SHA256 -ErrorAction SilentlyContinue }
+    # A real non-string registry value is NOT an absent registration, even
+    # when a managed GetValue API returns its default. Exercise the installed
+    # UI on this disposable hosted runner and ensure the installer will not
+    # overwrite the name, then restore the original other-copy fixture.
+    Remove-StartupFixture $otherCommand
+    $unsupported = [byte[]](0x41,0x00,0x42,0x00)
+    $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($startupRun,$true)
+    try { $key.SetValue($startupName,$unsupported,[Microsoft.Win32.RegistryValueKind]::None) }
+    finally { $key.Dispose() }
+    # Query type AND raw payload, not GetValue's default for REG_NONE.
+    # This independent fixture verifies that no mutation changed its bytes.
+    Add-Type -TypeDefinition @'
+using System;
+using Microsoft.Win32.SafeHandles;
+using System.Runtime.InteropServices;
+public static class LouderMeQaRegistryBytes {
+    [DllImport("advapi32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
+    public static extern int RegQueryValueExW(SafeRegistryHandle key, string name,
+        IntPtr reserved, out uint type, [Out] byte[] data, ref uint size);
+}
+'@
+    function Require-UnsupportedStartup {
+        $readKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($startupRun,$false)
+        try {
+            if ($null -eq $readKey) { throw 'Unsupported startup registration disappeared.' }
+            [uint32]$type = 0
+            $raw = [byte[]]::new(32)
+            [uint32]$size = $raw.Length
+            $result = [LouderMeQaRegistryBytes]::RegQueryValueExW($readKey.Handle, $startupName,
+                [IntPtr]::Zero, [ref]$type, $raw, [ref]$size)
+            if ($result -ne 0 -or $type -ne 0 -or $size -ne $unsupported.Length -or
+                [Convert]::ToHexString($raw,0,[int]$size) -cne [Convert]::ToHexString($unsupported)) {
+                throw 'Unsupported startup registration type or exact raw payload changed.'
+            }
+        } finally { if ($null -ne $readKey) { $readKey.Dispose() } }
+    }
+    Require-UnsupportedStartup
+    $env:LOUDERME_QA_STARTUP_UNAVAILABLE = '1'
+    try {
+        Invoke-Owned $installed @('--layout-smoke-test') 60
+        Invoke-Owned $installed @('--startup') 15
+        Invoke-Owned $CandidateSetup @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',
+            '/TASKS=startup',"/DIR=""$target""") 120
+        Require-UnsupportedStartup
+        if ((Hash $installed) -ne (Hash $CandidatePortable)) { throw 'Startup fixture candidate identity mismatch.' }
+    } finally { Remove-Item Env:LOUDERME_QA_STARTUP_UNAVAILABLE -ErrorAction SilentlyContinue }
+    # Refuse cleanup unless the fixture still has its exact unsupported type.
+    Require-UnsupportedStartup
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($startupRun,$true)
+    try { $key.DeleteValue($startupName,$true) } finally { $key.Dispose() }
+    Write-StartupFixture '' $otherCommand
+    $record | Add-Member -NotePropertyName startup_unsupported_preserved -NotePropertyValue $true
+    Write-Host 'INSTALLED_STARTUP_UNSUPPORTED_REGISTRY_UI_AND_SETUP_PASS'
     Verify-Fixture $expected
     $record | Add-Member -NotePropertyName candidate_setup_sha256 -NotePropertyValue (Hash $CandidateSetup)
     $record | Add-Member -NotePropertyName candidate_installed_exe_sha256 -NotePropertyValue (Hash $installed)

@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "63aa9a5fd220096fd87a9243ba4e69f656cd560d95d64219d7a3812165b3637c",
-  "evidence_fingerprint": "e8eb7320ceabbb9ee365f24591ee91e567711f6114d4e22374f535659fc5ca09",
+  "inventory_fingerprint": "7a2add93b0c6d3cd9c337876f08c8fca4a10c2d1ad8cc970b19fe77eaf1a4d97",
+  "evidence_fingerprint": "0bcdafbfa9a950e3c0aafe435cee3eec895389d63f0f2643112366b346fd5c3b",
   "files": [
     {
       "path": ".gitattributes",
@@ -236,7 +236,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "5c7b5784962e57a441599aa7cd5028ce2bd0823c"
+      "blob": "334bfaa9c3466a604f514a6edb8643c98b2b456c"
     },
     {
       "path": ".michelslab/project.yml",
@@ -278,7 +278,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "23794a695debd9c23c6d3038724fd9f1ccdc910a"
+      "blob": "b19d1d37b83b4041878abf84f58e3e030fcb2b28"
     },
     {
       "path": "README.md",
@@ -1251,21 +1251,21 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "c2946392898111810cb221518d17f2af33dceb53"
+      "blob": "e7b8fa2f9fc0a9d604d54fb8a09d221fd6234a54"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteEvidenceSession.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "5023e385864452e10da2472c59a841f02fe464bf"
+      "blob": "0aca996e8a0138a6a14ad2b19b289089e4155337"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteLabForm.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "88c1d7066f95db1456210b2c6413090269aee400"
+      "blob": "cea9202a12c7330d7c10bf6895c55a0f066d0c63"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteReadiness.cs",
@@ -1279,7 +1279,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "bd94ff98b4eb6e0376307e93fe0a31fd47663cc9"
+      "blob": "1f67113432677f1a5460b1f7cab16908bc7cfdb3"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteTelemetry.cs",
@@ -1461,7 +1461,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "8f55b8a1a1f2e1dc59deaa834438fafb0727d9b2"
+      "blob": "b418e32e6fe31aa139d986e94f860d756db63a40"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",
@@ -1489,7 +1489,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "0b09b9e37a628e4c0a32fb443cb74bc296112999"
+      "blob": "ef1cbbe9b07261ec04cd8a1d0c13b2b62e1c9491"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -2595,7 +2595,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ee08c3743272e8004c1964488072d0278add068c"
+      "blob": "93efb7af3eece45b7e417b87a0e03bc0212b97a5"
     },
     {
       "path": "native/virtual-driver/tests/test_package_wdk_lab.py",
@@ -2658,7 +2658,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "4dd6b914f0482b6aece2ff3a3437ae3973f90fb5"
+      "blob": "db90710ca90febfb9e800acf44991946e04514aa"
     },
     {
       "path": "native/windows-bridge/CaptureStopReceipt.cs",
@@ -2707,7 +2707,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "4fbbdd325bff6ebc9479276bb503610a311c06da"
+      "blob": "78741add8c075715bea858a5179272cb05556c89"
     },
     {
       "path": "native/windows-bridge/LoopbackToneVerifier.cs",
@@ -2735,7 +2735,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "14a3c5ff3368ecdd0d8d3b9f96d1f9c18e5547a2"
+      "blob": "879f6bd38b37d81d5560946bf24952a8b6f8f6fa"
     },
     {
       "path": "native/windows-bridge/OwnedVirtualEndpoint.cs",
@@ -2777,7 +2777,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a5747371d5ced286f1e19f14d295447728e5f526"
+      "blob": "2b63969f682163e0056d21145a97cbcacf32462d"
     },
     {
       "path": "native/windows-bridge/README.md",
@@ -3069,11 +3069,11 @@
   ],
   "findings": [
     {
-      "id": "fc0b196b5ed4b6b2",
+      "id": "36056d5800b8220c",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs, desktop/src/LouderMeDesktop/DesktopUpdateService.cs",
+      "observation": "9 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/NativeRouteControlProtocol.cs, desktop/src/LouderMeDesktop/NativeRouteEvidenceSession.cs, desktop/src/LouderMeDesktop/NativeRouteLabForm.cs, desktop/src/LouderMeDesktop/NativeRouteSession.cs, native/virtual-driver/tests/test_independent_source_contract.py, native/windows-bridge/AudioQueueRecovery.cs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

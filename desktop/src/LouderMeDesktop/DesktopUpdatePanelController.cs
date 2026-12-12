@@ -12,7 +12,7 @@ internal sealed class DesktopUpdatePanelController
     private readonly Func<CancellationToken, Task<DesktopUpdateCheck>> _check;
     private readonly Func<DesktopUpdateManifest, IProgress<int>?, CancellationToken, Task<string>> _download;
     private readonly Func<DesktopUpdateManifest, CancellationToken, Task> _verifySelection;
-    private readonly Action<string, DesktopUpdateManifest> _launch;
+    private readonly Func<string, DesktopUpdateManifest, CancellationToken, Task<DesktopUpdateService.PreparedInstaller>> _prepare;
     private DesktopUpdateSession.Lease? _lease;
     private DesktopUpdateCheck? _shownCheck;
     private bool _closed;
@@ -21,14 +21,14 @@ internal sealed class DesktopUpdatePanelController
         Label status, Func<bool> alive, Func<bool> allowed)
         : this(service.Session, button, status, alive, allowed,
             service.CheckAsync, service.DownloadInstallerAsync, service.VerifySelectedManifestAsync,
-            service.LaunchInstaller) { }
+            service.PrepareInstallerAsync) { }
 
     private DesktopUpdatePanelController(DesktopUpdateSession session, Button button,
         Label status, Func<bool> alive, Func<bool> allowed,
         Func<CancellationToken, Task<DesktopUpdateCheck>> check,
         Func<DesktopUpdateManifest, IProgress<int>?, CancellationToken, Task<string>> download,
         Func<DesktopUpdateManifest, CancellationToken, Task> verifySelection,
-        Action<string, DesktopUpdateManifest> launch)
+        Func<string, DesktopUpdateManifest, CancellationToken, Task<DesktopUpdateService.PreparedInstaller>> prepare)
     {
         _session = session;
         _button = button;
@@ -38,7 +38,7 @@ internal sealed class DesktopUpdatePanelController
         _check = check;
         _download = download;
         _verifySelection = verifySelection;
-        _launch = launch;
+        _prepare = prepare;
         _session.StateChanged += SynchronizeView;
     }
 
@@ -186,9 +186,14 @@ internal sealed class DesktopUpdatePanelController
                     ShowStatus("Installer verified · finish audio recovery, then retry", BrandColors.Gold);
                     return;
                 }
+                ShowStatus("Verifying downloaded installer…", BrandColors.Gold);
+                using var prepared = await _prepare(path, manifest, lease.Token);
+                lease.RequireInstall(selected, () => CanInstall);
                 ShowStatus("Rechecking stable release before opening installer…", BrandColors.Gold);
                 await VerifyConsentAsync(lease, selected, manifest);
-                lease.Launch(selected, () => CanInstall, () => _launch(path, manifest));
+                // The file remains protected through this last UI-thread
+                // consent gate. No expensive hash or await follows it.
+                lease.Launch(selected, () => CanInstall, prepared.Launch);
                 ShowStatus("Installer opened · restart LouderMe to check again", BrandColors.Cyan);
             }
             else
@@ -234,6 +239,11 @@ internal sealed class DesktopUpdatePanelController
             // owner's local lease is cleared. No premature enabled button.
             lease.Dispose();
         }
+    }
+
+    private sealed class FixtureHold(Action release) : IDisposable
+    {
+        public void Dispose() => release();
     }
 
     internal static void RunSelfTests(DesktopUpdateManifest manifest)
@@ -311,6 +321,23 @@ internal sealed class DesktopUpdatePanelController
             pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
             return pending.Task; // deliberately ignores cancellation until test releases it
         }
+        bool waitPrepare = false;
+        int disposedPreparations = 0;
+        CancellationToken prepareToken = default;
+        TaskCompletionSource<DesktopUpdateService.PreparedInstaller>? pendingPrepare = null;
+        TaskCompletionSource? preparationEntered = null;
+        DesktopUpdateService.PreparedInstaller Prepared() =>
+            new(new FixtureHold(() => disposedPreparations++), () => launches++);
+        Task<DesktopUpdateService.PreparedInstaller> Prepare(string _, DesktopUpdateManifest selected, CancellationToken token)
+        {
+            if (selected != manifest) throw new InvalidDataException("Wrong prepared manifest.");
+            token.ThrowIfCancellationRequested();
+            prepareToken = token;
+            if (!waitPrepare) return Task.FromResult(Prepared());
+            pendingPrepare = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            preparationEntered?.TrySetResult();
+            return pendingPrepare.Task; // deliberately ignores cancellation until test releases it
+        }
         void Assert(bool ok, string reason)
         {
             if (!ok) throw new InvalidOperationException(reason);
@@ -326,9 +353,9 @@ internal sealed class DesktopUpdatePanelController
         Assert(SynchronizationContext.Current is WindowsFormsSynchronizationContext,
             "Missing UI synchronization context in contract body.");
         var home = new DesktopUpdatePanelController(session, homeButton, homeStatus,
-            () => true, () => allowed, Check, Download, Verify, (_, _) => launches++);
+            () => true, () => allowed, Check, Download, Verify, Prepare);
         var about = new DesktopUpdatePanelController(session, aboutButton, aboutStatus,
-            () => true, () => allowed, Check, Download, Verify, (_, _) => launches++);
+            () => true, () => allowed, Check, Download, Verify, Prepare);
         await Finish(home.CheckOnStartupAsync());
         Assert(homeButton.Text == "Install v0.1.21" && homeButton.Enabled,
             "Home failed to display its own checked release.");
@@ -351,7 +378,7 @@ internal sealed class DesktopUpdatePanelController
         using var lateStatus = new Label();
         host.Controls.AddRange([lateButton, lateStatus]);
         var lateAbout = new DesktopUpdatePanelController(session, lateButton, lateStatus,
-            () => true, () => allowed, Check, Download, Verify, (_, _) => launches++);
+            () => true, () => allowed, Check, Download, Verify, Prepare);
         lateAbout.SynchronizeView();
         Assert(!lateButton.Enabled && lateButton.Text == "Update in progress",
             "About opened during transfer offered another update operation.");
@@ -437,6 +464,38 @@ internal sealed class DesktopUpdatePanelController
         Assert(launches == 0, "Late audio activity bypassed final gate.");
         allowed = true;
         waitFeed = false;
+        // Cancel while the final hash is pending. An uncooperative worker
+        // cannot transfer the lease or launch; its returned handle is disposed.
+        waitPrepare = true;
+        preparationEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        int priorDisposals = disposedPreparations;
+        var preparing = home.HandleActionAsync();
+        pending!.SetResult("synthetic.exe");
+        await preparationEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert(homeButton.Text == "Cancel" && !lateButton.Enabled,
+            "Preparation did not preserve the single responsive UI owner.");
+        await Finish(home.HandleActionAsync());
+        Assert(prepareToken.IsCancellationRequested && session.TryBegin() is null,
+            "Preparation cancellation released the lease prematurely.");
+        pendingPrepare!.SetResult(Prepared());
+        await Finish(preparing);
+        Assert(launches == 0 && disposedPreparations == priorDisposals + 1 &&
+            homeButton.Enabled && lateButton.Enabled, "Cancelled preparation leaked or launched.");
+
+        // Audio state changes while hashing, before the last feed check.
+        preparationEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        priorDisposals = disposedPreparations;
+        var changedDuringHash = home.HandleActionAsync();
+        pending!.SetResult("synthetic.exe");
+        await preparationEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        allowed = false;
+        pendingPrepare!.SetResult(Prepared());
+        await Finish(changedDuringHash);
+        Assert(launches == 0 && disposedPreparations == priorDisposals + 1,
+            "Preparation completion ignored changed audio state or leaked its handle.");
+        allowed = true;
+        waitPrepare = false;
+        preparationEntered = null;
         int beforeSuccess = verifies;
         var success = home.HandleActionAsync();
         pending!.SetResult("synthetic.exe");

@@ -334,18 +334,41 @@ internal sealed class DesktopUpdateService
             byte[] data = [1, 2, 3, 4];
             File.WriteAllBytes(launchFixture, data);
             var manifest = good with { installerSha256 = Convert.ToHexStringLower(SHA256.HashData(data)) };
-            using (var verified = OpenVerifiedInstallerForLaunch(launchFixture, manifest, new Version(0, 1, 20)))
+            using (var verified = OpenVerifiedInstallerForLaunchAsync(launchFixture, manifest, new Version(0, 1, 20), CancellationToken.None).GetAwaiter().GetResult())
             {
                 try { File.WriteAllBytes(launchFixture, [9]); throw new InvalidOperationException("Verified installer was writable."); }
                 catch (IOException) { }
             }
             foreach (var current in new[] { new Version(0, 1, 21), new Version(0, 1, 22) })
             {
-                try { using var rejected = OpenVerifiedInstallerForLaunch(launchFixture, manifest, current); throw new InvalidOperationException("Non-newer installer accepted."); }
+                try { using var rejected = OpenVerifiedInstallerForLaunchAsync(launchFixture, manifest, current, CancellationToken.None).GetAwaiter().GetResult(); throw new InvalidOperationException("Non-newer installer accepted."); }
                 catch (InvalidDataException) { }
             }
+            using (var cancelled = new CancellationTokenSource())
+            {
+                cancelled.Cancel();
+                try
+                {
+                    using var rejected = OpenVerifiedInstallerForLaunchAsync(launchFixture, manifest,
+                        new Version(0, 1, 20), cancelled.Token).GetAwaiter().GetResult();
+                    throw new InvalidOperationException("Cancelled preparation accepted.");
+                }
+                catch (OperationCanceledException) { }
+            }
+            // Both cancellation and disposal release the file; no stale
+            // preparation may retain a lock or issue a second launch.
+            int issued = 0;
+            var held = OpenVerifiedInstallerForLaunchAsync(launchFixture, manifest,
+                new Version(0, 1, 20), CancellationToken.None).GetAwaiter().GetResult();
+            using (var prepared = new PreparedInstaller(held, () => issued++))
+            {
+                prepared.Launch();
+                try { prepared.Launch(); throw new Exception("Prepared installer launched twice."); }
+                catch (InvalidOperationException) { }
+            }
+            if (issued != 1) throw new InvalidOperationException("Prepared launch ownership failed.");
             File.WriteAllBytes(launchFixture, [9]);
-            try { using var rejected = OpenVerifiedInstallerForLaunch(launchFixture, manifest, new Version(0, 1, 20)); throw new InvalidOperationException("Tampered launch accepted."); }
+            try { using var rejected = OpenVerifiedInstallerForLaunchAsync(launchFixture, manifest, new Version(0, 1, 20), CancellationToken.None).GetAwaiter().GetResult(); throw new InvalidOperationException("Tampered launch accepted."); }
             catch (InvalidDataException) { }
         }
         finally { Directory.Delete(Path.GetDirectoryName(launchFixture)!, true); }
@@ -550,33 +573,81 @@ internal sealed class DesktopUpdateService
         }
     }
 
-    private static FileStream OpenVerifiedInstallerForLaunch(string path, DesktopUpdateManifest manifest, Version current)
+    private static async Task<FileStream> OpenVerifiedInstallerForLaunchAsync(string path,
+        DesktopUpdateManifest manifest, Version current, CancellationToken token)
     {
         ValidateManifest(manifest);
         if (ParseVersion(manifest.versionName) <= current ||
             Path.GetFileName(path) != $"LouderMe-Setup-v{manifest.versionName}.exe")
             throw new InvalidDataException("Refused stale or incorrectly named installer.");
-        // Hold a read-only, non-delete/non-write share across the launch call.
-        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        token.ThrowIfCancellationRequested();
+        // Hold a read-only, non-delete/non-write share from verification
+        // through the final UI consent check and actual shell launch.
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
+            bufferSize: 128 * 1024, options: FileOptions.Asynchronous | FileOptions.SequentialScan);
         try
         {
-            if (stream.Length <= 0 || stream.Length > MaxInstallerBytes ||
-                !Convert.ToHexStringLower(SHA256.HashData(stream)).Equals(manifest.installerSha256, StringComparison.OrdinalIgnoreCase))
+            if (stream.Length <= 0 || stream.Length > MaxInstallerBytes)
+                throw new InvalidDataException("Installer size changed after download; launch refused.");
+            var digest = await SHA256.HashDataAsync(stream, token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            if (!Convert.ToHexStringLower(digest).Equals(manifest.installerSha256, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Installer changed after download; launch refused.");
             return stream;
         }
         catch { stream.Dispose(); throw; }
     }
 
-    public void LaunchInstaller(string path, DesktopUpdateManifest manifest)
+    // The prepared operation owns its verified file until the UI either
+    // authorizes the one-shot shell call or abandons the operation.
+    internal sealed class PreparedInstaller : IDisposable
+    {
+        private readonly IDisposable? _hold;
+        private readonly Action _launch;
+        private bool _disposed;
+        private bool _issued;
+        internal PreparedInstaller(IDisposable? hold, Action launch)
+        {
+            _hold = hold;
+            _launch = launch;
+        }
+        internal void Launch()
+        {
+            if (_disposed || _issued)
+                throw new InvalidOperationException("Prepared installer is no longer launchable.");
+            _issued = true;
+            _launch();
+        }
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _hold?.Dispose();
+        }
+    }
+
+    internal Task<PreparedInstaller> PrepareInstallerAsync(string path,
+        DesktopUpdateManifest manifest, CancellationToken token)
     {
         StorePackageContext.RejectExternalInstaller();
-        using var verified = OpenVerifiedInstallerForLaunch(path, manifest, ParseVersion(CurrentVersionText));
-        _ = Process.Start(new ProcessStartInfo
+        var current = ParseVersion(CurrentVersionText);
+        string fullPath = Path.GetFullPath(path);
+        // Even opening a file or hashing a cached local executable can
+        // block. No WinForms state or shell launch is accessed by the worker.
+        return Task.Run(async () =>
         {
-            FileName = path,
-            UseShellExecute = true,
-        }) ?? throw new InvalidOperationException("Windows could not launch the LouderMe installer.");
+            var verified = await OpenVerifiedInstallerForLaunchAsync(fullPath, manifest, current, token)
+                .ConfigureAwait(false);
+            return new PreparedInstaller(verified, () =>
+            {
+                StorePackageContext.RejectExternalInstaller();
+                using var process = Process.Start(new ProcessStartInfo
+                {
+                    FileName = fullPath,
+                    UseShellExecute = true,
+                }) ?? throw new InvalidOperationException("Windows could not launch the LouderMe installer.");
+            });
+        }, token);
     }
 
     public static void OpenReleasePage(DesktopUpdateManifest manifest)

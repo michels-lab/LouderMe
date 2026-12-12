@@ -253,8 +253,17 @@ internal static class DesktopSettingsStore
         }
     }
 
+    // Ordinary route and effect edits cannot silently repair a recovered
+    // profile or overwrite damaged history. Only explicit recovery/import
+    // can authorize that operation, with the existing neutral APO lease.
+    internal static bool RequiresExplicitRecovery(DesktopAudioSettings settings) =>
+        settings.RecoveryNotice is not null || settings.RecoveryRevision is not null;
+
     public static void Save(DesktopAudioSettings settings) =>
-        SaveToPath(SettingsPath, settings, requireRevision: true);
+        SaveOrdinaryAtPath(SettingsPath, settings);
+
+    internal static void SaveOrdinaryAtPath(string path, DesktopAudioSettings settings) =>
+        SaveToPath(path, settings, requireRevision: true, ordinaryEdit: true);
 
     // Unlike normal startup migration, an explicit repair preview must not
     // seed a missing generation before the owner consents. Hold the same
@@ -516,7 +525,7 @@ internal static class DesktopSettingsStore
     internal static void SaveToPath(
         string path, DesktopAudioSettings settings, Action? beforePublishForTest = null,
         Action? beforePrimaryRenameForTest = null, bool requireRevision = false,
-        Func<IDisposable>? acquireCommitLease = null)
+        Func<IDisposable>? acquireCommitLease = null, bool ordinaryEdit = false)
     {
         ArgumentNullException.ThrowIfNull(settings);
         string target = Path.GetFullPath(path);
@@ -535,6 +544,15 @@ internal static class DesktopSettingsStore
             RequireWritableGeneration(latest);
             RequireWritableGeneration(older);
             if (requireRevision) RequireCurrent(settings, current, latest, older);
+            if (ordinaryEdit)
+            {
+                bool healthy = current.State == ReadState.Valid && latest.State == ReadState.Valid &&
+                    older.State == ReadState.Valid;
+                bool virgin = current.State == ReadState.Missing && latest.State == ReadState.Missing &&
+                    older.State == ReadState.Missing;
+                if (RequiresExplicitRecovery(settings) || (!healthy && !virgin))
+                    throw new SettingsRecoveryRequiredException();
+            }
             // Acquire before even a no-op acceptance or backup mutation;
             // retain through verified primary publication and cleanup.
             using var commitLease = acquireCommitLease?.Invoke();
@@ -1277,6 +1295,75 @@ internal static class DesktopSettingsStore
                 File.Exists(retryPath))
                 throw new InvalidOperationException("Rejected retry changed audio or published recovery.");
             Console.WriteLine("PASS: read-only audio status, explicit committed reapply, unsaved/damaged/recovered rejection, unchanged history.");
+            // Reproduce the complete production recovery failure: corrupt
+            // on-disk primary, saved 300%, and an actual still-active APO.
+            // An ordinary endpoint/effect edit must not publish the preview.
+            string recoveryPath = Path.Combine(root, "explicit-recovery", "desktop-settings.json");
+            var recoveryOriginal = new DesktopAudioSettings { OutputDeviceId = "original-output",
+                BoostEnabled = true, BoostPercent = 300, EqualizerEnabled = true,
+                Preset = "Custom", EqualizerGainsDb = [3, -1, 0, 1, 2, 0, -3] };
+            SaveToPath(recoveryPath, recoveryOriginal);
+            var staleOrdinary = LoadFromPath(recoveryPath);
+            leaseEngine.Apply(recoveryOriginal);
+            byte[] corruptPrimary = Encoding.UTF8.GetBytes("{interrupted preference write");
+            File.WriteAllBytes(recoveryPath, corruptPrimary);
+            var recoveredOff = LoadFromPath(recoveryPath);
+            string[] recoveryFiles = [recoveryPath, RecoveryPath(recoveryPath, 1), RecoveryPath(recoveryPath, 2)];
+            byte[][] recoveryBefore = recoveryFiles.Select(File.ReadAllBytes).ToArray();
+            byte[] liveBefore = File.ReadAllBytes(leaseEngine.LouderMeConfigPath);
+            if (!RequiresExplicitRecovery(recoveredOff) || recoveredOff.BoostEnabled || recoveredOff.EqualizerEnabled ||
+                !leaseEngine.GetStatus(recoveredOff).ManagedEffectsActive)
+                throw new InvalidOperationException("Real recovered OFF/live ON fixture was not reproduced.");
+            recoveredOff.OutputDeviceId = "temporary-output";
+            bool ordinaryRejected = false;
+            try { SaveOrdinaryAtPath(recoveryPath, recoveredOff); }
+            catch (SettingsRecoveryRequiredException) { ordinaryRejected = true; }
+            ExpectConflict(() => SaveOrdinaryAtPath(recoveryPath, staleOrdinary));
+            if (!ordinaryRejected ||
+                recoveryFiles.Where((f, i) => !File.ReadAllBytes(f).SequenceEqual(recoveryBefore[i])).Any() ||
+                !File.ReadAllBytes(leaseEngine.LouderMeConfigPath).SequenceEqual(liveBefore))
+                throw new InvalidOperationException("Ordinary route change implicitly repaired preferences or changed audio.");
+            var observedRepair = InspectLocalRepairAtPath(recoveryPath)
+                ?? throw new InvalidOperationException("Missing explicit recovery preview.");
+            var explicitRepair = PrepareLocalRepair(observedRepair);
+            bool liveDenied = false;
+            try { SaveImportedAtPath(recoveryPath, explicitRepair, leaseEngine.AcquirePreferenceRestoreLease); }
+            catch (IOException) { liveDenied = true; }
+            if (!liveDenied || recoveryFiles.Where((f, i) => !File.ReadAllBytes(f).SequenceEqual(recoveryBefore[i])).Any())
+                throw new InvalidOperationException("Repair before live neutralization changed a generation.");
+            leaseEngine.NeutralizeManagedEffects(leaseEngine.CaptureNeutralizationFingerprint());
+            if (recoveryFiles.Where((f, i) => !File.ReadAllBytes(f).SequenceEqual(recoveryBefore[i])).Any())
+                throw new InvalidOperationException("Live neutralization published preferences.");
+            SaveImportedAtPath(recoveryPath, explicitRepair, leaseEngine.AcquirePreferenceRestoreLease);
+            var repaired = LoadFromPath(recoveryPath);
+            if (RequiresExplicitRecovery(repaired) || repaired.OutputDeviceId != "original-output" ||
+                repaired.BoostPercent != 300 || repaired.BoostEnabled || repaired.EqualizerEnabled ||
+                !File.ReadAllBytes(recoveryPath + ".unreadable").SequenceEqual(corruptPrimary) ||
+                !leaseEngine.ManagedRouteIsNeutralForRestore())
+                throw new InvalidOperationException("Explicit repair failed to preserve selections, damaged bytes or neutral audio.");
+            repaired.OutputDeviceId = "new-output";
+            SaveOrdinaryAtPath(recoveryPath, repaired);
+            if (LoadFromPath(recoveryPath).OutputDeviceId != "new-output")
+                throw new InvalidOperationException("Normal route persistence did not resume after explicit repair.");
+            // Damage after a healthy load must also be rejected under the
+            // writer lock, even if the UI has not yet seen a recovery notice.
+            var healthyBeforeDamage = LoadFromPath(recoveryPath);
+            File.WriteAllText(RecoveryPath(recoveryPath, 1), "{damaged history");
+            byte[][] damagedHistory = recoveryFiles.Select(File.ReadAllBytes).ToArray();
+            healthyBeforeDamage.BoostPercent = 275;
+            ordinaryRejected = false;
+            try { SaveOrdinaryAtPath(recoveryPath, healthyBeforeDamage); }
+            catch (SettingsRecoveryRequiredException) { ordinaryRejected = true; }
+            if (!ordinaryRejected || recoveryFiles.Where((f, i) =>
+                !File.ReadAllBytes(f).SequenceEqual(damagedHistory[i])).Any())
+                throw new InvalidOperationException("A previously healthy UI silently repaired newly damaged history.");
+            string virginPath = Path.Combine(root, "ordinary-first-run", "desktop-settings.json");
+            var virgin = LoadFromPath(virginPath);
+            virgin.BoostPercent = 150;
+            SaveOrdinaryAtPath(virginPath, virgin);
+            if (LoadFromPath(virginPath).BoostPercent != 150)
+                throw new InvalidOperationException("Virgin ordinary save was blocked as recovery.");
+            Console.WriteLine("PASS: real corrupt primary + active 300% APO, ordinary edit rejected, explicit neutralization preserves all generations, repair preserves damaged bytes and selections, normal saves resume.");
             PortableAudioPreferences.RunContractSelfTests();
             Console.WriteLine(
                 "PASS: atomic Boost/EQ prefs, two recovery generations, cache isolation, " +
@@ -1294,4 +1381,12 @@ internal sealed class SettingsRevisionConflictException : IOException
 {
     internal SettingsRevisionConflictException() : base(
         "Preferences changed on disk. Reloaded selections must be reviewed before retrying.") { }
+}
+
+// Distinct from a stale primary: the user must review and repair the
+// local generations, not retry the same incidental route or effect write.
+internal sealed class SettingsRecoveryRequiredException : IOException
+{
+    internal SettingsRecoveryRequiredException() : base(
+        "Local preferences require explicit repair before saving audio selections.") { }
 }

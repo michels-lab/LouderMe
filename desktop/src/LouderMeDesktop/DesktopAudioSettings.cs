@@ -342,24 +342,25 @@ internal static class DesktopSettingsStore
         }
     }
 
-    // Import validation belongs inside the commit lock: a cooperating
-    // ordinary APO apply must not run between the neutral check and save.
-    internal static void SaveImported(DesktopAudioSettings settings, Func<bool> isNeutral) =>
-        SaveImportedAtPath(SettingsPath, settings, isNeutral);
+    // Import owns BOTH the preference writer lock and a read-only neutral
+    // route lease through primary publication and verification. A boolean
+    // precheck released APO handles before rotating the backup generations.
+    // Never allow a nonneutral route to authorize a disabled restore.
+    internal static void SaveImported(DesktopAudioSettings settings, Func<IDisposable?> acquireNeutral) =>
+        SaveImportedAtPath(SettingsPath, settings, acquireNeutral);
 
-    internal static void SaveImportedAtPath(string path, DesktopAudioSettings settings, Func<bool> isNeutral)
+    internal static void SaveImportedAtPath(string path, DesktopAudioSettings settings,
+        Func<IDisposable?> acquireNeutral, Action? beforePrimaryRenameForTest = null)
     {
-        ArgumentNullException.ThrowIfNull(isNeutral);
+        ArgumentNullException.ThrowIfNull(acquireNeutral);
         ArgumentNullException.ThrowIfNull(settings);
         if (settings.BoostEnabled || settings.EqualizerEnabled)
             throw new InvalidDataException("Imported audio effects must remain disabled.");
         if (settings.RecoveryRevision is null)
             throw new SettingsRevisionConflictException();
-        SaveToPath(path, settings, requireRevision: true, beforeCommit: () =>
-        {
-            if (!isNeutral())
-                throw new IOException("Disable Boost and EQ in LouderMe and resolve any APO mismatch first.");
-        });
+        SaveToPath(path, settings, beforePrimaryRenameForTest: beforePrimaryRenameForTest,
+            requireRevision: true, acquireCommitLease: () => acquireNeutral() ??
+                throw new IOException("Disable Boost and EQ in LouderMe and resolve any APO mismatch first."));
     }
 
     // Revalidate under the same writer gate immediately before the ordinary
@@ -511,7 +512,7 @@ internal static class DesktopSettingsStore
     internal static void SaveToPath(
         string path, DesktopAudioSettings settings, Action? beforePublishForTest = null,
         Action? beforePrimaryRenameForTest = null, bool requireRevision = false,
-        Action? beforeCommit = null)
+        Func<IDisposable>? acquireCommitLease = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         string target = Path.GetFullPath(path);
@@ -530,7 +531,9 @@ internal static class DesktopSettingsStore
             RequireWritableGeneration(latest);
             RequireWritableGeneration(older);
             if (requireRevision) RequireCurrent(settings, current, latest, older);
-            beforeCommit?.Invoke(); // before even a no-op acceptance or backup mutation
+            // Acquire before even a no-op acceptance or backup mutation;
+            // retain through verified primary publication and cleanup.
+            using var commitLease = acquireCommitLease?.Invoke();
             var normalized = Normalize(settings);
             byte[] bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(normalized, JsonOptions));
             if (bytes.Length > MaxSettingsBytes) throw new IOException("Preferences exceed size limit.");
@@ -635,6 +638,11 @@ internal static class DesktopSettingsStore
     }
 
     // Device-free tests on unique test paths, never the actual user profile.
+    private sealed class FixtureRestoreLease : IDisposable
+    {
+        public void Dispose() { }
+    }
+
     internal static void RunContractSelfTests()
     {
         string root = Path.Combine(Path.GetTempPath(), "LouderMe-Prefs-" +
@@ -833,12 +841,12 @@ internal static class DesktopSettingsStore
                     !repair.EqualizerGainsDb.SequenceEqual(restored.EqualizerGainsDb))
                     throw new InvalidOperationException("Local repair lost inspected preferences.");
                 bool neutralRejected = false;
-                try { SaveImportedAtPath(repeated, repair, () => false); }
+                try { SaveImportedAtPath(repeated, repair, () => null); }
                 catch (IOException) { neutralRejected = true; }
                 if (!neutralRejected || !File.ReadAllBytes(repeated).AsSpan().SequenceEqual(badPrimary) ||
                     !File.ReadAllBytes(latestPath).AsSpan().SequenceEqual(badBackup))
                     throw new InvalidOperationException("Local repair mutated files while managed route was not neutral.");
-                SaveImportedAtPath(repeated, repair, () => true);
+                SaveImportedAtPath(repeated, repair, () => new FixtureRestoreLease());
                 restored = repair;
                 if (restored.RecoveryNotice is not null ||
                     LoadFromPath(repeated).BoostEnabled || LoadFromPath(repeated).EqualizerEnabled ||
@@ -863,7 +871,7 @@ internal static class DesktopSettingsStore
             var staleRepair = PrepareLocalRepair(LoadFromPath(repeated));
             File.WriteAllBytes(repeated, firstDamage);
             bool staleRejected = false;
-            try { SaveImportedAtPath(repeated, staleRepair, () => true); }
+            try { SaveImportedAtPath(repeated, staleRepair, () => new FixtureRestoreLease()); }
             catch (SettingsRevisionConflictException) { staleRejected = true; }
             if (!staleRejected || !File.ReadAllBytes(repeated).AsSpan().SequenceEqual(firstDamage))
                 throw new InvalidOperationException("Stale local repair overwrote a newer disk snapshot.");
@@ -883,7 +891,7 @@ internal static class DesktopSettingsStore
             byte[] primaryBefore = File.ReadAllBytes(backupOnly);
             File.WriteAllBytes(backupPath, secondBackupDamage);
             bool staleBackupRejected = false;
-            try { SaveImportedAtPath(backupOnly, backupRepair, () => true); }
+            try { SaveImportedAtPath(backupOnly, backupRepair, () => new FixtureRestoreLease()); }
             catch (SettingsRevisionConflictException) { staleBackupRejected = true; }
             if (!staleBackupRejected ||
                 !File.ReadAllBytes(backupOnly).AsSpan().SequenceEqual(primaryBefore) ||
@@ -892,7 +900,7 @@ internal static class DesktopSettingsStore
                 throw new InvalidOperationException("Valid-primary repair consent ignored a changed backup.");
             backupRepair = PrepareLocalRepair(InspectLocalRepairAtPath(backupOnly)
                 ?? throw new InvalidOperationException("Changed backup was not available for fresh inspection."));
-            SaveImportedAtPath(backupOnly, backupRepair, () => true);
+            SaveImportedAtPath(backupOnly, backupRepair, () => new FixtureRestoreLease());
             if (backupRepair.RecoveryRevision is not null ||
                 backupRepair.RecoveryNotice is not null ||
                 LoadFromPath(backupOnly).BoostEnabled ||
@@ -918,7 +926,7 @@ internal static class DesktopSettingsStore
                 noWritePreview.BoostPercent != third.BoostPercent)
                 throw new InvalidOperationException("Repair preview changed disk or revived effects.");
             var consentedPreview = PrepareLocalRepair(noWritePreview);
-            SaveImportedAtPath(previewOnly, consentedPreview, () => true);
+            SaveImportedAtPath(previewOnly, consentedPreview, () => new FixtureRestoreLease());
             if (InspectLocalRepairAtPath(previewOnly) is not null ||
                 ReadCandidate(previewLatest).State != ReadState.Valid ||
                 ReadCandidate(previewOlder).State != ReadState.Valid ||
@@ -1078,7 +1086,7 @@ internal static class DesktopSettingsStore
                         using var competing = new FileStream(concurrent + ".lock", FileMode.Open,
                             FileAccess.ReadWrite, FileShare.None);
                     }
-                    catch (IOException) { return false; }
+                    catch (IOException) { return null; }
                     throw new InvalidOperationException("Import guard ran outside writer lock.");
                 });
             }
@@ -1091,12 +1099,12 @@ internal static class DesktopSettingsStore
             accepted.BoostEnabled = true;
             try
             {
-                SaveImportedAtPath(concurrent, accepted, () => true);
+                SaveImportedAtPath(concurrent, accepted, () => new FixtureRestoreLease());
                 throw new Exception("Active imported effects accepted.");
             }
             catch (InvalidDataException) { }
             accepted.BoostEnabled = false;
-            SaveImportedAtPath(concurrent, accepted, () => true);
+            SaveImportedAtPath(concurrent, accepted, () => new FixtureRestoreLease());
             if (accepted.PersistedRevision is null || LoadFromPath(concurrent).BoostPercent != 300 ||
                 LoadFromPath(concurrent).BoostEnabled || LoadFromPath(concurrent).EqualizerEnabled)
                 throw new InvalidOperationException("Revision-aware import failed.");
@@ -1110,7 +1118,7 @@ internal static class DesktopSettingsStore
             SaveToPath(importPath, third);
             var displayedImport = LoadFromPath(importPath);
             var primaryOnly = PortableAudioPreferences.ForImport(old, displayedImport);
-            ExpectConflict(() => SaveImportedAtPath(importPath, primaryOnly, () => true));
+            ExpectConflict(() => SaveImportedAtPath(importPath, primaryOnly, () => new FixtureRestoreLease()));
             string imp1 = RecoveryPath(importPath, 1), imp2 = RecoveryPath(importPath, 2);
             byte[] importPrimary = File.ReadAllBytes(importPath);
             byte[] importFirst = File.ReadAllBytes(imp1);
@@ -1130,7 +1138,7 @@ internal static class DesktopSettingsStore
             File.WriteAllBytes(imp2, importFirst);
             int neutralChecks = 0;
             ExpectConflict(() => SaveImportedAtPath(importPath, consentedImport, () =>
-            { neutralChecks++; return true; }));
+            { neutralChecks++; return new FixtureRestoreLease(); }));
             if (neutralChecks != 0 || !File.ReadAllBytes(importPath).AsSpan().SequenceEqual(importPrimary) ||
                 !File.ReadAllBytes(imp1).AsSpan().SequenceEqual(importFirst) ||
                 !File.ReadAllBytes(imp2).AsSpan().SequenceEqual(importFirst))
@@ -1140,7 +1148,7 @@ internal static class DesktopSettingsStore
             consentedImport = PortableAudioPreferences.ForImport(old,
                 InspectImportBaseAtPath(importPath, LoadFromPath(importPath)));
             File.Delete(imp1);
-            ExpectConflict(() => SaveImportedAtPath(importPath, consentedImport, () => true));
+            ExpectConflict(() => SaveImportedAtPath(importPath, consentedImport, () => new FixtureRestoreLease()));
             if (File.Exists(imp1))
                 throw new InvalidOperationException("Stale import silently recreated a deleted backup.");
             var freshDisplayed = LoadFromPath(importPath);
@@ -1153,7 +1161,7 @@ internal static class DesktopSettingsStore
             File.WriteAllBytes(imp2, importOlder);
             var finalImport = PortableAudioPreferences.ForImport(old,
                 InspectImportBaseAtPath(importPath, LoadFromPath(importPath)));
-            SaveImportedAtPath(importPath, finalImport, () => true);
+            SaveImportedAtPath(importPath, finalImport, () => new FixtureRestoreLease());
             var finalState = LoadFromPath(importPath);
             if (finalState.BoostEnabled || finalState.EqualizerEnabled ||
                 finalState.BoostPercent != old.BoostPercent || finalImport.RecoveryRevision is not null)
@@ -1174,9 +1182,65 @@ internal static class DesktopSettingsStore
                 unicodeRecovery.RecoveryNotice is null ||
                 !File.ReadAllBytes(unicodePath).AsSpan().SequenceEqual(corruptUtf8))
                 throw new InvalidOperationException("Damaged UTF-8 was accepted or altered.");
-            SaveImportedAtPath(unicodePath, PrepareLocalRepair(unicodeRecovery), () => true);
+            SaveImportedAtPath(unicodePath, PrepareLocalRepair(unicodeRecovery), () => new FixtureRestoreLease());
             if (!File.ReadAllBytes(unicodePath + ".unreadable").AsSpan().SequenceEqual(corruptUtf8))
                 throw new InvalidOperationException("UTF-8 repair lost damaged bytes.");
+            // Actual cross-process-compatible file sharing on isolated APO
+            // files: a separate writer cannot reactivate managed effects
+            // while preference generations are being published. This would
+            // succeed after the former boolean-only check released its files.
+            string leasePath = Path.Combine(root, "restore-lease", "desktop-settings.json");
+            var leaseEngine = new EqualizerApoEngine(Path.Combine(root, "restore-lease-apo"));
+            Directory.CreateDirectory(leaseEngine.ConfigDirectory);
+            File.WriteAllText(leaseEngine.MainConfigPath, EqualizerApoConfigBuilder.IncludeLine + Environment.NewLine);
+            var neutralAudio = new DesktopAudioSettings { BoostEnabled = false, EqualizerEnabled = false };
+            var activeAudio = new DesktopAudioSettings { BoostEnabled = true, BoostPercent = 300 };
+            File.WriteAllText(leaseEngine.LouderMeConfigPath, EqualizerApoConfigBuilder.Build(neutralAudio));
+            SaveToPath(leasePath, old);
+            var pinnedImport = PortableAudioPreferences.ForImport(next,
+                InspectImportBaseAtPath(leasePath, LoadFromPath(leasePath)));
+            byte[] neutralBefore = File.ReadAllBytes(leaseEngine.LouderMeConfigPath);
+            bool triedWriter = false;
+            SaveImportedAtPath(leasePath, pinnedImport, leaseEngine.AcquirePreferenceRestoreLease, () =>
+            {
+                triedWriter = true;
+                bool blocked = false;
+                try { leaseEngine.Apply(activeAudio); }
+                catch (IOException) { blocked = true; }
+                if (!blocked || !File.ReadAllBytes(leaseEngine.LouderMeConfigPath).SequenceEqual(neutralBefore))
+                    throw new InvalidOperationException("Neutral APO guard did not survive preference publication.");
+                bool blockedMain = false;
+                try { using var writer = new FileStream(leaseEngine.MainConfigPath,
+                    FileMode.Open, FileAccess.Write, FileShare.Read); }
+                catch (IOException) { blockedMain = true; }
+                if (!blockedMain) throw new InvalidOperationException("Restore lease permitted a concurrent main-config writer.");
+            });
+            if (!triedWriter || LoadFromPath(leasePath).BoostEnabled || LoadFromPath(leasePath).EqualizerEnabled)
+                throw new InvalidOperationException("Protected restore did not publish disabled selections.");
+            // Once restore returns, no read lock may leak into normal apply.
+            leaseEngine.Apply(activeAudio);
+            var deniedImport = PortableAudioPreferences.ForImport(old,
+                InspectImportBaseAtPath(leasePath, LoadFromPath(leasePath)));
+            byte[] priorPrimary = File.ReadAllBytes(leasePath);
+            byte[] priorBackup = File.ReadAllBytes(RecoveryPath(leasePath, 1));
+            bool restoreLeaseDenied = false;
+            try { SaveImportedAtPath(leasePath, deniedImport, leaseEngine.AcquirePreferenceRestoreLease); }
+            catch (IOException) { restoreLeaseDenied = true; }
+            if (!restoreLeaseDenied || !File.ReadAllBytes(leasePath).SequenceEqual(priorPrimary) ||
+                !File.ReadAllBytes(RecoveryPath(leasePath, 1)).SequenceEqual(priorBackup))
+                throw new InvalidOperationException("Active APO accepted restore or mutated preferences.");
+            leaseEngine.Apply(neutralAudio);
+            bool injected = false;
+            try
+            {
+                SaveImportedAtPath(leasePath, deniedImport, leaseEngine.AcquirePreferenceRestoreLease,
+                    () => throw new IOException("Synthetic restore publication failure."));
+            }
+            catch (IOException) { injected = true; }
+            if (!injected || !File.ReadAllBytes(leasePath).SequenceEqual(priorPrimary))
+                throw new InvalidOperationException("Failed restore replaced prior primary.");
+            leaseEngine.Apply(activeAudio); // confirms failure also released both handles
+            Console.WriteLine("PASS: neutral APO lease spans exact restore publication, excludes concurrent writers, releases on success/failure, and preserves primary on rejection.");
             Console.WriteLine("PASS: full-generation import consent, changed/deleted/incompatible rollback, immutable preview, neutral restore, exact malformed UTF-8 recovery.");
             PortableAudioPreferences.RunContractSelfTests();
             Console.WriteLine(

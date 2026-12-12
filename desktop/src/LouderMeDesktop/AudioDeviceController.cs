@@ -164,6 +164,26 @@ internal sealed class AudioDeviceController : IDisposable
             () => device.AudioEndpointVolume.Mute, out observedMute);
     }
 
+    // Own a separate exact endpoint for the whole user listening test.
+    // Refresh() may replace the controller's ordinary slider COM object,
+    // but it cannot silently reset this test's notification subscription.
+    internal ApoListeningOutputFence AcquireListeningOutput(string id, long revision)
+    {
+        if (!VerifyRoute(id, revision))
+            throw new IOException("Playback route changed before listening consent.");
+        var output = _enumerator.GetDevice(id);
+        try
+        {
+            return new ApoListeningOutputFence(output, id,
+                () => _route.Matches(id, revision, output.ID));
+        }
+        catch
+        {
+            output.Dispose();
+            throw;
+        }
+    }
+
     private MMDevice Device => _device ?? throw new InvalidOperationException(
         "No active playback output has been refreshed.");
 

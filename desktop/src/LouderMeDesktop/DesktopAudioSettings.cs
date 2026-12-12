@@ -378,12 +378,16 @@ internal static class DesktopSettingsStore
             using var writer = new FileStream(target + ".lock", FileMode.OpenOrCreate,
                 FileAccess.ReadWrite, FileShare.None);
             var current = ReadCandidate(target);
-            RequireCurrent(settings, current, ReadCandidate(RecoveryPath(target, 1)),
-                ReadCandidate(RecoveryPath(target, 2)));
-            // The current snapshot must be a committed primary, not a
-            // recovery/default preview. Also bind the intended values.
-            byte[] desired = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(Normalize(settings), JsonOptions));
-            if (current.State != ReadState.Valid || !current.Bytes!.AsSpan().SequenceEqual(desired))
+            var latest = ReadCandidate(RecoveryPath(target, 1));
+            var older = ReadCandidate(RecoveryPath(target, 2));
+            RequireCurrent(settings, current, latest, older);
+            // A retry must use a committed primary, not a recovery/default
+            // preview. Require a healthy history as well as the exact revision.
+            // Compare validated values without rewriting legacy JSON formatting.
+            if (current.State != ReadState.Valid || latest.State != ReadState.Valid ||
+                older.State != ReadState.Valid || settings.RecoveryNotice is not null ||
+                settings.RecoveryRevision is not null ||
+                JsonSerializer.Serialize(current.Settings, JsonOptions) != JsonSerializer.Serialize(settings, JsonOptions))
                 throw new SettingsRevisionConflictException();
             apply();
         }
@@ -1242,6 +1246,37 @@ internal static class DesktopSettingsStore
             leaseEngine.Apply(activeAudio); // confirms failure also released both handles
             Console.WriteLine("PASS: neutral APO lease spans exact restore publication, excludes concurrent writers, releases on success/failure, and preserves primary on rejection.");
             Console.WriteLine("PASS: full-generation import consent, changed/deleted/incompatible rollback, immutable preview, neutral restore, exact malformed UTF-8 recovery.");
+            // Explicit reapply writes only connected audio, never preferences.
+            // Status inspection must leave both audio and all generations alone.
+            string retryPath = Path.Combine(root, "explicit-reapply", "desktop-settings.json");
+            SaveToPath(retryPath, activeAudio);
+            var committedRetry = LoadFromPath(retryPath);
+            string[] retryFiles = [retryPath, RecoveryPath(retryPath, 1), RecoveryPath(retryPath, 2)];
+            byte[][] retryBefore = retryFiles.Select(File.ReadAllBytes).ToArray();
+            leaseEngine.Apply(neutralAudio);
+            byte[] audioBefore = File.ReadAllBytes(leaseEngine.LouderMeConfigPath);
+            if (leaseEngine.GetStatus(committedRetry).MatchesSettings ||
+                !File.ReadAllBytes(leaseEngine.LouderMeConfigPath).SequenceEqual(audioBefore) ||
+                retryFiles.Where((f, i) => !File.ReadAllBytes(f).SequenceEqual(retryBefore[i])).Any())
+                throw new InvalidOperationException("Audio status inspection wrote state.");
+            ApplyIfCurrentAtPath(retryPath, committedRetry, () => leaseEngine.Apply(committedRetry));
+            if (!leaseEngine.GetStatus(committedRetry).MatchesSettings ||
+                retryFiles.Where((f, i) => !File.ReadAllBytes(f).SequenceEqual(retryBefore[i])).Any())
+                throw new InvalidOperationException("Explicit audio retry rewrote preferences or failed to apply.");
+            committedRetry.BoostPercent = 275;
+            ExpectConflict(() => ApplyIfCurrentAtPath(retryPath, committedRetry, () => leaseEngine.Apply(committedRetry)));
+            committedRetry.BoostPercent = 300;
+            File.WriteAllText(retryFiles[1], "damaged");
+            ExpectConflict(() => ApplyIfCurrentAtPath(retryPath, committedRetry, () => leaseEngine.Apply(committedRetry)));
+            File.WriteAllBytes(retryFiles[1], retryBefore[1]);
+            File.Delete(retryPath);
+            var retryPreview = LoadFromPath(retryPath);
+            ExpectConflict(() => ApplyIfCurrentAtPath(retryPath, retryPreview, () => leaseEngine.Apply(retryPreview)));
+            if (!File.ReadAllBytes(leaseEngine.LouderMeConfigPath)
+                .SequenceEqual(Encoding.UTF8.GetBytes(EqualizerApoConfigBuilder.Build(activeAudio))) ||
+                File.Exists(retryPath))
+                throw new InvalidOperationException("Rejected retry changed audio or published recovery.");
+            Console.WriteLine("PASS: read-only audio status, explicit committed reapply, unsaved/damaged/recovered rejection, unchanged history.");
             PortableAudioPreferences.RunContractSelfTests();
             Console.WriteLine(
                 "PASS: atomic Boost/EQ prefs, two recovery generations, cache isolation, " +

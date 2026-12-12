@@ -50,6 +50,8 @@ internal sealed class MainForm : Form
     private bool InstallerHandoff => _updates.Session.InstallationHandoffActive;
     private bool AudioEditBlocked => ProbeBusy || _connectingEngine || InstallerHandoff;
     private readonly List<Control> _installationSensitiveControls = new();
+    private Button? _refreshEngineAction;
+    private Button? _reapplySavedAction;
     private bool _handoffDisplayed;
     private string? _lastObservedOutputId;
     private long _lastObservedRouteRevision = -1;
@@ -843,10 +845,11 @@ internal sealed class MainForm : Form
                 UseShellExecute = true,
             });
         };
-        var refresh = Button("Refresh engine", Cyan);
+        var refresh = _refreshEngineAction = Button("Refresh engine", Cyan);
+        refresh.Name = "refresh-engine";
         refresh.Click += (_, _) =>
         {
-            if (_diagnosticRunning || _connectingEngine || InstallerHandoff) return;
+            if (_diagnosticRunning || _connectingEngine || _nativeDirectOpen || InstallerHandoff || _closingForProbe) return;
             if (_startupProbeRecoveryBlocked)
             {
                 try
@@ -873,9 +876,13 @@ internal sealed class MainForm : Form
                 catch (Exception ex) { ShowEngineError(ex); }
                 return;
             }
-            if (_apo.GetStatus().Installed) ApplyProcessing();
-            else RefreshEngineStatus();
+            // Observation is not consent to write gain or publish preferences.
+            RefreshEngineStatus();
         };
+        var reapply = _reapplySavedAction = Button("Reapply saved Boost/EQ", Cyan);
+        reapply.Name = "reapply-saved-effects";
+        reapply.Click += (_, _) => ReapplySavedEffects();
+        _outputHelpTip.SetToolTip(reapply, "Explicitly apply committed Boost/EQ to the connected APO. This can change system-wide audio gain.");
         _connectEngineAction.Text = "Connect Boost/EQ (Windows setup)";
         _connectEngineAction.AutoSize = true;
         _connectEngineAction.FlatStyle = FlatStyle.Flat;
@@ -888,7 +895,8 @@ internal sealed class MainForm : Form
         actions.Controls.Add(getEngine);
         actions.Controls.Add(configure);
         actions.Controls.Add(refresh);
-        _installationSensitiveControls.AddRange([getEngine, configure, refresh]);
+        actions.Controls.Add(reapply);
+        _installationSensitiveControls.AddRange([getEngine, configure, refresh, reapply]);
         // Store has its own engine. Never offer an APO installer or
         // privileged APO configuration from a packaged build.
         var storePackage = StorePackageContext.IsPackaged;
@@ -896,6 +904,7 @@ internal sealed class MainForm : Form
         getEngine.Visible = !storePackage;
         configure.Visible = !storePackage;
         refresh.Visible = !storePackage;
+        reapply.Visible = !storePackage;
         _nativeRouteCheckAction.Name = "check-own-native-engine";
         _nativeRouteCheckAction.Text = "Check native global route";
         _nativeRouteCheckAction.AutoSize = true;
@@ -1811,6 +1820,23 @@ internal sealed class MainForm : Form
         _engineStatus.Text = "NOT APPLIED · Preferences changed on disk. Review reloaded selections before retrying. Audio is unverified.";
     }
 
+    private bool CanReapplySavedEffects() => !StorePackageContext.IsPackaged && !_loading &&
+        CanRepairLocalPreferences() && _settings.RecoveryNotice is null && _settings.RecoveryRevision is null;
+
+    private void ReapplySavedEffects()
+    {
+        if (!CanReapplySavedEffects()) return;
+        var status = _apo.GetStatus(_settings);
+        if (!status.Installed || !status.Configured || status.MatchesSettings)
+        {
+            RefreshEngineStatus();
+            return;
+        }
+        // This is not a settings edit. Never call Save, rotate backups, or
+        // implicitly publish a recovered preview to authorize a retry.
+        ApplyCommittedProcessing();
+    }
+
     private void ApplyProcessing()
     {
         if (_loading || AudioEditBlocked) return;
@@ -1856,6 +1882,12 @@ internal sealed class MainForm : Form
             return;
         }
 
+        ApplyCommittedProcessing();
+    }
+
+    private void ApplyCommittedProcessing()
+    {
+        _lastAudioTestEvidence = null;
         try
         {
             DesktopSettingsStore.ApplyIfCurrent(_settings, () => _apo.Apply(_settings));
@@ -2071,7 +2103,7 @@ internal sealed class MainForm : Form
                 {
                     _engineStatus.ForeColor = Red;
                     _engineStatus.Text = "ATTENUATION RESTORATION NOT CONFIRMED · " +
-                        (failure ?? "") + " Use Refresh engine to retry exact recovery. No new gain will be written.";
+                        (failure ?? "") + " Use Retry audio recovery to retry exact recovery. No new gain will be written.";
                 }
                 else if (failure is not null)
                 {
@@ -2253,6 +2285,13 @@ internal sealed class MainForm : Form
 
     private void RefreshEngineStatusCore()
     {
+        if (_refreshEngineAction is { } refresh)
+        {
+            refresh.Text = _startupProbeRecoveryBlocked || _activeListeningProbe?.RestorationPending == true
+                ? "Retry audio recovery" : "Refresh engine";
+            refresh.Enabled = !_diagnosticRunning && !_connectingEngine && !_nativeDirectOpen && !InstallerHandoff && !_closingForProbe;
+        }
+        if (_reapplySavedAction is { } reapply) reapply.Enabled = false;
         _outputPicker.Enabled = !AudioEditBlocked;
         _followDefaultOutput.Enabled = !AudioEditBlocked;
         if (InstallerHandoff)
@@ -2278,6 +2317,8 @@ internal sealed class MainForm : Form
             return;
         }
         var status = _apo.GetStatus(_settings);
+        if (_reapplySavedAction is { } retry)
+            retry.Enabled = status.Installed && status.Configured && !status.MatchesSettings && CanReapplySavedEffects();
         _connectEngineAction.Enabled = status.Installed && !AudioEditBlocked;
         _audioPathTestAction.Enabled = status.Configured && status.MatchesSettings
             && !AudioEditBlocked && _audio.RouteMonitoringAvailable;
@@ -2291,7 +2332,7 @@ internal sealed class MainForm : Form
         if ((_startupProbeRecoveryBlocked || _activeListeningProbe?.RestorationPending == true) && !_diagnosticRunning)
         {
             _engineStatus.ForeColor = Red;
-            _engineStatus.Text = "ATTENUATION RESTORATION NOT CONFIRMED · Use Refresh engine to retry exact recovery. Boost/EQ edits are blocked.";
+            _engineStatus.Text = "ATTENUATION RESTORATION NOT CONFIRMED · Use Retry audio recovery to retry exact recovery. Boost/EQ edits are blocked.";
             return;
         }
         if (!status.Installed)
@@ -2309,8 +2350,9 @@ internal sealed class MainForm : Form
         {
             if (!_diagnosticRunning) _lastAudioTestEvidence = null;
             _engineStatus.ForeColor = Gold;
-            _engineStatus.Text = status.Message +
-                " Click Connect Boost/EQ for one-time access setup if Windows denies writes.";
+            _engineStatus.Text = status.Message + (status.Configured && CanReapplySavedEffects()
+                ? " Choose Reapply saved Boost/EQ to explicitly apply committed selections."
+                : " Click Connect Boost/EQ for one-time access setup if Windows denies writes.");
             return;
         }
 

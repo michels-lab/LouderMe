@@ -146,12 +146,10 @@ internal sealed class AudioDeviceController : IDisposable
         // COM write stays on this exact endpoint. A notification cannot be
         // atomic with the OS call; never transfer the intent to a new device
         // or claim success if the generation changed during the write/read.
-        if (!_route.Matches(expectedId, expectedRevision, device.ID)) return false;
-        device.AudioEndpointVolume.MasterVolumeLevelScalar = Math.Clamp(percent, 0, 100) / 100f;
-        int readback = ReadVolume(device);
-        if (!_route.Matches(expectedId, expectedRevision, device.ID)) return false;
-        observedPercent = readback;
-        return true;
+        return PlaybackOutputWrite.TryCommit(
+            () => _route.Matches(expectedId, expectedRevision, device.ID),
+            () => device.AudioEndpointVolume.MasterVolumeLevelScalar = Math.Clamp(percent, 0, 100) / 100f,
+            () => ReadVolume(device), out observedPercent);
     }
 
     public bool TrySetMuteForOutput(string? expectedId, long expectedRevision, bool mute,
@@ -160,12 +158,10 @@ internal sealed class AudioDeviceController : IDisposable
         observedMute = false;
         if (!VerifyRoute(expectedId, expectedRevision)) return false;
         var device = _device!;
-        if (!_route.Matches(expectedId, expectedRevision, device.ID)) return false;
-        device.AudioEndpointVolume.Mute = mute;
-        bool readback = device.AudioEndpointVolume.Mute;
-        if (!_route.Matches(expectedId, expectedRevision, device.ID)) return false;
-        observedMute = readback;
-        return true;
+        return PlaybackOutputWrite.TryCommit(
+            () => _route.Matches(expectedId, expectedRevision, device.ID),
+            () => device.AudioEndpointVolume.Mute = mute,
+            () => device.AudioEndpointVolume.Mute, out observedMute);
     }
 
     private MMDevice Device => _device ?? throw new InvalidOperationException(

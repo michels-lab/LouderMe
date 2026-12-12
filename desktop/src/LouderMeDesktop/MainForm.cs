@@ -617,6 +617,7 @@ internal sealed class MainForm : Form
         _volume.PointerGestureStarted += () =>
             _volumeIntent.Begin(_lastObservedOutputId, _lastObservedRouteRevision);
         _volume.PointerGestureEnded += EndVolumeGesture;
+        _volume.PointerGestureAbandoned += () => _volumeIntent.End();
         _volume.ValueChanged += (_, _) =>
         {
             if (_loading || !_volumeIntent.TryResolve(_lastObservedOutputId,
@@ -1568,7 +1569,7 @@ internal sealed class MainForm : Form
 
     private void EndVolumeGesture()
     {
-        if (!_volumeIntent.End()) return;
+        if (!_volumeIntent.End() || IsDisposed || Disposing || _closingForProbe) return;
         SyncDeviceVolume(force: true);
     }
 

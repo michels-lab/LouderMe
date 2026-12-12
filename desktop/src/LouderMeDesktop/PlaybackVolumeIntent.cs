@@ -61,6 +61,7 @@ internal sealed class PlaybackVolumeIntent
         Check(!intent.TryResolve("A", 3, out _, out _), "Rejected gesture was rearmed before release.");
         Check(intent.End() && !intent.End() && intent.TryResolve("B", 6, out id, out revision) &&
             id == "B" && revision == 6, "New input failed to rebind after release.");
+        PlaybackOutputWrite.RunSelfTests();
         Console.WriteLine("PASS: volume intent rejects null starts, nested pointer events, hotplug/ABA and stale generations.");
     }
 }
@@ -77,6 +78,7 @@ internal sealed class RouteBoundVolumeTrackBar : TrackBar
     private int _pointerDispatch;
     internal event Action? PointerGestureStarted;
     internal event Action? PointerGestureEnded;
+    internal event Action? PointerGestureAbandoned;
 
     protected override void WndProc(ref Message m)
     {
@@ -107,8 +109,58 @@ internal sealed class RouteBoundVolumeTrackBar : TrackBar
 
     protected override void OnHandleDestroyed(EventArgs e)
     {
-        // Do not start a fresh route or invoke a refresh from disposal.
-        _pointerActive = false;
+        // Handle recreation or disposal must clear the old intent, but
+        // never start a COM refresh from native handle destruction.
+        if (_pointerActive)
+        {
+            _pointerActive = false;
+            PointerGestureAbandoned?.Invoke();
+        }
         base.OnHandleDestroyed(e);
+    }
+}
+
+// Same transaction for volume and mute. The device object remains pinned
+// by its caller; never retry a write against another endpoint. A changed
+// generation means uncertainty, not proof that the OS reverted the call.
+internal static class PlaybackOutputWrite
+{
+    internal static bool TryCommit<T>(Func<bool> stillCurrent, Action write,
+        Func<T> read, out T observed)
+    {
+        observed = default!;
+        if (!stillCurrent()) return false;
+        write();
+        if (!stillCurrent()) return false;
+        T actual = read();
+        if (!stillCurrent()) return false;
+        observed = actual;
+        return true;
+    }
+
+    internal static void RunSelfTests()
+    {
+        static void Check(bool ok, string error)
+        { if (!ok) throw new InvalidOperationException(error); }
+        int writes = 0, reads = 0;
+        bool current = true;
+        Check(TryCommit(() => current, () => writes++, () => { reads++; return 47; }, out int observed) &&
+            observed == 47 && writes == 1 && reads == 1, "Quantized endpoint readback was not returned.");
+        current = false;
+        Check(!TryCommit(() => current, () => writes++, () => { reads++; return 90; }, out observed) &&
+            observed == 0 && writes == 1 && reads == 1, "Stale endpoint intent still wrote a value.");
+        current = true;
+        Check(!TryCommit(() => current, () => { writes++; current = false; }, () => { reads++; return 90; },
+            out observed) && observed == 0 && writes == 2 && reads == 1,
+            "Route changed during write but a stale readback was accepted.");
+        current = true;
+        Check(!TryCommit(() => current, () => writes++, () => { reads++; current = false; return true; },
+            out bool muted) && !muted && writes == 3 && reads == 2,
+            "Route changed during mute readback but success was reported.");
+        current = true;
+        Check(TryCommit(() => current, () => writes++, () => { reads++; return false; },
+            out muted) && !muted && writes == 4 && reads == 3,
+            "Observed unmuted endpoint state was not returned.");
+        Console.WriteLine("PASS: endpoint write transaction rejects stale intent, route changes during COM write/read and reports observed values.");
     }
 }

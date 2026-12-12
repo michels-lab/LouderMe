@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "3663ae4306e73c6357f402a1f6e2dd5514a6b8713f8ebc3589a1e03dfb4d520b",
-  "evidence_fingerprint": "c7d112495f3028ace4778facf7042a111e5c23a3fc740fed92924ba8fe82e38d",
+  "inventory_fingerprint": "948dd15ede0d3c7326a0c01eab83bb8ab15a0fdcef106b8f166348d1ec747716",
+  "evidence_fingerprint": "4130945e642e851f3da5506ede1938c74d39a77a4def1cf611e711eb773b3bb0",
   "files": [
     {
       "path": ".gitattributes",
@@ -1139,7 +1139,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "478431d2eda691c1d106db6b6e99ea804abf0512"
+      "blob": "b3f9ea7f4781fa46baa1d77f4a73cda47ae886c3"
     },
     {
       "path": "desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs",
@@ -1251,7 +1251,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "4143a15d50c9d7ef6ad6951a20a75a0c7ebc4789"
+      "blob": "b4690d30660ea740c045be0dfe5e0506b4962bd5"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeDirectAudio.cs",
@@ -3118,11 +3118,11 @@
   ],
   "findings": [
     {
-      "id": "bfa8f6c3f5bdc065",
+      "id": "cab21b9eadb88e0d",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "9 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/EqualizerApoEngine.cs, desktop/src/LouderMeDesktop/MainForm.cs, desktop/src/LouderMeDesktop/NativeDirectAudio.cs, desktop/src/LouderMeDesktop/NativeDirectForm.cs, native/independent-tone/Program.cs, native/virtual-driver/LouderMeLabPcmRelay.h",
+      "observation": "10 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/DesktopAudioSettings.cs, desktop/src/LouderMeDesktop/EqualizerApoEngine.cs, desktop/src/LouderMeDesktop/MainForm.cs, desktop/src/LouderMeDesktop/NativeDirectAudio.cs, desktop/src/LouderMeDesktop/NativeDirectForm.cs, native/independent-tone/Program.cs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

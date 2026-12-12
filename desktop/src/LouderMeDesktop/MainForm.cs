@@ -1973,18 +1973,24 @@ internal sealed class MainForm : Form
             }
 
             outputFence = _audio.AcquireListeningOutput(id, revision);
-            string fingerprint = _apo.CaptureListeningFingerprint(_settings);
-            RefreshEngineStatus();
-            VerifyListeningOutput();
-            if (MessageBox.Show(this,
-                "Play music or speech at a comfortable level on " + outputFence.Name +
-                ". LouderMe will temporarily attenuate the existing configuration by 18 dB " +
-                "for four seconds, then restore it. Keep the output, volume and mute unchanged; " +
-                "adjusting them will cancel the comparison. No microphone or recording is used.\n\nStart test?",
-                "Test Windows audio processing", MessageBoxButtons.YesNo,
-                MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
-                return;
+            string fingerprint;
+            using (_apo.AcquireListeningBaselineProtection(_settings, out fingerprint))
+            {
+                RefreshEngineStatus();
+                VerifyListeningOutput();
+                if (MessageBox.Show(this,
+                    "Play music or speech at a comfortable level on " + outputFence.Name +
+                    ". LouderMe will temporarily attenuate the existing configuration by 18 dB " +
+                    "for four seconds, then restore it. Keep the output, volume and mute unchanged; " +
+                    "adjusting them will cancel the comparison. No microphone or recording is used.\n\nStart test?",
+                    "Test Windows audio processing", MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                    return;
+                VerifyListeningOutput();
+            }
 
+            // The writer revalidates the same fingerprint after the read
+            // lease is released. Never write through a modal read lease.
             VerifyListeningOutput();
             if (_boostApplyPending || _eqApplyPending || InstallerHandoff)
                 throw new InvalidOperationException("Another audio edit or installer handoff began during consent.");
@@ -2025,23 +2031,23 @@ internal sealed class MainForm : Form
 
             if (!completed || _closingForProbe || IsDisposed || lease.RestorationPending)
                 return;
-            VerifyListeningOutput();
-            if (_apo.CaptureListeningFingerprint(_settings) != fingerprint)
-                throw new InvalidOperationException("APO configuration changed. Listening evidence rejected.");
-
-            var answer = MessageBox.Show(this,
-                "Did the sound become clearly QUIETER during the four-second test? " +
-                "A negative result may mean Equalizer APO is not attached or the app bypasses it.",
-                "Did LouderMe change your sound?", MessageBoxButtons.YesNoCancel,
-                MessageBoxIcon.Question, MessageBoxDefaultButton.Button3);
-            if (answer == DialogResult.Cancel) return;
-            token.ThrowIfCancellationRequested();
-            VerifyListeningOutput();
-            if (_apo.CaptureListeningFingerprint(_settings) != fingerprint)
-                throw new InvalidOperationException("APO configuration changed before the answer. Listening evidence rejected.");
-            VerifyListeningOutput();
-            heard = answer == DialogResult.Yes;
-            _lastAudioTestEvidence = new ApoListeningEvidence(id, revision, fingerprint, heard.Value);
+            // Pin the restored baseline through the answer. An external
+            // writer cannot change and restore either file invisibly while
+            // the user is deciding whether attenuation was actually heard.
+            using (_apo.AcquireListeningBaselineProtection(_settings, out _, fingerprint))
+            {
+                VerifyListeningOutput();
+                var answer = MessageBox.Show(this,
+                    "Did the sound become clearly QUIETER during the four-second test? " +
+                    "A negative result may mean Equalizer APO is not attached or the app bypasses it.",
+                    "Did LouderMe change your sound?", MessageBoxButtons.YesNoCancel,
+                    MessageBoxIcon.Question, MessageBoxDefaultButton.Button3);
+                if (answer != DialogResult.Yes && answer != DialogResult.No) return;
+                token.ThrowIfCancellationRequested();
+                VerifyListeningOutput();
+                heard = answer == DialogResult.Yes;
+                _lastAudioTestEvidence = new ApoListeningEvidence(id, revision, fingerprint, heard.Value);
+            }
         }
         catch (OperationCanceledException) { failure = "Listening test cancelled."; }
         catch (Exception ex) { failure = ex.Message; }

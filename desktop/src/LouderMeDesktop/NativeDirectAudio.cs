@@ -274,9 +274,19 @@ internal static class NativeDirectAudio
             new WaveFormatExtensible(48000, 32, 2, false, 32, 0x3)
         })
         {
-            var a = Prepare(mix, 150, null);
-            if (a.Pcm.LongLength != (long)a.Frames * mix.BlockAlign)
-                throw new InvalidDataException("Packaged native PCM encoding failed.");
+            foreach (int gain in new[] { 150, 275, 300 })
+            {
+                var a = Prepare(mix, gain, null);
+                if (a.Pcm.LongLength != (long)a.Frames * mix.BlockAlign ||
+                    Math.Abs(a.Ratio - gain / 100.0) > 0.03 || a.Peak > 0.10)
+                    throw new InvalidDataException("Packaged native PCM encoding/gain failed.");
+            }
+            foreach (int band in Bands)
+            {
+                var a = Prepare(mix, 100, band);
+                if (a.Ratio is < 0.56 or > 0.71 || a.Peak > 0.10)
+                    throw new InvalidDataException("Packaged native integer PCM seven-band EQ failed.");
+            }
         }
         // 192 kHz stereo produces 7,680,000 float bytes for both phases.
         foreach (var mix in new WaveFormat[] {

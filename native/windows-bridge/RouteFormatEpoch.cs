@@ -109,6 +109,14 @@ internal sealed class RouteFormatEpoch
         MustInvalidate(six, baseSurround,
             new WaveFormatExtensible(48000, 32, 2, false, 24, 0x3),
             "output integer PCM24/32 vs float32");
+        var integer32 = new WaveFormatExtensible(48000, 32, 2, false, 32, 0x3);
+        var intEpoch = new RouteFormatEpoch(integer32, integer32);
+        intEpoch.EnsureUnchanged(
+            new WaveFormatExtensible(48000, 32, 2, false, 32, 0x3), integer32);
+        MustInvalidate(intEpoch, sink, integer32, "integer PCM32 versus IEEE float32");
+        MustInvalidate(intEpoch, integer32,
+            new WaveFormatExtensible(48000, 32, 2, false, 24, 0x3),
+            "full-width PCM32 versus aligned PCM24");
         MustInvalidate(six, baseSurround,
             new WaveFormatExtensible(48000, 32, 2, true, 32, 0xC),
             "physical stereo speaker positions");

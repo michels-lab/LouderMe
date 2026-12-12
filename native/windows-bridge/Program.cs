@@ -1251,7 +1251,83 @@ internal static class Program
         Console.WriteLine(
             $"PASS: own native 150% DSP on PCM16 44.1k stereo → float32 48k; " +
             $"frames={framesOut}, RMS={rms:F5}; no Windows devices accessed.");
+        CheckFullWidthPcm32Pipeline();
         return 0;
+    }
+
+    // Exercise the actual callback decode, native C++ gain/EQ, resample,
+    // linked limiter and integer render encoder as one streaming chain.
+    // Independently synthesize/measure signed codes; do not use our output
+    // encoder as the source or decoder as the measurement oracle.
+    private static void CheckFullWidthPcm32Pipeline()
+    {
+        foreach (var (sourceRate, sinkRate) in new[] { (44100, 48000), (96000, 48000) })
+        {
+            const int channels = 2;
+            var source = new WaveFormat(sourceRate, 32, channels);
+            var sink = new WaveFormatExtensible(sinkRate, 32, channels, false, 32, 0x3);
+            double[] Run(int gain, bool cut)
+            {
+                var adapter = new PcmFormatAdapter(source, sink);
+                using var engine = new NativeDsp(sourceRate, channels, gain);
+                if (cut) engine.ConfigureEqualizer(true, new float[] { 0, 0, 0, -4, 0, 0, 0 });
+                const int maximum = 1021;
+                byte[] input = new byte[maximum * source.BlockAlign];
+                byte[] decoded = new byte[input.Length];
+                byte[] output = new byte[adapter.RequiredOutputCapacity(maximum)];
+                int[] sizes = [1, 7, 439, 3, 1021, 113, 2, 511];
+                var energy = new double[channels];
+                int totalInput = sourceRate, emitted = 0, measured = 0;
+                for (int frame = 0, packet = 0; frame < totalInput; packet++)
+                {
+                    int count = Math.Min(sizes[packet % sizes.Length], totalInput - frame);
+                    for (int i = 0; i < count; i++)
+                    for (int lane = 0; lane < channels; lane++)
+                    {
+                        // Different frequencies on each lane detect routing
+                        // errors as well as target-band response.
+                        int hz = lane == 0 ? 1000 : 4400;
+                        int raw = (int)Math.Round(0.025 * 2147483648.0 *
+                            Math.Sin(2 * Math.PI * hz * (frame + i) / sourceRate));
+                        BinaryPrimitives.WriteInt32LittleEndian(
+                            input.AsSpan((i * channels + lane) * 4), raw);
+                    }
+                    int decodedBytes = adapter.DecodeInto(input, count * source.BlockAlign, decoded);
+                    engine.Process(decoded, decodedBytes, channels);
+                    int written = adapter.EncodeInto(decoded, decodedBytes, output);
+                    if (written % sink.BlockAlign != 0)
+                        throw new InvalidOperationException("PCM32 native pipeline emitted a partial frame.");
+                    for (int i = 0; i < written / sink.BlockAlign; i++, emitted++)
+                    {
+                        for (int lane = 0; lane < channels; lane++)
+                        {
+                            double value = BinaryPrimitives.ReadInt32LittleEndian(
+                                output.AsSpan((i * channels + lane) * 4)) / 2147483648.0;
+                            if (Math.Abs(value) > 0.10)
+                                throw new InvalidOperationException("PCM32 native pipeline exceeded quiet peak bound.");
+                            if (emitted >= sinkRate / 2)
+                                energy[lane] += value * value;
+                        }
+                        if (emitted >= sinkRate / 2) measured++;
+                    }
+                    frame += count;
+                }
+                if (Math.Abs(emitted - sinkRate) > 2 || measured <= 0)
+                    throw new InvalidOperationException("PCM32 native streaming duration changed.");
+                return energy.Select(x => Math.Sqrt(x / measured)).ToArray();
+            }
+            var dry = Run(100, false);
+            var wet = Run(275, false);
+            var eq = Run(275, true);
+            for (int lane = 0; lane < channels; lane++)
+                if (dry[lane] is < 0.016 or > 0.019 ||
+                    Math.Abs(wet[lane] / dry[lane] - 2.75) > 0.05)
+                    throw new InvalidOperationException("Native PCM32 275% gain failed a lane.");
+            double target = eq[0] / wet[0], control = eq[1] / wet[1];
+            if (target is < 0.57 or > 0.70 || control is < 0.90 or > 1.06)
+                throw new InvalidOperationException("Native PCM32 selective EQ failed target/control ratio.");
+            Console.WriteLine($"PASS: actual C++ DSP signed PCM32 {sourceRate}->{sinkRate}, fragmented 275% gain and selective EQ; target={target:F3}, control={control:F3}; no device.");
+        }
     }
 
     private static int CheckNative()

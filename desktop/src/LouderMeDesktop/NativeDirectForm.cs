@@ -4,7 +4,7 @@ namespace LouderMeDesktop;
 internal sealed class NativeDirectForm : Form
 {
     private readonly NativeRouteEndpoint? _output;
-    private readonly ComboBox _gain = new(), _eq = new();
+    private readonly ComboBox _gain = new(), _eq = new(), _speaker = new();
     private readonly Button _play = new(), _stop = new(), _close = new();
     private readonly Label _status = new(), _details = new();
     private CancellationTokenSource? _active;
@@ -23,11 +23,11 @@ internal sealed class NativeDirectForm : Form
         AutoScaleMode = AutoScaleMode.Dpi;
         var table = new TableLayoutPanel {
             Dock = DockStyle.Fill, Padding = new Padding(18), ColumnCount = 2,
-            RowCount = 8, AutoScroll = true, BackColor = BrandColors.Bg
+            RowCount = 9, AutoScroll = true, BackColor = BrandColors.Bg
         };
         table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38));
         table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 62));
-        for (int i = 0; i < 7; i++) table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        for (int i = 0; i < 8; i++) table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         table.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         Label TextLabel(string text, Color color, float size = 10f) =>
             new() { Text = text, ForeColor = color, Font = new Font("Segoe UI", size),
@@ -60,6 +60,11 @@ internal sealed class NativeDirectForm : Form
         _eq.SelectedIndex = 0;
         table.Controls.Add(TextLabel("Equalizer test", BrandColors.Text), 0, 4);
         table.Controls.Add(_eq, 1, 4);
+        Choice(_speaker, "native-direct-speaker");
+        foreach (var speaker in NativeDirectAudio.SpeakerChoices) _speaker.Items.Add(speaker);
+        _speaker.SelectedIndex = 0;
+        table.Controls.Add(TextLabel("Speaker test", BrandColors.Text), 0, 5);
+        table.Controls.Add(_speaker, 1, 5);
         var actions = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = true };
         void ActionButton(Button button, string name, string title, Color color)
         {
@@ -71,16 +76,16 @@ internal sealed class NativeDirectForm : Form
         ActionButton(_play, "native-direct-play", "Play A/B", BrandColors.Cyan);
         ActionButton(_stop, "native-direct-stop", "Stop", BrandColors.Gold);
         ActionButton(_close, "native-direct-close", "Close", BrandColors.Text);
-        Wide(actions, 5);
+        Wide(actions, 6);
         _status.Name = "native-direct-status";
         _status.AutoSize = true; _status.Dock = DockStyle.Fill; _status.ForeColor = BrandColors.Cyan;
         _status.Text = outputId is null ? "Select an active physical output in Home to play." : "Ready · 5-second test · no audio capture";
         _status.Margin = new Padding(0, 9, 0, 6);
-        Wide(_status, 6);
+        Wide(_status, 7);
         _details.Name = "native-direct-details";
-        _details.Text = "Digital PCM amplitude is checked per channel in the exact encoded mixer format before playback. Hearing both parts is your physical check; global amplification is not enabled by this panel.";
+        _details.Text = "Digital gain/EQ and inactive-speaker silence are checked before playback. Standard mono/stereo/5.1/7.1 layouts only; LFE is excluded. Hearing both parts is your physical check, not global amplification.";
         _details.ForeColor = BrandColors.Muted; _details.Dock = DockStyle.Fill;
-        Wide(_details, 7);
+        Wide(_details, 8);
         Controls.Add(table);
         _play.Enabled = outputId is not null; _stop.Enabled = false;
         _play.Click += async (_, _) => await PlayAsync();
@@ -99,12 +104,13 @@ internal sealed class NativeDirectForm : Form
         var selected = _output;
         int gain = NativeDirectAudio.Levels[_gain.SelectedIndex];
         int? band = _eq.SelectedIndex == 0 ? null : NativeDirectAudio.Bands[_eq.SelectedIndex - 1];
+        if (_speaker.SelectedItem is not NativeDirectAudio.SpeakerChoice speaker) return;
         using var cancellation = new CancellationTokenSource();
         var consent = new DirectPlaybackConsent();
         _active = cancellation; // reserve the operation BEFORE the modal dialog
-        _play.Enabled = false; _stop.Enabled = true; _gain.Enabled = false; _eq.Enabled = false;
+        _play.Enabled = false; _stop.Enabled = true; _gain.Enabled = false; _eq.Enabled = false; _speaker.Enabled = false;
         _status.Text = "Checking the exact output, volume and format before consent…";
-        var worker = Task.Run(() => NativeDirectAudio.Play(selected, gain, band, consent, cancellation.Token));
+        var worker = Task.Run(() => NativeDirectAudio.Play(selected, gain, band, consent, cancellation.Token, speaker.Bit));
         try
         {
             // Preflight failure can finish the worker without offering consent.
@@ -129,11 +135,12 @@ internal sealed class NativeDirectForm : Form
             var result = await worker;
             cancellation.Token.ThrowIfCancellationRequested();
             _status.Text = $"Playback completed · digital ratio {result.Ratio:F3}x ({20 * Math.Log10(result.Ratio):+0.00;-0.00;0.00} dB)";
-            _details.Text = $"Encoded digital peak {result.Peak:P1}; {result.Frames:N0} frames consumed. Not measured acoustic SPL or global audio proof.";
+            _details.Text = $"{result.Speakers}\nEncoded digital peak {result.Peak:P1}; {result.Frames:N0} frames consumed. Not measured acoustic SPL or global audio proof.";
         }
         catch (OperationCanceledException) { _status.Text = "Cancelled or stopped · no completed playback claim."; }
         catch (TimeoutException) { _status.Text = "Consent or playback timed out · no completed playback claim."; }
         catch (LegacyApoRouteConflictException ex) { _status.Text = ex.Message; }
+        catch (NotSupportedException ex) { _status.Text = ex.Message; }
         catch (Exception) { _status.Text = "Native playback could not complete. Check output, mute and device changes."; }
         finally
         {
@@ -145,7 +152,7 @@ internal sealed class NativeDirectForm : Form
             _active = null;
             if (!IsDisposed && !Disposing)
             {
-                _play.Enabled = true; _stop.Enabled = false; _gain.Enabled = true; _eq.Enabled = true;
+                _play.Enabled = true; _stop.Enabled = false; _gain.Enabled = true; _eq.Enabled = true; _speaker.Enabled = true;
                 if (_closeRequested) Close();
             }
         }
@@ -154,10 +161,11 @@ internal sealed class NativeDirectForm : Form
     internal void AssertVisualContent()
     {
         var client = RectangleToScreen(ClientRectangle);
-        foreach (Control c in new Control[] { _gain, _eq, _play, _stop, _close, _status })
+        foreach (Control c in new Control[] { _gain, _eq, _speaker, _play, _stop, _close, _status })
             if (!c.Visible || !c.IsHandleCreated || !client.Contains(c.RectangleToScreen(c.ClientRectangle)))
                 throw new InvalidOperationException("Native DSP panel controls are clipped.");
-        if (_gain.Items.Count != 6 || _eq.Items.Count != 8 || _stop.Enabled)
+        if (_gain.Items.Count != 6 || _eq.Items.Count != 8 ||
+            _speaker.Items.Count != 8 || _speaker.SelectedIndex != 0 || _stop.Enabled)
             throw new InvalidOperationException("Native DSP panel mounted an invalid initial control state.");
     }
 }

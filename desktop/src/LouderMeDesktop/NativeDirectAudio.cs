@@ -15,34 +15,79 @@ internal static class NativeDirectAudio
     internal static readonly int[] Levels = [100, 150, 200, 250, 275, 300];
     internal static readonly int[] Bands = [60, 150, 400, 1000, 2500, 6000, 12000];
     internal readonly record struct Prepared(byte[] Pcm, double Ratio, double Peak, int Frames);
-    internal readonly record struct Result(double Ratio, double Peak, int Frames);
-
-    internal static Prepared Prepare(WaveFormat mix, int boost, int? eqBand, CancellationToken token = default)
+    internal readonly record struct Result(double Ratio, double Peak, int Frames, string Speakers);
+    internal sealed record SpeakerChoice(int Bit, string Name)
     {
-        token.ThrowIfCancellationRequested();
+        public override string ToString() => Name;
+    }
+
+    internal static readonly SpeakerChoice[] SpeakerChoices = [
+        new(0, "All full-range speakers"), new(0x1, "Front left"), new(0x2, "Front right"),
+        new(0x4, "Front center / mono"), new(0x10, "Back left"), new(0x20, "Back right"),
+        new(0x200, "Side left"), new(0x400, "Side right")
+    ];
+
+    // Only the standard named speaker masks we can prove. LFE is
+    // deliberately silent: these tests cover full-range EQ and gain,
+    // not physical subwoofer response or the device's bass management.
+    internal static (int Mask, bool[] Active, string Description) ResolveSpeakers(WaveFormat mix, int speaker)
+    {
+        if (!PcmFormatAdapter.IsSupported(mix) || mix.Channels is not (1 or 2 or 6 or 8))
+            throw new NotSupportedException("Native direct playback requires supported mono, stereo, 5.1 or 7.1 PCM.");
+        int mask = mix.Channels switch
+        {
+            1 => 0x4, 2 => 0x3,
+            _ => (mix as WaveFormatExtensible)?.ChannelMask ?? 0
+        };
+        if ((mix.Channels == 6 && mask is not (0x3f or 0x60f)) ||
+            (mix.Channels == 8 && mask != 0x63f))
+            throw new NotSupportedException("Native surround test requires an explicit standard 5.1/7.1 layout.");
+        if (!SpeakerChoices.Any(x => x.Bit == speaker) || (speaker != 0 && (mask & speaker) == 0))
+            throw new NotSupportedException("The requested speaker is not in this Windows mixer layout. Choose an available speaker or all full-range speakers.");
+        bool[] active = new bool[mix.Channels];
+        var names = new List<string>();
+        for (int lane = 0, remaining = mask; lane < active.Length; lane++)
+        {
+            int bit = remaining & -remaining;
+            remaining &= remaining - 1;
+            active[lane] = bit != 0x8 && (speaker == 0 || speaker == bit);
+            if (active[lane]) names.Add(SpeakerChoices.Single(x => x.Bit == bit).Name);
+        }
+        if (!active.Any(x => x)) throw new NotSupportedException("No eligible full-range speaker selected.");
+        string layout = mix.Channels switch { 1 => "mono", 2 => "stereo", 6 => "5.1", _ => "7.1" };
+        return (mask, active, layout + " · " + string.Join(", ", names));
+    }
+
+    private static int RequireFrequency(WaveFormat mix, int boost, int? eqBand)
+    {
         if (!Levels.Contains(boost) || (eqBand.HasValue && !Bands.Contains(eqBand.Value)))
             throw new ArgumentException("Unsupported native direct gain or EQ band.");
-        if (!PcmFormatAdapter.IsSupported(mix) || mix.Channels is < 1 or > 2)
-            throw new NotSupportedException("Native direct playback requires supported mono/stereo PCM.");
-        int rate = mix.SampleRate, channels = mix.Channels, hz = eqBand ?? 440;
-        if (hz >= rate * 0.45)
+        int hz = eqBand ?? 440;
+        if (hz >= mix.SampleRate * 0.45)
             throw new NotSupportedException("This band exceeds the selected output sample rate.");
+        return hz;
+    }
+
+    internal static Prepared Prepare(WaveFormat mix, int boost, int? eqBand, CancellationToken token = default,
+        int speaker = 0)
+    {
+        token.ThrowIfCancellationRequested();
+        var layout = ResolveSpeakers(mix, speaker);
+        int rate = mix.SampleRate, channels = mix.Channels, hz = RequireFrequency(mix, boost, eqBand);
         int toneFrames = rate * 2, pad = rate / 4, phaseFrames = toneFrames + 2 * pad;
         int frameBytes = channels * sizeof(float);
-        var floatMix = WaveFormat.CreateIeeeFloatWaveFormat(rate, channels);
+        WaveFormat floatMix = channels <= 2 ? WaveFormat.CreateIeeeFloatWaveFormat(rate, channels) :
+            new WaveFormatExtensible(rate, 32, channels, true, 32, layout.Mask);
+        // Keep a single bounded final buffer (5 s, at most 30.72 MB).
+        // A 192 kHz 7.1 float phase is >4 MiB; never pass that whole
+        // phase to the converter or allocate several whole-phase copies.
+        var all = new byte[checked(phaseFrames * 2 * mix.BlockAlign)];
+        const int packetFrames = 4096;
+        var pcm = new byte[packetFrames * frameBytes];
+        var decoded = new byte[pcm.Length];
 
-        (byte[] Pcm, double[] Rms, double Peak) Phase(int gain, int? cut)
+        (double[] Rms, double Peak) Phase(int gain, int? cut, int phase)
         {
-            var pcm = new byte[checked(phaseFrames * frameBytes)];
-            int ramp = Math.Max(1, rate / 50);
-            for (int i = 0; i < toneFrames; i++)
-            {
-                if ((i & 4095) == 0) token.ThrowIfCancellationRequested();
-                double envelope = Math.Min(1.0, Math.Min(i, toneFrames - 1 - i) / (double)ramp);
-                float v = (float)(0.025 * envelope * Math.Sin(2 * Math.PI * hz * i / rate));
-                for (int ch = 0; ch < channels; ch++)
-                    BinaryPrimitives.WriteSingleLittleEndian(pcm.AsSpan((pad + i) * frameBytes + ch * 4), v);
-            }
             using var dsp = new NativeDsp(rate, channels, gain);
             if (cut.HasValue)
             {
@@ -50,60 +95,87 @@ internal static class NativeDirectAudio
                 gains[Array.IndexOf(Bands, cut.Value)] = -4;
                 dsp.ConfigureEqualizer(true, gains);
             }
-            token.ThrowIfCancellationRequested();
-            dsp.Process(pcm, pcm.Length, channels);
-            token.ThrowIfCancellationRequested();
-            // Each supported phase fits within 4 MiB; the combined 192 kHz stereo A/B does not.
-            for (int i = 0; i < pcm.Length; i += sizeof(float))
-            {
-                float v = BinaryPrimitives.ReadSingleLittleEndian(pcm.AsSpan(i));
-                if (!float.IsFinite(v) || Math.Abs(v) > 0.10f)
-                    throw new InvalidDataException("Native PCM exceeded the quiet test peak ceiling before encoding.");
-            }
-            byte[] encoded = new PcmFormatAdapter(floatMix, mix).Encode(pcm, pcm.Length);
-            if (encoded.LongLength != (long)phaseFrames * mix.BlockAlign)
-                throw new InvalidDataException("Native output lost PCM frame alignment.");
-            pcm = new PcmFormatAdapter(mix, floatMix).Decode(encoded, encoded.Length);
+            var encoder = new PcmFormatAdapter(floatMix, mix);
+            var decoder = new PcmFormatAdapter(mix, floatMix);
+            var encoded = new byte[encoder.RequiredOutputCapacity(packetFrames)];
+            int ramp = Math.Max(1, rate / 50);
             double peak = 0;
             var energy = new double[channels];
-            int count = 0;
-            for (int f = 0; f < phaseFrames; f++)
-            for (int ch = 0; ch < channels; ch++)
+            int measured = 0;
+            for (int offset = 0; offset < phaseFrames;)
             {
-                if ((f & 4095) == 0) token.ThrowIfCancellationRequested();
-                float v = BinaryPrimitives.ReadSingleLittleEndian(pcm.AsSpan(f * frameBytes + ch * 4));
-                if (!float.IsFinite(v) || Math.Abs(v) > 0.10f)
-                    throw new InvalidDataException("Native direct PCM exceeded the quiet test peak ceiling.");
-                peak = Math.Max(peak, Math.Abs(v));
-                if (f >= pad + rate / 2 && f < pad + rate * 3 / 2)
+                token.ThrowIfCancellationRequested();
+                int count = Math.Min(packetFrames, phaseFrames - offset);
+                int bytes = count * frameBytes;
+                for (int f = 0; f < count; f++)
                 {
-                    energy[ch] += (double)v * v;
-                    if (ch == 0) count++;
+                    int i = offset + f - pad;
+                    float v = 0;
+                    if (i >= 0 && i < toneFrames)
+                    {
+                        double envelope = Math.Min(1.0, Math.Min(i, toneFrames - 1 - i) / (double)ramp);
+                        v = (float)(0.025 * envelope * Math.Sin(2 * Math.PI * hz * i / rate));
+                    }
+                    for (int ch = 0; ch < channels; ch++)
+                        BinaryPrimitives.WriteSingleLittleEndian(pcm.AsSpan((f * channels + ch) * 4),
+                            layout.Active[ch] ? v : 0f);
                 }
+                dsp.Process(pcm, bytes, channels);
+                token.ThrowIfCancellationRequested();
+                for (int at = 0; at < bytes; at += sizeof(float))
+                {
+                    float v = BinaryPrimitives.ReadSingleLittleEndian(pcm.AsSpan(at));
+                    if (!float.IsFinite(v) || Math.Abs(v) > 0.10f)
+                        throw new InvalidDataException("Native PCM exceeded quiet peak before encoding.");
+                }
+                int written = encoder.EncodeInto(pcm, bytes, encoded);
+                if (written != count * mix.BlockAlign ||
+                    decoder.DecodeInto(encoded, written, decoded) != bytes)
+                    throw new InvalidDataException("Native output lost PCM frame alignment.");
+                encoded.AsSpan(0, written).CopyTo(all.AsSpan((phase * phaseFrames + offset) * mix.BlockAlign));
+                for (int f = 0; f < count; f++)
+                {
+                    bool measure = offset + f >= pad + rate / 2 && offset + f < pad + rate * 3 / 2;
+                    if (measure) measured++;
+                    for (int ch = 0; ch < channels; ch++)
+                    {
+                        float v = BinaryPrimitives.ReadSingleLittleEndian(decoded.AsSpan((f * channels + ch) * 4));
+                        if (!float.IsFinite(v) || Math.Abs(v) > 0.10f || (!layout.Active[ch] && v != 0f))
+                            throw new InvalidDataException("Native direct PCM exceeded quiet peak or leaked into an inactive speaker.");
+                        peak = Math.Max(peak, Math.Abs(v));
+                        if (measure) energy[ch] += (double)v * v;
+                    }
+                }
+                offset += count;
             }
-            if (count != rate) throw new InvalidDataException("Native RMS window is incomplete.");
-            return (encoded, energy.Select(x => Math.Sqrt(x / count)).ToArray(), peak);
+            if (measured != rate) throw new InvalidDataException("Native RMS window is incomplete.");
+            return (energy.Select(x => Math.Sqrt(x / measured)).ToArray(), peak);
         }
 
-        var dry = Phase(100, null);
-        var wet = Phase(boost, eqBand);
-        double ratio = RequireComparison(dry.Rms, wet.Rms, boost, eqBand.HasValue);
-        var all = new byte[checked(dry.Pcm.Length + wet.Pcm.Length)];
-        dry.Pcm.CopyTo(all, 0);
-        wet.Pcm.CopyTo(all, dry.Pcm.Length);
+        var dry = Phase(100, null, 0);
+        var wet = Phase(boost, eqBand, 1);
+        double ratio = RequireComparison(dry.Rms, wet.Rms, boost, eqBand.HasValue, layout.Active);
         token.ThrowIfCancellationRequested();
         return new(all, ratio, Math.Max(dry.Peak, wet.Peak), phaseFrames * 2);
     }
 
-    // A valid aggregate can hide a silent or incorrectly amplified channel.
-    // Validate each encoded lane before submitting audio to Windows.
-    internal static double RequireComparison(double[] dry, double[] wet, int boost, bool cut)
+    // A valid aggregate can hide an incorrect speaker. Verify every active
+    // lane independently and require exact digital silence in all others.
+    internal static double RequireComparison(double[] dry, double[] wet, int boost, bool cut,
+        bool[]? active = null)
     {
-        if (dry.Length is < 1 or > 2 || dry.Length != wet.Length)
+        if (dry.Length is not (1 or 2 or 6 or 8) || dry.Length != wet.Length ||
+            (active is not null && (active.Length != dry.Length || !active.Any(x => x))))
             throw new InvalidDataException("Native comparison channel layout changed.");
         double expected = boost / 100.0 * (cut ? Math.Pow(10, -4.0 / 20) : 1);
-        foreach (int ch in Enumerable.Range(0, dry.Length))
+        for (int ch = 0; ch < dry.Length; ch++)
         {
+            if (active is not null && !active[ch])
+            {
+                if (dry[ch] != 0 || wet[ch] != 0)
+                    throw new InvalidDataException("Inactive native speaker contains signal.");
+                continue;
+            }
             double reference = dry[ch], ratio = wet[ch] / reference;
             if (!double.IsFinite(reference) || Math.Abs(reference - 0.025 / Math.Sqrt(2)) > 0.001 ||
                 !double.IsFinite(ratio) || Math.Abs(ratio - expected) > (cut ? 0.13 * expected : 0.03))
@@ -143,7 +215,7 @@ internal static class NativeDirectAudio
     // name and sends a decision; no COM object crosses threads. There is
     // no audio initialization, DSP preparation or APO pin before approval.
     internal static Result Play(NativeRouteEndpoint selected, int boost, int? eqBand,
-        DirectPlaybackConsent consent, CancellationToken token)
+        DirectPlaybackConsent consent, CancellationToken token, int speaker = 0)
     {
         token.ThrowIfCancellationRequested();
         if (!selected.IsOutputCandidate)
@@ -162,7 +234,11 @@ internal static class NativeDirectAudio
             RequireSelectedOutput([new(output.ID, output.FriendlyName, OwnedVirtualEndpoint.Inspect(output))],
                 outputId, selected);
         }
-        consent.AwaitApproval(output.FriendlyName, VerifySelected, token);
+        var mix = output.AudioClient.MixFormat;
+        var selectedSpeakers = ResolveSpeakers(mix, speaker);
+        _ = RequireFrequency(mix, boost, eqBand);
+        consent.AwaitApproval(output.FriendlyName + "\n" + selectedSpeakers.Description,
+            VerifySelected, token);
         // Only after explicit approval, confirm and pin the existing
         // managed route. Never modify it or stack another gain/EQ engine.
         var legacy = new EqualizerApoEngine();
@@ -173,8 +249,7 @@ internal static class NativeDirectAudio
             legacy.RequireNativeNeutralRoute();
         }
         Verify();
-        var mix = output.AudioClient.MixFormat;
-        var prepared = Prepare(mix, boost, eqBand, token);
+        var prepared = Prepare(mix, boost, eqBand, token, speaker);
         Verify();
         using var reader = new RawSourceWaveStream(new MemoryStream(prepared.Pcm, writable: false), mix);
         var completion = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -221,7 +296,7 @@ internal static class NativeDirectAudio
             finally { playback.PlaybackStopped -= onStopped; }
         }
         Verify();
-        return new(prepared.Ratio, prepared.Peak, consumedFrames);
+        return new(prepared.Ratio, prepared.Peak, consumedFrames, selectedSpeakers.Description);
     }
 
     internal static void RunSelfTests()
@@ -300,6 +375,49 @@ internal static class NativeDirectAudio
                 Math.Abs(a.Ratio - 3) > 0.03 || a.Peak > 0.10)
                 throw new InvalidDataException("192 kHz stereo A/B phase regression.");
         }
+        // Actual encoded PCM fixtures for standard surround maps. Check
+        // individual lane selection with an independent signed PCM32 reader.
+        foreach (var (channels, mask) in new[] { (6, 0x3f), (6, 0x60f), (8, 0x63f) })
+        {
+            var mix = new WaveFormatExtensible(48000, 32, channels, false, 32, mask);
+            var all = Prepare(mix, 275, null);
+            var expectedAll = ResolveSpeakers(mix, 0);
+            if (expectedAll.Active.Count(x => x) != channels - 1 || expectedAll.Active[3] ||
+                Math.Abs(all.Ratio - 2.75) > 0.03)
+                throw new InvalidDataException("Full-range surround A/B failed.");
+            for (int lane = 0, remaining = mask; lane < channels; lane++)
+            {
+                int bit = remaining & -remaining; remaining &= remaining - 1;
+                if (bit == 0x8) continue;
+                var selected = Prepare(mix, 100, 1000, speaker: bit);
+                if (selected.Ratio is < 0.56 or > 0.71 || selected.Peak > 0.10 ||
+                    selected.Pcm.LongLength != (long)selected.Frames * mix.BlockAlign)
+                    throw new InvalidDataException("Selected surround speaker EQ failed.");
+                for (int f = 0; f < selected.Frames; f++)
+                for (int ch = 0; ch < channels; ch++)
+                    if (ch != lane && BinaryPrimitives.ReadInt32LittleEndian(
+                        selected.Pcm.AsSpan((f * channels + ch) * 4)) != 0)
+                        throw new InvalidDataException("Independent PCM32 reader found unselected speaker signal.");
+            }
+        }
+        var highSurround = new WaveFormatExtensible(192000, 32, 8, true, 32, 0x63f);
+        var high = Prepare(highSurround, 300, null, speaker: 0x400);
+        if (high.Frames != 960000 || high.Pcm.LongLength != 30720000 ||
+            Math.Abs(high.Ratio - 3) > 0.03 || high.Peak > 0.10)
+            throw new InvalidDataException("High-rate surround packetized preparation failed.");
+        foreach (var (mix, speaker) in new (WaveFormat, int)[] {
+            (new WaveFormatExtensible(48000, 32, 6, true, 32, 0x60f), 0x10),
+            (new WaveFormatExtensible(48000, 32, 6, true, 32, 0x3f), 0x200),
+            (new WaveFormatExtensible(48000, 32, 6, true, 32, 0x3f), 0x8),
+            (new WaveFormatExtensible(48000, 32, 6, true, 32, 0x137), 0),
+            (WaveFormat.CreateIeeeFloatWaveFormat(48000, 1), 0x1)
+        })
+        {
+            try { _ = ResolveSpeakers(mix, speaker); }
+            catch (NotSupportedException) { continue; }
+            throw new InvalidDataException("Unavailable speaker or unsupported surround layout accepted.");
+        }
+        Console.WriteLine("PASS: direct 5.1 back/side and 7.1 speaker-specific C++ A/B, independent PCM32 inactive-lane silence, 192 kHz/8-channel packetized preparation; no physical device.");
         double reference = 0.025 / Math.Sqrt(2);
         RequireComparison([reference, reference], [reference * 2, reference * 2], 200, false);
         foreach (double[] invalid in new double[][] { [reference * 2, 0], [reference * 2, reference], [double.NaN, reference * 2] })
@@ -308,6 +426,12 @@ internal static class NativeDirectAudio
             catch (InvalidDataException) { continue; }
             throw new InvalidDataException("Incorrect or missing channel passed native comparison.");
         }
+        try
+        {
+            RequireComparison([reference, 0], [reference * 2, 0.001], 200, false, [true, false]);
+            throw new Exception("Inactive lane signal accepted.");
+        }
+        catch (InvalidDataException) { }
         if (RequireCompletedPlayback(768000, 768000, 8, true, null) != 96000)
             throw new InvalidDataException("Actual playback completion count incorrect.");
         foreach (var (read, expected, align, stopped, failure) in new (long, long, int, bool, Exception?)[] {

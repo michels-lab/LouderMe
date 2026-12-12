@@ -47,7 +47,10 @@ internal sealed class MainForm : Form
     private bool _startupProbeRecoveryBlocked;
     private bool ProbeBusy => _diagnosticRunning || _nativeDirectOpen || _startupProbeRecoveryBlocked ||
         _activeListeningProbe?.RestorationPending == true;
-    private bool AudioEditBlocked => ProbeBusy || _connectingEngine;
+    private bool InstallerHandoff => _updates.Session.InstallationHandoffActive;
+    private bool AudioEditBlocked => ProbeBusy || _connectingEngine || InstallerHandoff;
+    private readonly List<Control> _installationSensitiveControls = new();
+    private bool _handoffDisplayed;
     private string? _lastObservedOutputId;
     private long _lastObservedRouteRevision = -1;
     private readonly PlaybackVolumeIntent _volumeIntent = new();
@@ -122,6 +125,7 @@ internal sealed class MainForm : Form
             () => !_closingForProbe && !IsDisposed && !Disposing, CanInstallUpdate);
         BuildUi();
         LoadState();
+        _updates.Session.StateChanged += OnInstallationHandoffChanged;
         if (_startupProbeRecoveryNotice is not null)
         {
             _engineStatus.ForeColor = Gold;
@@ -197,6 +201,7 @@ internal sealed class MainForm : Form
         {
             _closingForProbe = true;
             _nativeCheckCancellation?.Cancel();
+            _updates.Session.StateChanged -= OnInstallationHandoffChanged;
             _updateController?.Close();
             if (_activeListeningProbe is { } probe)
             {
@@ -809,6 +814,7 @@ internal sealed class MainForm : Form
         var getEngine = Button("Install Equalizer APO", Gold);
         getEngine.Click += (_, _) =>
         {
+            if (InstallerHandoff) return;
             Process.Start(new ProcessStartInfo
             {
                 FileName = "https://sourceforge.net/projects/equalizerapo/files/1.4.2/",
@@ -840,7 +846,7 @@ internal sealed class MainForm : Form
         var refresh = Button("Refresh engine", Cyan);
         refresh.Click += (_, _) =>
         {
-            if (_diagnosticRunning || _connectingEngine) return;
+            if (_diagnosticRunning || _connectingEngine || InstallerHandoff) return;
             if (_startupProbeRecoveryBlocked)
             {
                 try
@@ -882,6 +888,7 @@ internal sealed class MainForm : Form
         actions.Controls.Add(getEngine);
         actions.Controls.Add(configure);
         actions.Controls.Add(refresh);
+        _installationSensitiveControls.AddRange([getEngine, configure, refresh]);
         // Store has its own engine. Never offer an APO installer or
         // privileged APO configuration from a packaged build.
         var storePackage = StorePackageContext.IsPackaged;
@@ -911,6 +918,7 @@ internal sealed class MainForm : Form
         _nativeRouteLabAction.Visible = storePackage;
         _nativeRouteLabAction.Click += (_, _) =>
         {
+            if (AudioEditBlocked) return;
             // Separate, explicitly consented lab panel with its own
             // selected devices, native process and always-available Stop.
             using var form = new NativeRouteLabForm();
@@ -1192,6 +1200,7 @@ internal sealed class MainForm : Form
         backupActions.Controls.Add(export);
         backupActions.Controls.Add(import);
         backupActions.Controls.Add(repair);
+        _installationSensitiveControls.AddRange([export, import, repair]);
         card.ClientSizeChanged += (_, _) =>
             backupActions.MaximumSize = new Size(
                 Math.Max(210, card.ClientSize.Width - card.Padding.Horizontal - 22), 0);
@@ -1693,7 +1702,7 @@ internal sealed class MainForm : Form
             StartupRegistrationState.Absent or StartupRegistrationState.Packaged => CheckState.Unchecked,
             _ => CheckState.Indeterminate
         };
-        _startWithWindows.Enabled = !DeveloperMode.Enabled &&
+        _startWithWindows.Enabled = !InstallerHandoff && !DeveloperMode.Enabled &&
             (_startupRegistration.State is StartupRegistrationState.Current or StartupRegistrationState.Absent
                 or StartupRegistrationState.Other);
         _startupRegistrationInfo.Text = _startupRegistration.State switch
@@ -1708,7 +1717,7 @@ internal sealed class MainForm : Form
 
     private void ChangeStartupRegistration()
     {
-        if (_loading || !_startWithWindows.Enabled) return;
+        if (_loading || InstallerHandoff || !_startWithWindows.Enabled) return;
         var expected = _startupRegistration;
         if (StartupManager.ReadRegistration() != expected)
         {
@@ -1722,6 +1731,11 @@ internal sealed class MainForm : Form
                 "Another command is registered under LouderMe for Windows sign-in. Replace that registration with this copy? No files or audio settings will be changed.",
                 "Transfer startup registration?", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
                 MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+        {
+            RefreshStartupRegistration();
+            return;
+        }
+        if (InstallerHandoff)
         {
             RefreshStartupRegistration();
             return;
@@ -2216,22 +2230,46 @@ internal sealed class MainForm : Form
         }
     }
 
+    private void OnInstallationHandoffChanged()
+    {
+        if (IsDisposed || Disposing || _closingForProbe) return;
+        bool active = InstallerHandoff;
+        if (_handoffDisplayed == active) return;
+        _handoffDisplayed = active;
+        foreach (var control in _installationSensitiveControls)
+            control.Enabled = !active;
+        _nativeDirectAction.Enabled = !active;
+        _nativeRouteLabAction.Enabled = !active;
+        _nativeRouteCheckAction.Enabled = !active && _nativeCheckCancellation is null;
+        if (active)
+        {
+            _startWithWindows.Enabled = false;
+            _lastAudioTestEvidence = null;
+            _startupRegistrationInfo.Text = "Installer handoff · restart LouderMe before editing startup.";
+        }
+        else RefreshStartupRegistration();
+        RefreshEngineStatus();
+    }
+
     private void RefreshEngineStatusCore()
     {
         _outputPicker.Enabled = !AudioEditBlocked;
         _followDefaultOutput.Enabled = !AudioEditBlocked;
+        if (InstallerHandoff)
+        {
+            _connectEngineAction.Enabled = false;
+            _audioPathTestAction.Enabled = false;
+            SetEffectControlsEnabled(false);
+            _engineStatus.ForeColor = Gold;
+            _engineStatus.Text = "INSTALLER HANDOFF · Audio settings, tests and startup edits are paused until restart. " +
+                "Device volume and mute remain available.";
+            return;
+        }
         if (StorePackageContext.IsPackaged)
         {
             _connectEngineAction.Enabled = false;
             _audioPathTestAction.Enabled = false;
-            _boostEnabled.Enabled = false;
-            _boost.Enabled = false;
-            if (_boostQuickActions is not null) _boostQuickActions.Enabled = false;
-            _eqEnabled.Enabled = false;
-            _preset.Enabled = false;
-            _eqWave.Enabled = false;
-            foreach (var band in _eqBands)
-                if (band is not null) band.Enabled = false;
+            SetEffectControlsEnabled(false);
             _engineStatus.ForeColor = Gold;
             _engineStatus.Text =
                 "NATIVE ROUTE NOT CONNECTED · Boost/EQ is disabled in this Store MSIX " +
@@ -2248,14 +2286,7 @@ internal sealed class MainForm : Form
         // A listening test must not allow slider edits to change the saved
         // settings or regenerate the APO file before it has been restored.
         var controlsEnabled = status.Installed && !AudioEditBlocked;
-        _boostEnabled.Enabled = controlsEnabled;
-        _boost.Enabled = controlsEnabled;
-        if (_boostQuickActions is not null) _boostQuickActions.Enabled = controlsEnabled;
-        _eqEnabled.Enabled = controlsEnabled;
-        _preset.Enabled = controlsEnabled;
-        _eqWave.Enabled = controlsEnabled;
-        foreach (var band in _eqBands)
-            if (band is not null) band.Enabled = controlsEnabled;
+        SetEffectControlsEnabled(controlsEnabled);
 
         if ((_startupProbeRecoveryBlocked || _activeListeningProbe?.RestorationPending == true) && !_diagnosticRunning)
         {
@@ -2292,6 +2323,18 @@ internal sealed class MainForm : Form
             "in Configurator, check Windows audio enhancements and restart if requested.";
     }
 
+    private void SetEffectControlsEnabled(bool enabled)
+    {
+        _boostEnabled.Enabled = enabled;
+        _boost.Enabled = enabled;
+        if (_boostQuickActions is not null) _boostQuickActions.Enabled = enabled;
+        _eqEnabled.Enabled = enabled;
+        _preset.Enabled = enabled;
+        _eqWave.Enabled = enabled;
+        foreach (var band in _eqBands)
+            if (band is not null) band.Enabled = enabled;
+    }
+
     private void UpdateEqValueLabels()
     {
         for (var i = 0; i < _eqBands.Length; i++)
@@ -2300,6 +2343,7 @@ internal sealed class MainForm : Form
 
     private bool CanInstallUpdate() =>
         !_closingForProbe && !IsDisposed && !Disposing && !AudioEditBlocked &&
+        _nativeCheckCancellation is null &&
         !_boostApplyPending && !_eqApplyPending && !_volumeIntent.Active && !_volume.Capture &&
         !_boost.Capture && !_eqWave.IsDragging;
 

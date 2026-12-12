@@ -147,14 +147,19 @@ class WindowsShippingBinaryProvenanceTests(unittest.TestCase):
             self.verify()
 
     def test_both_windows_workflows_gate_exact_final_identity(self):
+        shared = (ROOT / "desktop/tools/check_windows_installed_acceptance.ps1").read_text()
+        self.assertIn("verify_windows_shipping_provenance.py", shared)
+        self.assertIn("--installed-exe $installedExe", shared)
+        self.assertIn("--source-sha $env:GITHUB_SHA", shared)
+        self.assertIn("visual-windows/shipping-provenance.json", shared)
         for name in ("build-louderme-desktop.yml", "release-louderme-desktop.yml"):
             body = (ROOT / ".github/workflows" / name).read_text()
             with self.subTest(workflow=name):
-                self.assertIn("verify_windows_shipping_provenance.py", body)
                 self.assertIn("test_windows_shipping_provenance.py", body)
-                self.assertIn("--installed-exe $installedExe", body)
-                self.assertIn("--source-sha $env:GITHUB_SHA", body)
-                self.assertIn("visual-windows/shipping-provenance.json", body)
+                self.assertEqual(body.count("check_windows_installed_acceptance.ps1 -Phase Validate"), 1)
+                self.assertEqual(body.count("check_windows_installed_acceptance.ps1 -Phase Uninstall"), 1)
+                self.assertLess(body.index("check_windows_installed_acceptance.ps1 -Phase Validate"),
+                                body.index("check_windows_installed_acceptance.ps1 -Phase Uninstall"))
 
 
 if __name__ == "__main__":

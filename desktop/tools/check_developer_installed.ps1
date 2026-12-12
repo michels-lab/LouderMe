@@ -4,6 +4,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'WindowsQaProcess.ps1')
 $installedExe = [IO.Path]::GetFullPath($ExePath)
 if (-not (Test-Path -LiteralPath $installedExe -PathType Leaf)) {
     throw 'Installed LouderMe executable not found.'
@@ -23,13 +24,6 @@ foreach ($dir in $directories) {
 }
 # Run only rejected entry points; never launch the retired UI or touch its data.
 foreach ($flag in @('--developer', '--check-developer-contract', '--developer-smoke-test', '--DEVELOPER')) {
-    $process = Start-Process -FilePath $installedExe -ArgumentList $flag -PassThru
-    if (-not $process.WaitForExit(10000)) {
-        Stop-Process -Id $process.Id -Force
-        throw "Retired entry point failed to exit: $flag"
-    }
-    if ($process.ExitCode -ne 2) {
-        throw "Retired entry point returned unexpected status: $flag / $($process.ExitCode)"
-    }
+    Invoke-LouderMeQaProcess -Exe $installedExe -Arguments @($flag) -TimeoutSeconds 15 -ExpectedExitCode 2 -Label "retired entry point $flag"
 }
 Write-Host 'PASS: no retired shortcut; retired launch arguments rejected by installed product.'

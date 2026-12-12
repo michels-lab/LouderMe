@@ -451,10 +451,10 @@ internal sealed class NativeRouteSession : IAsyncDisposable
                     receipt, _pendingReceiptId, epoch, SessionEpoch,
                     ReferenceEquals(_process, child)))
                 return;
-            // QUEUED means stdin was parsed, not native callback application.
+            // QUEUED means stdin was parsed, not actual render-reader submission.
             var pending = _pendingReceipt;
             _pendingReceipt = null;
-            if (receipt.Kind == NativeControlReceiptKind.Applied)
+            if (receipt.Kind == NativeControlReceiptKind.Submitted)
                 pending.TrySetResult(true);
             else
                 pending.TrySetException(new IOException(
@@ -549,7 +549,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
             throw new InvalidOperationException("Exact bounded native line rejected.");
         foreach (string malformed in new[] {
             new string('a', MaximumPipeLineChars + 1) + "\n",
-            "NATIVE_CONTROL_APPLIED id=17", "NATIVE_PCM_TRANSPORT_RECEIPT queued=1"
+            "NATIVE_CONTROL_SUBMITTED id=17", "NATIVE_PCM_TRANSPORT_RECEIPT queued=1"
         })
         {
             lines.Clear();
@@ -669,7 +669,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
                     new AggregateException(ex, stopError));
             }
             throw new IOException(
-                "Native DSP did not confirm processed PCM for this session.",
+                "Native DSP did not confirm submitted PCM for this session.",
                 ex);
         }
         finally
@@ -702,7 +702,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
             _shutdownUnconfirmed = true;
             Volatile.Write(ref _readyEqMask, 0);
             Interlocked.Increment(ref _sessionEpoch);
-            FailPendingReceipt(new IOException("Native route stopped before processed PCM confirmation."));
+            FailPendingReceipt(new IOException("Native route stopped before submitted PCM confirmation."));
             try
             {
                 LastStopOutcome = await OwnedBridgeShutdown.StopAsync(

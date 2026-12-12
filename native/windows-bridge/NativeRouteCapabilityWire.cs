@@ -4,7 +4,7 @@ namespace LouderMeAudioBridge;
 // The mask comes from the actual loaded native DSP, not guessed UI settings.
 internal static class NativeRouteCapabilityWire
 {
-    private const string Prefix = "NATIVE_PCM_ROUTE_STARTED protocol=3 eqMask=";
+    private const string Prefix = "NATIVE_PCM_ROUTE_STARTED protocol=4 eqMask=";
 
     internal static bool IsValidMask(uint mask) => mask is 0x1f or 0x3f or 0x7f;
     internal static bool BandAvailable(uint mask, int band) =>
@@ -49,12 +49,13 @@ internal static class NativeRouteCapabilityWire
             }
         }
         foreach (var invalid in new[] { "NATIVE_PCM_ROUTE_STARTED", "NATIVE_PCM_ROUTE_STARTED protocol=2",
+            "NATIVE_PCM_ROUTE_STARTED protocol=3 eqMask=7F",
             Prefix, Prefix + "00", Prefix + "FF", Prefix + "1E", Prefix + "1f", Prefix + "7F extra" })
             if (TryParseReady(invalid, out _))
                 throw new InvalidOperationException("Invalid/stale native bridge capability accepted.");
         if (Supports(0, new float[7]) || BandAvailable(0x7f, 7) ||
             Supports(0x7f, [0,0,0,0,0,0,float.NaN]))
             throw new InvalidOperationException("Untrusted native EQ capability enabled a control.");
-        Console.WriteLine("PASS: shared native protocol-3 capability handshake, exact band admission and stale/invalid bridge rejection.");
+        Console.WriteLine("PASS: shared native protocol-4 capability handshake, exact band admission and stale/invalid bridge rejection.");
     }
 }

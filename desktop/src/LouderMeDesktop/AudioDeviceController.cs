@@ -1,4 +1,5 @@
 using NAudio.CoreAudioApi;
+using LouderMeAudioBridge;
 
 namespace LouderMeDesktop;
 
@@ -49,12 +50,9 @@ internal sealed class AudioDeviceController : IDisposable
     internal IReadOnlyList<PlaybackOutputChoice> DiscoverOutputs()
     {
         var result = new List<PlaybackOutputChoice>();
-        foreach (var endpoint in _enumerator.EnumerateAudioEndPoints(
-            DataFlow.Render, DeviceState.Active))
-        {
-            try { result.Add(new PlaybackOutputChoice(endpoint.ID, endpoint.FriendlyName)); }
-            finally { endpoint.Dispose(); }
-        }
+        using var snapshot = RenderEndpointSnapshot.ReadActive(_enumerator);
+        foreach (var endpoint in snapshot.Items)
+            result.Add(new PlaybackOutputChoice(endpoint.ID, endpoint.FriendlyName));
         return result.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(x => x.Id, StringComparer.Ordinal).ToArray();
     }

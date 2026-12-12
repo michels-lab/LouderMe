@@ -119,6 +119,7 @@ internal static class Program
                 RoutePreflight.RunSelfTests();
                 RouteFormatEpoch.RunSelfTests();
                 EndpointMixFormat.RunSelfTests();
+                RenderEndpointSnapshot.RunSelfTests();
                 DefaultRenderRouteFence.RunSelfTests();
                 RouteContinuityGuard.RunSelfTests();
                 CaptureStopReceipt.RunSelfTests();
@@ -173,7 +174,7 @@ internal static class Program
                 var identity = new StringBuilder();
                 foreach (var role in new[] { Role.Console, Role.Multimedia, Role.Communications })
                 {
-                    var endpoint = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, role);
+                    using var endpoint = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, role);
                     if (endpoint is null || endpoint.State != DeviceState.Active ||
                         string.IsNullOrWhiteSpace(endpoint.ID))
                         throw new InvalidOperationException(
@@ -185,7 +186,8 @@ internal static class Program
                 Console.WriteLine($"DEFAULT_RENDER_SHA256={Convert.ToHexString(hash).ToLowerInvariant()}");
                 return 0;
             }
-            var devices = enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active);
+            using var endpointSnapshot = RenderEndpointSnapshot.ReadActive(enumerator);
+            var devices = endpointSnapshot.Items;
             if (args.Contains("--resolve-owned-lab-endpoint"))
             {
                 if (args.Length != 2 || args[0] != "--resolve-owned-lab-endpoint" ||

@@ -15,18 +15,48 @@ internal sealed class RenderProgressWatchdog
     private long _lastSampleTicks = -1;
     private long _lastEnqueuedFrames;
     private long _lastConsumedFrames;
-    private long _cohortSinceTicks = -1;
-    private long _cohortTargetConsumed;
     private long _lastQueueResets;
-    private int _cohortWindowSeconds;
+    private int _sampleRate;
     private const int TailStallWindowSeconds = 10;
+    private readonly ProgressWindow _cohort = new();
+    private readonly ProgressWindow _liveness = new();
+
+    // Two obligations: deliver the retained FIFO cohort and prove
+    // meaningful submitted PCM progress while the queue is nonempty.
+    // Discarding old frames can renew the former, not the latter.
+    private sealed class ProgressWindow
+    {
+        private long _since = -1, _target;
+        private int _seconds;
+
+        internal bool Observe(long now, long submitted, long retained,
+            bool substantial, bool discardCohort, long maximumTargetFrames)
+        {
+            if (retained == 0)
+            {
+                _since = -1;
+                return false;
+            }
+            if (_since < 0 || submitted >= _target || discardCohort)
+            {
+                _since = now;
+                _target = submitted + Math.Min(retained, maximumTargetFrames);
+                _seconds = substantial ? StallWindowSeconds : TailStallWindowSeconds;
+            }
+            else if (substantial)
+                _seconds = StallWindowSeconds;
+            return now - _since >= _seconds * (long)Stopwatch.Frequency;
+        }
+    }
 
     /// <summary>
     /// Follow an entire observed FIFO cohort, not just a nonzero read.
     /// A substantial cohort must be submitted within three seconds, a short
     /// tail within ten. A threshold dip cannot erase its deadline. A real
-    /// bounded queue reset explicitly discards the old cohort; a drained
-    /// queue starts no timer. No assertion of acoustic playback is made.
+    /// bounded queue reset explicitly discards the old cohort, but cannot
+    /// renew the separate render-liveness deadline. Liveness requires up
+    /// to 50 ms of real submitted PCM, never dropped or flushed frames.
+    /// An empty queue starts no timer. No acoustic claim is made.
     /// </summary>
     public bool Observe(
         long nowTicks,
@@ -50,28 +80,23 @@ internal sealed class RenderProgressWatchdog
             throw new InvalidDataException(
                 "Render-watchdog clock or PCM counters moved backward.");
 
-        bool substantial = bufferedFrames >= Math.Max(1, outputSampleRate / 20);
-        if (bufferedFrames == 0)
-            _cohortSinceTicks = -1;
-        else if (_cohortSinceTicks < 0 || consumedFrames >= _cohortTargetConsumed ||
-                 queueResets != _lastQueueResets)
-        {
-            // This target fits inside the validated enqueued frame count.
-            // New writes cannot move the target and microscopic reads do
-            // not renew it. After explicit flush, observe the new cohort.
-            _cohortSinceTicks = nowTicks;
-            _cohortTargetConsumed = consumedFrames + bufferedFrames;
-            _cohortWindowSeconds = substantial ? StallWindowSeconds : TailStallWindowSeconds;
-        }
-        else if (substantial)
-            _cohortWindowSeconds = StallWindowSeconds; // latch until actual completion/reset
+        if (_sampleRate != 0 && _sampleRate != outputSampleRate)
+            throw new InvalidDataException("Render-watchdog sample rate changed within the same route.");
+        _sampleRate = outputSampleRate;
+        long meaningfulFrames = Math.Max(1, outputSampleRate / 20);
+        bool substantial = bufferedFrames >= meaningfulFrames;
+        // Both targets fit inside validated enqueued accounting. Observe
+        // BOTH windows on every call, even if the first one has expired.
+        bool cohortStalled = _cohort.Observe(nowTicks, consumedFrames, bufferedFrames,
+            substantial, queueResets != _lastQueueResets, long.MaxValue);
+        bool renderStalled = _liveness.Observe(nowTicks, consumedFrames, bufferedFrames,
+            substantial, discardCohort: false, maximumTargetFrames: meaningfulFrames);
 
         _lastSampleTicks = nowTicks;
         _lastEnqueuedFrames = enqueuedFrames;
         _lastConsumedFrames = consumedFrames;
         _lastQueueResets = queueResets;
-        return _cohortSinceTicks >= 0 &&
-            nowTicks - _cohortSinceTicks >= _cohortWindowSeconds * (long)Stopwatch.Frequency;
+        return cohortStalled || renderStalled;
     }
 
     public static void RunSelfTests()
@@ -146,14 +171,40 @@ internal sealed class RenderProgressWatchdog
         for (int i = 0; i < 80; i++)
             Require(!tiny.Observe(At(i * .25), i + 1, i, 1, 48000),
                 "Completed one-frame cohorts falsely stalled.");
+        // A queue reset may discard a stranded cohort, but must NOT
+        // restart the renderer's independent actual-payload deadline.
+        // The old implementation allowed up to another three seconds
+        // after each flush even when zero PCM reached the render callback.
+        var frozenWithFlush = new RenderProgressWatchdog();
+        Require(!frozenWithFlush.Observe(At(0), 4800, 0, 4800, 48000), "Frozen flush start.");
+        Require(!frozenWithFlush.Observe(At(2.9), 9600, 0, 4800, 48000, 1), "Early frozen flush fault.");
+        Require(frozenWithFlush.Observe(At(3.01), 9600, 0, 4800, 48000, 1),
+            "Discarded frames renewed a frozen renderer's liveness deadline.");
+        var trickleWithFlush = new RenderProgressWatchdog();
+        Require(!trickleWithFlush.Observe(At(0), 4800, 0, 4800, 48000), "Trickle flush start.");
+        Require(!trickleWithFlush.Observe(At(1), 9601, 1, 4800, 48000, 1), "Early reset fault.");
+        Require(!trickleWithFlush.Observe(At(2.9), 14402, 2, 4800, 48000, 2), "Early second reset fault.");
+        Require(trickleWithFlush.Observe(At(3.01), 14403, 3, 4800, 48000, 2),
+            "Tiny payload reads plus repeated flushes concealed a stalled renderer.");
+        var shortFlush = new RenderProgressWatchdog();
+        Require(!shortFlush.Observe(At(0), 1200, 0, 1200, 48000), "Short flush start.");
+        Require(!shortFlush.Observe(At(9), 2400, 0, 1200, 48000, 1), "Early short flush fault.");
+        Require(shortFlush.Observe(At(10.01), 2400, 0, 1200, 48000, 1),
+            "Short stranded tail escaped via a reset.");
+        Require(!shortFlush.Observe(At(11), 2400, 1200, 0, 48000, 1),
+            "Actual idle queue retained stale liveness fault.");
+
+        // A real 50-ms submission legitimately completes the progress
+        // quota. Keep bounded cohort recovery possible when render works.
         var flushed = new RenderProgressWatchdog();
         Require(!flushed.Observe(At(0), 4800, 0, 4800, 48000), "Flush fixture start.");
-        Require(!flushed.Observe(At(2.9), 9600, 0, 4800, 48000, 1), "Bounded flush did not start a new cohort.");
-        Require(!flushed.Observe(At(5.89), 9600, 0, 4800, 48000, 1), "New cohort timed out early.");
-        Require(flushed.Observe(At(5.91), 9600, 0, 4800, 48000, 1), "New cohort escaped its deadline.");
+        Require(!flushed.Observe(At(2.9), 9600, 2400, 4800, 48000, 1),
+            "Real submitted progress and bounded flush did not renew both windows.");
+        Require(!flushed.Observe(At(5.89), 9600, 2400, 4800, 48000, 1), "New cohort timed out early.");
+        Require(flushed.Observe(At(5.91), 9600, 2400, 4800, 48000, 1), "New cohort escaped its deadline.");
         try
         {
-            flushed.Observe(At(6), 9600, 0, 4800, 48000, 0);
+            flushed.Observe(At(6), 9600, 2400, 4800, 48000, 0);
             throw new InvalidOperationException("Backward reset count accepted.");
         }
         catch (InvalidDataException) { }
@@ -189,9 +240,16 @@ internal sealed class RenderProgressWatchdog
         }
         catch (ArgumentOutOfRangeException) { }
 
+        try
+        {
+            guard.Observe(At(101), 9600, 4800, 0, 96000);
+            throw new InvalidOperationException("Same route changed its sample rate.");
+        }
+        catch (InvalidDataException) { }
+
         Console.WriteLine(
             "PASS: render-progress watchdog detects frozen physical payload reads, " +
             "accepts idle/healthy render, detects stranded FIFO cohorts, threshold jitter and trickle, " +
-            "tracks explicit queue resets and rejects invalid counters; device-free only.");
+            "rejects reset-masked zero/trickle progress and rate changes; permits real-progress recovery; device-free only.");
     }
 }

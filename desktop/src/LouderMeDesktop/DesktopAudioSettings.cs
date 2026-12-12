@@ -17,8 +17,8 @@ internal sealed class DesktopAudioSettings
     internal string? RecoveryNotice { get; set; }
     // Exact on-disk snapshot, not a portable field or an activation flag.
     internal string? PersistedRevision { get; set; }
-    // Repair previews bind ALL three generations, including a healthy
-    // primary whose backups are damaged. Ordinary edits remain primary-based.
+    // Explicit import/repair previews bind ALL three generations, even
+    // when the primary is healthy. Ordinary edits remain primary-based.
     internal string? RecoveryRevision { get; set; }
 }
 
@@ -85,6 +85,9 @@ internal static class DesktopSettingsStore
             ReadOnlyMemory<byte> json = bytes;
             if (bytes.AsSpan().StartsWith(new byte[] { 0xEF, 0xBB, 0xBF }))
                 json = json[3..];
+            // Reject malformed UTF-8 before any JSON string decoding can
+            // replace damaged bytes with a different endpoint/preset.
+            _ = new UTF8Encoding(false, true).GetCharCount(json.Span);
             using var doc = JsonDocument.Parse(json);
             if (doc.RootElement.ValueKind != JsonValueKind.Object)
                 return new(ReadState.Invalid, bytes);
@@ -111,7 +114,8 @@ internal static class DesktopSettingsStore
         }
         catch (FileNotFoundException) { return new(ReadState.Missing); }
         catch (DirectoryNotFoundException) { return new(ReadState.Missing); }
-        catch (JsonException) { return new(ReadState.Invalid, bytes); }
+        catch (Exception ex) when (ex is JsonException or DecoderFallbackException)
+        { return new(ReadState.Invalid, bytes); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
                                    or NotSupportedException)
         { return new(ReadState.Unavailable); }
@@ -307,6 +311,37 @@ internal static class DesktopSettingsStore
         return safe;
     }
 
+    // Capture the exact rollback history at the time the import is
+    // previewed. Ordinary edits intentionally use a primary-only revision;
+    // that narrower token must never authorize explicit replacement of
+    // recovery generations. No preference or recovery file is written here.
+    internal static DesktopAudioSettings InspectImportBase(DesktopAudioSettings displayed) =>
+        InspectImportBaseAtPath(SettingsPath, displayed);
+
+    internal static DesktopAudioSettings InspectImportBaseAtPath(string path, DesktopAudioSettings displayed)
+    {
+        ArgumentNullException.ThrowIfNull(displayed);
+        string target = Path.GetFullPath(path);
+        lock (Gate)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            using var writer = new FileStream(target + ".lock", FileMode.OpenOrCreate,
+                FileAccess.ReadWrite, FileShare.None);
+            var primary = ReadCandidate(target);
+            var latest = ReadCandidate(RecoveryPath(target, 1));
+            var older = ReadCandidate(RecoveryPath(target, 2));
+            RequireCurrent(displayed, primary, latest, older);
+            foreach (var candidate in new[] { primary, latest, older })
+                RequireWritableGeneration(candidate);
+            // Clone all displayed selections so a modal message pump cannot
+            // substitute a later UI object into the consented restore.
+            var snapshot = Normalize(displayed);
+            snapshot.PersistedRevision = SnapshotRevision(primary, latest, older);
+            snapshot.RecoveryRevision = AllGenerationsRevision(primary, latest, older);
+            return snapshot;
+        }
+    }
+
     // Import validation belongs inside the commit lock: a cooperating
     // ordinary APO apply must not run between the neutral check and save.
     internal static void SaveImported(DesktopAudioSettings settings, Func<bool> isNeutral) =>
@@ -315,8 +350,11 @@ internal static class DesktopSettingsStore
     internal static void SaveImportedAtPath(string path, DesktopAudioSettings settings, Func<bool> isNeutral)
     {
         ArgumentNullException.ThrowIfNull(isNeutral);
+        ArgumentNullException.ThrowIfNull(settings);
         if (settings.BoostEnabled || settings.EqualizerEnabled)
             throw new InvalidDataException("Imported audio effects must remain disabled.");
+        if (settings.RecoveryRevision is null)
+            throw new SettingsRevisionConflictException();
         SaveToPath(path, settings, requireRevision: true, beforeCommit: () =>
         {
             if (!isNeutral())
@@ -1024,7 +1062,7 @@ internal static class DesktopSettingsStore
                 throw new InvalidOperationException("Revision-aware recovery enabled processing.");
             // Import with current consent still creates rollback generations.
             var fresh = LoadFromPath(concurrent);
-            var accepted = PortableAudioPreferences.ForImport(next, fresh);
+            var accepted = PortableAudioPreferences.ForImport(next, InspectImportBaseAtPath(concurrent, fresh));
             byte[] beforeImport = File.ReadAllBytes(concurrent);
             byte[] beforeFirst = File.ReadAllBytes(RecoveryPath(concurrent, 1));
             byte[] beforeSecond = File.ReadAllBytes(RecoveryPath(concurrent, 2));
@@ -1063,6 +1101,83 @@ internal static class DesktopSettingsStore
                 LoadFromPath(concurrent).BoostEnabled || LoadFromPath(concurrent).EqualizerEnabled)
                 throw new InvalidOperationException("Revision-aware import failed.");
             Console.WriteLine("PASS: stale sequential writers, import/export revision, committed-only APO callback and recovery generation fence.");
+            // A valid primary does not authorize replacing a changed
+            // rollback history. Reproduce an import preview, a different
+            // writer's backup-only change, and the explicit confirmation.
+            string importPath = Path.Combine(root, "import-generation-consent", "desktop-settings.json");
+            SaveToPath(importPath, old);
+            SaveToPath(importPath, next);
+            SaveToPath(importPath, third);
+            var displayedImport = LoadFromPath(importPath);
+            var primaryOnly = PortableAudioPreferences.ForImport(old, displayedImport);
+            ExpectConflict(() => SaveImportedAtPath(importPath, primaryOnly, () => true));
+            string imp1 = RecoveryPath(importPath, 1), imp2 = RecoveryPath(importPath, 2);
+            byte[] importPrimary = File.ReadAllBytes(importPath);
+            byte[] importFirst = File.ReadAllBytes(imp1);
+            byte[] importOlder = File.ReadAllBytes(imp2);
+            var inspected = InspectImportBaseAtPath(importPath, displayedImport);
+            if (!File.ReadAllBytes(importPath).AsSpan().SequenceEqual(importPrimary) ||
+                !File.ReadAllBytes(imp1).AsSpan().SequenceEqual(importFirst) ||
+                !File.ReadAllBytes(imp2).AsSpan().SequenceEqual(importOlder))
+                throw new InvalidOperationException("Import preview changed the preference history.");
+            var consentedImport = PortableAudioPreferences.ForImport(old, inspected);
+            if (consentedImport.RecoveryRevision is null || consentedImport.BoostEnabled ||
+                consentedImport.EqualizerEnabled || consentedImport.OutputDeviceId != displayedImport.OutputDeviceId)
+                throw new InvalidOperationException("Import lost its rollback consent or revived effects.");
+            displayedImport.EqualizerGainsDb[0] = -9;
+            if (inspected.EqualizerGainsDb[0] == -9)
+                throw new InvalidOperationException("Import preview shares mutable EQ state.");
+            File.WriteAllBytes(imp2, importFirst);
+            int neutralChecks = 0;
+            ExpectConflict(() => SaveImportedAtPath(importPath, consentedImport, () =>
+            { neutralChecks++; return true; }));
+            if (neutralChecks != 0 || !File.ReadAllBytes(importPath).AsSpan().SequenceEqual(importPrimary) ||
+                !File.ReadAllBytes(imp1).AsSpan().SequenceEqual(importFirst) ||
+                !File.ReadAllBytes(imp2).AsSpan().SequenceEqual(importFirst))
+                throw new InvalidOperationException("Stale backup-only import modified history or reached audio gate.");
+            // Fresh preview binds current history; deletion after preview
+            // also invalidates consent, without automatically seeding it.
+            consentedImport = PortableAudioPreferences.ForImport(old,
+                InspectImportBaseAtPath(importPath, LoadFromPath(importPath)));
+            File.Delete(imp1);
+            ExpectConflict(() => SaveImportedAtPath(importPath, consentedImport, () => true));
+            if (File.Exists(imp1))
+                throw new InvalidOperationException("Stale import silently recreated a deleted backup.");
+            var freshDisplayed = LoadFromPath(importPath);
+            File.WriteAllText(imp2, "{\"FutureSchema\":2}");
+            bool incompatibleRejected = false;
+            try { _ = InspectImportBaseAtPath(importPath, freshDisplayed); }
+            catch (IOException) { incompatibleRejected = true; }
+            if (!incompatibleRejected || File.ReadAllText(imp2) != "{\"FutureSchema\":2}")
+                throw new InvalidOperationException("Import preview accepted or rewrote an incompatible backup.");
+            File.WriteAllBytes(imp2, importOlder);
+            var finalImport = PortableAudioPreferences.ForImport(old,
+                InspectImportBaseAtPath(importPath, LoadFromPath(importPath)));
+            SaveImportedAtPath(importPath, finalImport, () => true);
+            var finalState = LoadFromPath(importPath);
+            if (finalState.BoostEnabled || finalState.EqualizerEnabled ||
+                finalState.BoostPercent != old.BoostPercent || finalImport.RecoveryRevision is not null)
+                throw new InvalidOperationException("Fresh full-history import failed.");
+
+            // Invalid UTF-8 inside a known, otherwise valid JSON string is
+            // corruption, not an alternate physical endpoint identity.
+            string unicodePath = Path.Combine(root, "unicode", "desktop-settings.json");
+            SaveToPath(unicodePath, old);
+            byte[] validUtf8 = File.ReadAllBytes(unicodePath);
+            int endpointOffset = Encoding.UTF8.GetString(validUtf8).IndexOf("speaker-id", StringComparison.Ordinal);
+            if (endpointOffset < 0) throw new InvalidOperationException("UTF-8 fixture endpoint missing.");
+            byte[] corruptUtf8 = (byte[])validUtf8.Clone();
+            corruptUtf8[endpointOffset] = 0xff;
+            File.WriteAllBytes(unicodePath, corruptUtf8);
+            var unicodeRecovery = LoadFromPath(unicodePath);
+            if (unicodeRecovery.BoostEnabled || unicodeRecovery.EqualizerEnabled ||
+                unicodeRecovery.RecoveryNotice is null ||
+                !File.ReadAllBytes(unicodePath).AsSpan().SequenceEqual(corruptUtf8))
+                throw new InvalidOperationException("Damaged UTF-8 was accepted or altered.");
+            SaveImportedAtPath(unicodePath, PrepareLocalRepair(unicodeRecovery), () => true);
+            if (!File.ReadAllBytes(unicodePath + ".unreadable").AsSpan().SequenceEqual(corruptUtf8))
+                throw new InvalidOperationException("UTF-8 repair lost damaged bytes.");
+            Console.WriteLine("PASS: full-generation import consent, changed/deleted/incompatible rollback, immutable preview, neutral restore, exact malformed UTF-8 recovery.");
             PortableAudioPreferences.RunContractSelfTests();
             Console.WriteLine(
                 "PASS: atomic Boost/EQ prefs, two recovery generations, cache isolation, " +

@@ -1291,7 +1291,7 @@ internal sealed class MainForm : Form
 
     private void ImportAudioPreferences()
     {
-        if (AudioEditBlocked || _boostApplyPending || _eqApplyPending)
+        if (!CanRepairLocalPreferences())
         {
             MessageBox.Show(this, "Finish the current audio edit or test before importing.",
                 "LouderMe preferences", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -1306,23 +1306,24 @@ internal sealed class MainForm : Form
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         try
         {
-            if (AudioEditBlocked || _boostApplyPending || _eqApplyPending)
+            if (!CanRepairLocalPreferences())
                 throw new IOException("Finish the current audio edit or test before importing.");
-            DesktopSettingsStore.VerifyCurrent(_settings);
             var incoming = PortableAudioPreferences.Decode(
                 PortableAudioPreferences.ReadBounded(dialog.FileName));
-            byte[] before = PortableAudioPreferences.Encode(_settings);
-            string? output = _settings.OutputDeviceId;
-            bool boostEnabled = _settings.BoostEnabled, eqEnabled = _settings.EqualizerEnabled;
-            string? revision = _settings.PersistedRevision;
+            var inspected = DesktopSettingsStore.InspectImportBase(_settings);
+            var restored = PortableAudioPreferences.ForImport(incoming, inspected);
+            byte[] before = PortableAudioPreferences.Encode(inspected);
+            string? output = inspected.OutputDeviceId;
+            bool boostEnabled = inspected.BoostEnabled, eqEnabled = inspected.EqualizerEnabled;
+            string? revision = inspected.PersistedRevision;
             var choice = MessageBox.Show(this,
-                "Current:\n" + PortableAudioPreferences.Describe(_settings) + "\n\nFile:\n" +
+                "Current:\n" + PortableAudioPreferences.Describe(inspected) + "\n\nFile:\n" +
                 PortableAudioPreferences.Describe(incoming) +
                 "\n\nRestore with Boost and EQ disabled. Device selection, volume and startup are unchanged. " +
                 "No audio configuration is written.",
                 "Restore audio preferences?", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning);
             if (choice != DialogResult.OK) return;
-            if (AudioEditBlocked || _boostApplyPending || _eqApplyPending ||
+            if (!CanRepairLocalPreferences() ||
                 !before.AsSpan().SequenceEqual(PortableAudioPreferences.Encode(_settings)) ||
                 output != _settings.OutputDeviceId || boostEnabled != _settings.BoostEnabled ||
                 eqEnabled != _settings.EqualizerEnabled || revision != _settings.PersistedRevision)
@@ -1330,7 +1331,8 @@ internal sealed class MainForm : Form
             DesktopSettingsStore.VerifyCurrent(_settings);
             // Do not pretend an existing live APO configuration was disabled by
             // a settings import. Require the managed route to be neutral first.
-            var restored = PortableAudioPreferences.ForImport(incoming, _settings);
+            // Commit the immutable preview, not a new selection inferred
+            // after the modal dialog. The writer rechecks all generations.
             DesktopSettingsStore.SaveImported(restored, () =>
                 StorePackageContext.IsPackaged || _apo.ManagedRouteIsNeutralForRestore());
             _settings = restored;

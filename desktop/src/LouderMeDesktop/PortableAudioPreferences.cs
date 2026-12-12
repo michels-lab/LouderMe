@@ -125,6 +125,7 @@ internal static class PortableAudioPreferences
         var safe = Decode(Encode(incoming));
         safe.OutputDeviceId = current.OutputDeviceId;
         safe.PersistedRevision = current.PersistedRevision;
+        safe.RecoveryRevision = current.RecoveryRevision;
         return safe;
     }
 

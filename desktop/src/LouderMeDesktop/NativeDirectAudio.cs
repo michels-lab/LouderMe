@@ -269,7 +269,9 @@ internal static class NativeDirectAudio
         foreach (var mix in new WaveFormat[] {
             new WaveFormat(48000, 16, 2),
             new WaveFormatExtensible(48000, 24, 2, false, 24, 0x3),
-            new WaveFormatExtensible(48000, 32, 2, false, 24, 0x3)
+            new WaveFormatExtensible(48000, 32, 2, false, 24, 0x3),
+            new WaveFormat(48000, 32, 2),
+            new WaveFormatExtensible(48000, 32, 2, false, 32, 0x3)
         })
         {
             var a = Prepare(mix, 150, null);
@@ -279,7 +281,8 @@ internal static class NativeDirectAudio
         // 192 kHz stereo produces 7,680,000 float bytes for both phases.
         foreach (var mix in new WaveFormat[] {
             WaveFormat.CreateIeeeFloatWaveFormat(192000, 2),
-            new WaveFormatExtensible(192000, 32, 2, false, 24, 0x3)
+            new WaveFormatExtensible(192000, 32, 2, false, 24, 0x3),
+            new WaveFormatExtensible(192000, 32, 2, false, 32, 0x3)
         })
         {
             var a = Prepare(mix, 300, null);
@@ -322,6 +325,6 @@ internal static class NativeDirectAudio
             catch (ArgumentException) { continue; }
             throw new InvalidDataException("Unsupported native direct controls were accepted.");
         }
-        Console.WriteLine("PASS: actual native C++ A/B PCM 100–300%, seven EQ bands, quiet peak and exact float/PCM16/24/24-in-32 encoding. No device opened.");
+        Console.WriteLine("PASS: actual native C++ A/B PCM 100–300%, seven EQ bands, quiet peak and bounded float/PCM16/24/24-in-32/32 encoding. No device opened.");
     }
 }

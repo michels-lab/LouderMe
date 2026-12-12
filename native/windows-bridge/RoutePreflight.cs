@@ -66,7 +66,7 @@ internal static class RoutePreflight
         if (!PcmFormatAdapter.IsSupported(source.Format) ||
             !PcmFormatAdapter.IsSupported(sink.Format))
             return Reject("UNSUPPORTED_MIX_FORMAT",
-                "Both selected endpoints must use PCM16, packed PCM24, left-aligned PCM24/32 or IEEE float32 with 1–8 channels at 8–192 kHz.");
+                "Both selected endpoints must use PCM16, packed PCM24, left-aligned PCM24/32, signed PCM32 or IEEE float32 with 1–8 channels at 8–192 kHz.");
 
         try
         {
@@ -138,9 +138,18 @@ internal static class RoutePreflight
         Expect("STATIC_PREFLIGHT_READY",
             [virtualSource, physical with { Format = new WaveFormat(48000, 24, 2) }],
             "virtual-A", "physical-B");
-        Expect("UNSUPPORTED_MIX_FORMAT",
+        Expect("STATIC_PREFLIGHT_READY",
             [virtualSource, physical with {
                 Format = new WaveFormat(48000, 32, 2)
+            }], "virtual-A", "physical-B");
+        Expect("STATIC_PREFLIGHT_READY",
+            [virtualSource with {
+                Format = new WaveFormatExtensible(48000, 32, 6, false, 32, 0x3f)
+            }, physical with { Format = new WaveFormat(48000, 32, 2) }],
+            "virtual-A", "physical-B");
+        Expect("UNSUPPORTED_MIX_FORMAT",
+            [virtualSource, physical with {
+                Format = new WaveFormatExtensible(48000, 32, 2, false, 20, 0x3)
             }], "virtual-A", "physical-B");
         Expect("UNSUPPORTED_MIX_FORMAT",
             [virtualSource with {

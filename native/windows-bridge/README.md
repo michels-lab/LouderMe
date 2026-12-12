@@ -1,5 +1,10 @@
 ## 2026-12-09 — Granada Windows independent bridge continuity candidate (#48)
 
+## Granada 2026-12-12 — signed full-width PCM32 route candidate
+
+The managed adapter now explicitly distinguishes signed 32-bit integer PCM (including WAVEFORMATEXTENSIBLE with 32 valid bits) from IEEE float32 and left-aligned PCM24-in-32. Its wider integer quantization saturates before narrowing and the owned virtual stimulus uses the same encoder. The independent external tone process implements its own PCM32 source; preflight and normal direct A/B use the actual adapter. The processing core still uses float32: PCM32 transport is not bit-perfect 32-bit integer DSP, and no signed virtual driver or physical endpoint support has been verified. The historical refusal below refers to older revisions. Exact candidate CI is required.
+
+
 - Baseline main `10510a601fdaf89891f1de387959ed6f62c19be8`, previous #194 integrated. Windows-first master contract v2026-12-09.3 remains current; Android feature work parked, distribution standby. #48 is tracked in product issues but not assigned a current master action-queue task ID; issue-level scope reservation recorded, no fabricated agent/claim. No independent analyst log located in tracked master/child trees; no separate live agent claimed.
 - Root causes in existing bridge: periodic role/format polling can miss A→B→A; stdin EOF leaves an interactive child alive; setter receipt precedes successful PCM admission; render/capture shutdown may be unconfirmed and former GUI released ownership even after denied kill; pre-flush occupancy snapshot is racy with render reads. Source-level reproduction of polling blind spot plus deterministic negative fixtures, not a physical incident.
 - Implemented supported NAudio event subscription across all attempts, sticky selected device/default/format fault, no new route without explicit consent; callbacks only set atomic latch. PCM gate suppresses stale output before/after queue reads and closes on stop/fault/EOF. Already handed-off hardware buffers cannot be recalled; polling remains as independent cross-check.

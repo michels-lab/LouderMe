@@ -4,7 +4,7 @@ using NAudio.Wave;
 namespace LouderMeAudioBridge;
 
 /// <summary>
-/// LAB-only virtual WASAPI listener. PCM16, packed PCM24 and IEEE float32 are decoded to
+/// LAB-only virtual WASAPI listener. PCM16, packed/aligned PCM24, signed PCM32 and IEEE float32 are decoded to
 /// private float32 scratch for the SAME 440Hz loopback identity verifier.
 /// This does not open an audio device, manufacture PCM in external mode,
 /// initialize DSP, or select any physical sink.
@@ -22,7 +22,7 @@ internal sealed class VirtualLoopbackProbePcm
         if (!PcmFormatAdapter.IsSupported(captureFormat) ||
             captureFormat.Channels is < 1 or > 8)
             throw new NotSupportedException(
-                "Virtual loopback probe needs supported PCM16, PCM24 or IEEE float32, mono-to-eight-channel mix.");
+                "Virtual loopback probe needs supported PCM16, PCM24, PCM32 or IEEE float32, mono-to-eight-channel mix.");
         // A valid channel count alone cannot identify the speakers.
         // Fail closed on any multichannel format that isn't one of the
         // actual SysVAD 5.1 back/side or 7.1 Windows render masks.
@@ -70,12 +70,13 @@ internal sealed class VirtualLoopbackProbePcm
         ArgumentNullException.ThrowIfNull(format);
         if (!PcmFormatAdapter.IsSupported(format) ||
             format.Channels is < 1 or > 8)
-            throw new NotSupportedException("Owned tone requires PCM16, PCM24 or IEEE float32 mix.");
+            throw new NotSupportedException("Owned tone requires PCM16, PCM24, PCM32 or IEEE float32 mix.");
         // Only called by --probe-virtual (own stimulus); never called by
         // --probe-virtual-external (a separate Windows executable is source).
         int frames = checked(format.SampleRate * 2);
         var pcm = new byte[checked(frames * format.BlockAlign)];
         bool isFloat = PcmFormatAdapter.IsFloat(format);
+        bool aligned24 = PcmFormatAdapter.IsPcm24In32(format);
         for (int frame = 0; frame < frames; frame++)
         {
             float value = 0.025f * MathF.Sin(
@@ -84,24 +85,8 @@ internal sealed class VirtualLoopbackProbePcm
             {
                 int at = frame * format.BlockAlign +
                     channel * (format.BitsPerSample / 8);
-                if (isFloat)
-                    BinaryPrimitives.WriteSingleLittleEndian(pcm.AsSpan(at), value);
-                else if (format.BitsPerSample == 16)
-                    BinaryPrimitives.WriteInt16LittleEndian(
-                        pcm.AsSpan(at), (short)MathF.Round(value * 32767f));
-                else
-                {
-                    int signed24 = (int)MathF.Round(value * 8388607f);
-                    if (format.BitsPerSample == 24)
-                    {
-                        pcm[at] = (byte)signed24;
-                        pcm[at + 1] = (byte)(signed24 >> 8);
-                        pcm[at + 2] = (byte)(signed24 >> 16);
-                    }
-                    else
-                        BinaryPrimitives.WriteInt32LittleEndian(
-                            pcm.AsSpan(at), signed24 << 8);
-                }
+                PcmFormatAdapter.WriteNormalizedSample(pcm.AsSpan(at), value,
+                    isFloat, format.BitsPerSample, aligned24);
             }
         }
         return pcm;
@@ -111,18 +96,19 @@ internal sealed class VirtualLoopbackProbePcm
     {
         foreach (int rate in new[] { 44100, 48000, 96000 })
         {
-            foreach (int sampleBits in new[] { 16, 24, 32, 132 })
+            foreach (int sampleBits in new[] { 16, 24, 32, 132, 232 })
             {
                 foreach ((int channels, int mask) in new[] {
                     (1, 0x4), (2, 0x3), (6, 0x3f), (6, 0x60f), (8, 0x63f)
                 })
                 {
+                    int width = sampleBits is 132 or 232 ? 32 : sampleBits;
                     WaveFormat capture = channels > 2 || sampleBits == 132
-                        ? new WaveFormatExtensible(rate, sampleBits == 132 ? 32 : sampleBits,
-                            channels, sampleBits == 32, sampleBits == 132 ? 24 : sampleBits, mask)
+                        ? new WaveFormatExtensible(rate, width, channels, sampleBits == 32,
+                            sampleBits == 132 ? 24 : width, mask)
                         : sampleBits == 32
                             ? WaveFormat.CreateIeeeFloatWaveFormat(rate, channels)
-                            : new WaveFormat(rate, sampleBits, channels);
+                            : new WaveFormat(rate, width, channels);
                     var decoder = new VirtualLoopbackProbePcm(capture);
                     var verifier = new LoopbackToneVerifier(
                         decoder.EvidenceFormat, requireEverySpeakerLane: true);
@@ -143,7 +129,7 @@ internal sealed class VirtualLoopbackProbePcm
                     if (!e.Passed || e.Matched440Amplitude is < 0.02 or > 0.03 ||
                         e.Coherence < 0.96)
                         throw new InvalidOperationException(
-                            $"Virtual {rate}Hz {channels}ch {(sampleBits == 132 ? "PCM24-in-32" : sampleBits == 32 ? "float32" : $"PCM{sampleBits}")} proof failed: {e}");
+                            $"Virtual {rate}Hz {channels}ch {(sampleBits == 132 ? "PCM24-in-32" : sampleBits == 32 ? "float32" : $"PCM{width}")} proof failed: {e}");
                     // No source must not be accepted, regardless of encoding.
                     var quiet = new LoopbackToneVerifier(
                         decoder.EvidenceFormat, requireEverySpeakerLane: true);
@@ -223,13 +209,13 @@ internal sealed class VirtualLoopbackProbePcm
         catch (ArgumentException) { }
         try
         {
-            _ = new VirtualLoopbackProbePcm(new WaveFormat(48000, 32, 2));
-            throw new InvalidOperationException("Unimplemented integer PCM32 accepted as IEEE float32.");
+            _ = new VirtualLoopbackProbePcm(new WaveFormatExtensible(48000, 32, 2, false, 20, 0x3));
+            throw new InvalidOperationException("Unsupported partial-width PCM accepted.");
         }
         catch (NotSupportedException) { }
 
-        Console.WriteLine("PASS: virtual WASAPI receive-only PCM16/PCM24/float32 decoder and owned-tone encode " +
+        Console.WriteLine("PASS: virtual WASAPI receive-only PCM16/PCM24/PCM32/float32 decoder and owned-tone encode " +
             "44.1/48/96k mono/stereo/5.1 back+side/7.1, every-lane 440Hz identity, " +
-            "reject silence, unknown speaker masks, unaligned/oversized PCM, NaN and integer PCM32.");
+            "reject silence, unknown speaker masks, unaligned/oversized PCM, NaN and unsupported partial-width PCM.");
     }
 }

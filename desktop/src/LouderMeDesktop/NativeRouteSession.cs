@@ -37,7 +37,9 @@ internal sealed class NativeRouteSession : IAsyncDisposable
     private volatile bool _shutdownUnconfirmed;
     private bool _disposed;
     private uint _readyEqMask;
-    internal uint SupportedEqMask => IsRunning && !_shutdownUnconfirmed
+    private NativeRouteHeartbeat? _heartbeat;
+    internal uint SupportedEqMask => IsRunning && !_shutdownUnconfirmed &&
+        Volatile.Read(ref _heartbeat)?.IsLive == true
         ? Volatile.Read(ref _readyEqMask) : 0;
     internal bool CanControl => NativeRouteCapabilityWire.IsValidMask(SupportedEqMask) && _legacyNeutralLease is not null;
     internal bool ShutdownUnconfirmed => _shutdownUnconfirmed;
@@ -212,6 +214,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
         NativeRouteTransportReceipt.RunSelfTests();
         RunPipeLifecycleSelfTests();
         NativeRouteEvidenceSession.RunSelfTests();
+        NativeRouteHeartbeat.RunSelfTests();
         NativeRouteLabForm.RunStartupCancellationSelfTests();
     }
 
@@ -293,6 +296,8 @@ internal sealed class NativeRouteSession : IAsyncDisposable
                 LastTransportReceipt = null;
                 child.StandardInput.AutoFlush = true;
                 var evidence = new NativeRouteEvidenceSession();
+                var heartbeat = new NativeRouteHeartbeat();
+                Volatile.Write(ref _heartbeat, heartbeat);
                 _stdoutDrain = DrainAsync(child.StandardOutput, line =>
                 {
                     if (!ReferenceEquals(_process, child)) return;
@@ -303,6 +308,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
                     bool live = SessionEpoch == epoch && !_shutdownUnconfirmed;
                     if (message.Kind == NativeRouteEvidenceSession.Kind.Ready && live)
                     {
+                        heartbeat.Ready();
                         started.TrySetResult(true);
                     }
                     else if (message.Kind == NativeRouteEvidenceSession.Kind.Terminal)
@@ -310,17 +316,24 @@ internal sealed class NativeRouteSession : IAsyncDisposable
                         // Final accounting is accepted even after Stop
                         // invalidates the live UI epoch, but only after
                         // the whole ordered evidence contract validates.
+                        heartbeat.Terminal();
                         childReceipt.TrySetResult(message.Terminal!);
                     }
-                    else if (message.Kind == NativeRouteEvidenceSession.Kind.Control && live)
+                    else if (message.Kind == NativeRouteEvidenceSession.Kind.Control && live && heartbeat.IsLive)
                         AcceptReceipt(child, epoch, message.Control);
                     else if (message.Kind == NativeRouteEvidenceSession.Kind.Telemetry && live)
+                    {
+                        // Only validated telemetry renews liveness. Arbitrary
+                        // diagnostics, queued controls and an open pipe do not.
+                        if (!heartbeat.Telemetry())
+                            throw new InvalidDataException("Native bridge telemetry resumed after its deadline.");
                         TransportChanged?.Invoke(message.Telemetry!, epoch);
+                    }
                 }, started);
                 _stderrDrain = DrainAsync(child.StandardError, _ => { }, null);
                 await started.Task.WaitAsync(TimeSpan.FromSeconds(12), cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
-                if (child.HasExited || _stdoutDrain.IsCompleted || _stderrDrain.IsCompleted)
+                if (child.HasExited || !heartbeat.IsLive || _stdoutDrain.IsCompleted || _stderrDrain.IsCompleted)
                     throw new InvalidOperationException("Native bridge exited or lost its owned output pipes before a stable session.");
                 _legacyApo.RequireNativeNeutralRoute();
                 // Publish capabilities only after the owned process passed
@@ -333,7 +346,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
                 _ = ObserveExitAsync(child, epoch);
                 _ = ObservePipeClosureAsync(child, epoch, _stdoutDrain);
                 _ = ObservePipeClosureAsync(child, epoch, _stderrDrain);
-                _ = WatchLegacyRouteAsync(child, epoch);
+                _ = WatchLiveRouteAsync(child, epoch, heartbeat);
             }
             catch
             {
@@ -353,8 +366,8 @@ internal sealed class NativeRouteSession : IAsyncDisposable
     {
         try
         {
-            await child.WaitForExitAsync();
-            await _lifecycleGate.WaitAsync();
+            await child.WaitForExitAsync().ConfigureAwait(false);
+            await _lifecycleGate.WaitAsync().ConfigureAwait(false);
             try
             {
                 if (ReferenceEquals(_process, child) && SessionEpoch == epoch)
@@ -382,9 +395,9 @@ internal sealed class NativeRouteSession : IAsyncDisposable
 
     private async Task ObservePipeClosureAsync(Process child, long epoch, Task pipe)
     {
-        try { await pipe; }
+        try { await pipe.ConfigureAwait(false); }
         catch (Exception) { /* A failed pipe is handled like unexpected EOF. */ }
-        await _lifecycleGate.WaitAsync();
+        await _lifecycleGate.WaitAsync().ConfigureAwait(false);
         try
         {
             if (!ShouldStopForPipeEnd(epoch, SessionEpoch,
@@ -408,30 +421,37 @@ internal sealed class NativeRouteSession : IAsyncDisposable
     // Handles prevent writes to existing neutral files. If APO was absent at
     // start, a new installation/config can appear later; stop the exact child
     // rather than silently stacking two audio processors or rewriting APO.
-    private async Task WatchLegacyRouteAsync(Process child, long epoch)
+    private async Task WatchLiveRouteAsync(Process child, long epoch, NativeRouteHeartbeat heartbeat)
     {
         while (ReferenceEquals(_process, child) && SessionEpoch == epoch && IsRunning)
         {
-            await Task.Delay(250);
-            await _lifecycleGate.WaitAsync();
+            // Do not make liveness depend on WinForms pumping messages.
+            await Task.Delay(250).ConfigureAwait(false);
+            await _lifecycleGate.WaitAsync().ConfigureAwait(false);
             try
             {
                 if (!ReferenceEquals(_process, child) || SessionEpoch != epoch || !IsRunning)
                     return;
-                try { _legacyApo.RequireNativeNeutralRoute(); }
-                catch (LegacyApoRouteConflictException)
+                string? reason = heartbeat.IsLive ? null : heartbeat.StopReason;
+                if (reason is null)
                 {
-                    try
+                    try { _legacyApo.RequireNativeNeutralRoute(); }
+                    catch (LegacyApoRouteConflictException)
                     {
-                        await StopOwnedAsync();
-                        StatusChanged?.Invoke("Native route stopped: managed Global Boost/EQ is no longer neutral. APO was not changed.", SessionEpoch);
+                        reason = "Managed Global Boost/EQ is no longer confirmed neutral. APO was not changed.";
                     }
-                    catch
-                    {
-                        StatusChanged?.Invoke("Legacy audio conflict; native exit NOT confirmed. Retry Stop.", SessionEpoch);
-                    }
-                    return;
                 }
+                if (reason is null) continue;
+                try
+                {
+                    await StopOwnedAsync().ConfigureAwait(false);
+                    StatusChanged?.Invoke("Native route stopped: " + reason, SessionEpoch);
+                }
+                catch
+                {
+                    StatusChanged?.Invoke(reason + " Native exit NOT confirmed. Retry Stop.", SessionEpoch);
+                }
+                return;
             }
             finally { _lifecycleGate.Release(); }
         }
@@ -478,7 +498,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
         var line = new StringBuilder();
         while (true)
         {
-            int count = await reader.ReadAsync(buffer.AsMemory());
+            int count = await reader.ReadAsync(buffer.AsMemory()).ConfigureAwait(false);
             if (count == 0)
             {
                 if (line.Length != 0)
@@ -510,7 +530,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
     {
         try
         {
-            await ReadBoundedLinesAsync(reader, onLine);
+            await ReadBoundedLinesAsync(reader, onLine).ConfigureAwait(false);
             started?.TrySetException(new IOException(
                 "Native bridge closed before WASAPI streams started."));
         }
@@ -696,6 +716,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
             var child = _process;
             if (child is null) { ReleaseLegacyNeutralLease(); return; }
             _shutdownUnconfirmed = true;
+            Volatile.Write(ref _heartbeat, null);
             Volatile.Write(ref _readyEqMask, 0);
             Interlocked.Increment(ref _sessionEpoch);
             FailPendingReceipt(new IOException("Native route stopped before submitted PCM confirmation."));

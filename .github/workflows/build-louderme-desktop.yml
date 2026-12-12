@@ -240,90 +240,25 @@ jobs:
           $hash=(Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  LouderMe-Setup-v$v.exe" | Set-Content "$exe.sha256" -Encoding ascii
 
-      - name: Smoke-test installed LouderMe launch
+      - name: Test bounded Windows QA process ownership
         shell: pwsh
-        run: |
-          $v='${{ steps.ver.outputs.version }}'
-          $setup=(Resolve-Path "desktop/artifacts/LouderMe-Setup-v$v.exe").Path
-          $target=Join-Path $env:RUNNER_TEMP 'LouderMeInstallerSmoke'
-          $log=Join-Path $env:RUNNER_TEMP 'LouderMeInstallerSmoke.log'
-          $evidence=Join-Path (Resolve-Path 'desktop/artifacts').Path 'LouderMe-Installed-launch.txt'
-          $crashLog=Join-Path $env:LOCALAPPDATA "Michel's Lab\LouderMe\startup-crash.log"
+        timeout-minutes: 3
+        run: pwsh -File desktop/tools/test_windows_qa_process.ps1
 
-          Remove-Item $target -Recurse -Force -ErrorAction SilentlyContinue
-          Remove-Item $crashLog -Force -ErrorAction SilentlyContinue
+      - name: Install historical and exact candidate Setup
+        shell: pwsh
+        timeout-minutes: 12
+        run: pwsh -File desktop/tools/check_windows_installed_acceptance.ps1 -Phase Prepare -Version '${{ steps.ver.outputs.version }}'
 
-          $upgradeEvidence=Join-Path (Resolve-Path 'desktop/artifacts').Path 'windows-settings-upgrade.json'
-          pwsh -File desktop/tools/check_windows_settings_upgrade.ps1 -Phase Prepare -Target $target -EvidencePath $upgradeEvidence
-          if ($LASTEXITCODE -ne 0) { throw 'Historical installer and profile preparation failed.' }
-          $args=@('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=$target","/LOG=$log")
-          $process=Start-Process -FilePath $setup -ArgumentList $args -PassThru -Wait
-          if ($process.ExitCode -ne 0) {
-            if (Test-Path $log) { Get-Content $log }
-            throw "Installer smoke test failed with exit code $($process.ExitCode)."
-          }
+      - name: Validate installed LouderMe runtime and rendered evidence
+        shell: pwsh
+        timeout-minutes: 30
+        run: pwsh -File desktop/tools/check_windows_installed_acceptance.ps1 -Phase Validate -Version '${{ steps.ver.outputs.version }}'
 
-          $installedExe=Join-Path $target 'LouderMe.exe'
-          $candidatePortable=(Resolve-Path "desktop/artifacts/LouderMe-Portable-v$v.exe").Path
-          # Actual installed and isolated single-file portable, no supplied DLL.
-          pwsh -File desktop/tools/check_packaged_native_direct.ps1 -InstalledExe $installedExe -PortableExe $candidatePortable
-          if ($LASTEXITCODE -ne 0) { throw 'Final Windows executable lacks working embedded native DSP.' }
-          pwsh -File desktop/tools/check_windows_settings_upgrade.ps1 -Phase Candidate -Target $target -EvidencePath $upgradeEvidence -CandidateSetup $setup -CandidatePortable $candidatePortable
-          if ($LASTEXITCODE -ne 0) { throw 'Installed historical-profile migration gate failed.' }
-          if (-not (Test-Path $installedExe)) {
-            if (Test-Path $log) { Get-Content $log }
-            throw 'Installer completed but LouderMe.exe was not installed.'
-          }
-
-          pwsh -File desktop/tools/windows_launch_smoke.ps1 `
-            -ExePath $installedExe `
-            -Arguments '--smoke-test' `
-            -MinimumAliveSeconds 8 `
-            -WindowTimeoutSeconds 20 `
-            -EvidencePath $evidence `
-            -CrashLogPath $crashLog
-
-          # Verify the retired launcher cannot be used on the installed product.
-          pwsh -File desktop/tools/check_developer_installed.ps1 -ExePath $installedExe
-          if ($LASTEXITCODE -ne 0) { throw 'Retired edition guard failed.' }
-
-          # Block shipping when actual running installed Home/About lacks real screenshot proof.
-          pwsh -File desktop/tools/capture_windows_visual.ps1 `
-            -ExePath $installedExe `
-            -SourceSha $env:GITHUB_SHA `
-            -OutDir desktop/artifacts/visual-windows
-          if ($LASTEXITCODE -ne 0) { throw "Rendered Windows UI evidence capture failed" }
-          python tools/visual_release_gate.py --manifest desktop/artifacts/visual-windows/manifest.json --source-sha $env:GITHUB_SHA --platforms windows-desktop --surfaces home,about,equalizer,splash,native-direct
-          if ($LASTEXITCODE -ne 0) { throw 'Rendered UI evidence gate failed.' }
-          if ($LASTEXITCODE -ne 0) { throw "Rendered Windows UI gate failed" }
-          # This installed executable came from the EXACT final Inno Setup.
-          # Verify its bytes are identical to the separately-shipped portable
-          # and bind both binaries + QA screenshot manifest + source SHA.
-          $portable=(Resolve-Path "desktop/artifacts/LouderMe-Portable-v$v.exe").Path
-          python tools/verify_windows_shipping_provenance.py `
-            --installed-exe $installedExe `
-            --portable-exe $portable `
-            --installer-exe $setup `
-            --visual-manifest desktop/artifacts/visual-windows/manifest.json `
-            --source-sha $env:GITHUB_SHA `
-            --output desktop/artifacts/visual-windows/shipping-provenance.json
-          if ($LASTEXITCODE -ne 0) { throw "Final Windows Setup/Portable/capture artifact provenance failed" }
-          Write-Host 'BRAND_VISUAL_GEOMETRY_PASS: live Home header, initial wide About contacts and startup splash measured; screenshot hashes verified.'
-
-          $uninstaller=Join-Path $target 'unins000.exe'
-          if (-not (Test-Path $uninstaller)) { throw 'Installer did not register an uninstaller.' }
-          $uninstall=Start-Process -FilePath $uninstaller -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -PassThru -Wait
-          if ($uninstall.ExitCode -ne 0) { throw "Uninstaller smoke test failed with exit code $($uninstall.ExitCode)." }
-          pwsh -File desktop/tools/check_windows_settings_upgrade.ps1 -Phase AfterUninstall -Target $target -EvidencePath $upgradeEvidence -CandidateSetup $setup
-          if ($LASTEXITCODE -ne 0) { throw 'Uninstall preference preservation gate failed.' }
-
-          if (Test-Path $target) {
-            Start-Sleep -Seconds 2
-            if (Test-Path $target) { Remove-Item $target -Recurse -Force -ErrorAction SilentlyContinue }
-          }
-
-          Write-Host 'BUILD PASS + INSTALL PASS + LAUNCH PASS for LouderMe Windows Setup.'
-
+      - name: Verify uninstall and preference preservation
+        shell: pwsh
+        timeout-minutes: 15
+        run: pwsh -File desktop/tools/check_windows_installed_acceptance.ps1 -Phase Uninstall -Version '${{ steps.ver.outputs.version }}'
 
       - name: Upload Windows build
         uses: actions/upload-artifact@v4

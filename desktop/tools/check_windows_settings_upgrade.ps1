@@ -8,6 +8,7 @@ param(
     [string]$CandidatePortable
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'WindowsQaProcess.ps1')
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or
     $env:GITHUB_SHA -notmatch '^[a-fA-F0-9]{40}$' -or -not $env:RUNNER_TEMP) {
     throw 'Historical installer fixture is permitted only on a disposable GitHub-hosted runner.'
@@ -59,24 +60,7 @@ function Hash([string]$Path) {
 }
 function Invoke-Owned([string]$Exe, [string[]]$Arguments, [int]$Timeout) {
     $label = (Split-Path -Leaf $Exe) + ' ' + (($Arguments | Where-Object { $_ -like '--*' -or $_ -like '/TASKS*' }) -join ' ')
-    Write-Host "START_OWNED_FIXTURE: $label (timeout=${Timeout}s)"
-    $process = Start-Process -FilePath $Exe -ArgumentList $Arguments -PassThru
-    try {
-        if (-not $process.WaitForExit($Timeout * 1000)) {
-            # Kill only the exact owned QA process tree. Never wait without
-            # a deadline for a stuck installer/GUI to acknowledge termination.
-            if (-not $process.HasExited) {
-                try { $process.Kill($true) }
-                catch [InvalidOperationException] { if (-not $process.HasExited) { throw } }
-            }
-            if (-not $process.WaitForExit(10000)) {
-                throw "Owned fixture termination NOT confirmed: $label"
-            }
-            throw "Owned fixture timed out and exited: $label"
-        }
-        if ($process.ExitCode -ne 0) { throw "Owned fixture failed ($($process.ExitCode)): $label" }
-        Write-Host "PASS_OWNED_FIXTURE: $label"
-    } finally { $process.Dispose() }
+    Invoke-LouderMeQaProcess -Exe $Exe -Arguments $Arguments -TimeoutSeconds $Timeout -Label $label
 }
 function Verify-Fixture([string]$Expected) {
     foreach ($path in @($primary,$one,$two)) {

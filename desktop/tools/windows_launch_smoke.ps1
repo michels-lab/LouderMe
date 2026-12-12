@@ -14,6 +14,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if ($MinimumAliveSeconds -lt 1 -or $MinimumAliveSeconds -gt 60 -or $WindowTimeoutSeconds -lt 1 -or $WindowTimeoutSeconds -gt 120) { throw 'Invalid startup QA deadlines.' }
+if ($EvidencePath -and (Test-Path -LiteralPath $EvidencePath)) { throw 'Startup evidence already exists; refusing stale receipt.' }
 
 $exe = (Resolve-Path $ExePath).Path
 $exeName = [System.IO.Path]::GetFileName($exe)
@@ -55,7 +57,7 @@ function Write-StartupEvidence {
         $events = Get-WinEvent -FilterHashtable @{
             LogName = 'Application'
             StartTime = $started.AddSeconds(-3)
-        } -ErrorAction SilentlyContinue |
+        } -MaxEvents 100 -ErrorAction SilentlyContinue |
             Where-Object {
                 $_.ProviderName -in @('Application Error', '.NET Runtime', 'Windows Error Reporting') -or
                 ($_.Message -and $_.Message -match [regex]::Escape($exeName))
@@ -84,56 +86,40 @@ try {
         $process = Start-Process -FilePath $exe -PassThru
     }
 
-    $windowDeadline = (Get-Date).AddSeconds($WindowTimeoutSeconds)
-    $windowSeen = $false
-
-    while ((Get-Date) -lt $windowDeadline) {
-        Start-Sleep -Milliseconds 500
+    # A splash, hung top-level window or surviving background PID is not
+    # the real Home UI. Measure the full alive interval FROM the first
+    # responsive main window and require the same handle throughout.
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $window = [IntPtr]::Zero
+    while ($clock.Elapsed.TotalSeconds -lt $WindowTimeoutSeconds) {
+        Start-Sleep -Milliseconds 250
         $process.Refresh()
-
         if ($process.HasExited) {
-            Write-StartupEvidence -Reason "Process exited before startup validation completed." -Process $process
+            Write-StartupEvidence -Reason 'Process exited before main window.' -Process $process
             throw "$exeName exited during startup with code $($process.ExitCode)."
         }
-
-        if ($process.MainWindowHandle -ne 0) {
-            $windowSeen = $true
+        if ($process.MainWindowHandle -ne [IntPtr]::Zero -and
+            $process.MainWindowTitle -ceq 'LouderMe' -and $process.Responding) {
+            $window = $process.MainWindowHandle
             break
         }
     }
-
-    if (-not $windowSeen) {
-        Write-StartupEvidence -Reason "No top-level window appeared within $WindowTimeoutSeconds seconds." -Process $process
-        throw "$exeName stayed alive but never exposed a real top-level window."
+    if ($window -eq [IntPtr]::Zero) {
+        Write-StartupEvidence -Reason 'Responsive LouderMe main window never appeared.' -Process $process
+        throw "$exeName did not expose the responsive LouderMe main window."
     }
-
-    $elapsed = ((Get-Date) - $started).TotalSeconds
-    if ($elapsed -lt $MinimumAliveSeconds) {
-        Start-Sleep -Milliseconds ([int](($MinimumAliveSeconds - $elapsed) * 1000))
-    }
-
-    $process.Refresh()
-    if ($process.HasExited) {
-        Write-StartupEvidence -Reason "Process exited before minimum alive interval completed." -Process $process
-        throw "$exeName exited during the minimum alive interval with code $($process.ExitCode)."
-    }
-
-    $message = "LAUNCH PASS: $exeName remained alive for at least $MinimumAliveSeconds seconds and exposed MainWindowHandle=$($process.MainWindowHandle)."
-    Write-Host $message
-
-    if (-not [string]::IsNullOrWhiteSpace($EvidencePath)) {
-        $parent = Split-Path -Parent $EvidencePath
-        if (-not [string]::IsNullOrWhiteSpace($parent)) {
-            New-Item -ItemType Directory -Force $parent | Out-Null
+    $alive = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        Start-Sleep -Milliseconds 250
+        $process.Refresh()
+        if ($process.HasExited -or $process.MainWindowHandle -ne $window -or
+            $process.MainWindowTitle -cne 'LouderMe' -or -not $process.Responding) {
+            Write-StartupEvidence -Reason 'Main window disappeared, changed or stopped responding.' -Process $process
+            throw 'Installed LouderMe main window failed its continuous stability interval.'
         }
-        @(
-            $message
-            "Executable: $exe"
-            "ValidatedAt: $((Get-Date).ToString('o'))"
-            "ProcessId: $($process.Id)"
-            "MainWindowHandle: $($process.MainWindowHandle)"
-        ) | Set-Content -Path $EvidencePath -Encoding utf8
-    }
+    } while ($alive.Elapsed.TotalSeconds -lt $MinimumAliveSeconds)
+    $validatedPid = $process.Id
+    $message = "LAUNCH PASS: $exeName exposed the same responsive LouderMe main window for at least $MinimumAliveSeconds seconds (HWND=$window)."
 }
 finally {
     if ($null -ne $process) {
@@ -141,16 +127,22 @@ finally {
             $process.Refresh()
             if (-not $process.HasExited) {
                 try { [void]$process.CloseMainWindow() } catch {}
-                try { $process.WaitForExit(3000) | Out-Null } catch {}
-                $process.Refresh()
+                [void]$process.WaitForExit(3000)
                 if (-not $process.HasExited) {
-                    $process.Kill($true)
-                    $process.WaitForExit(5000) | Out-Null
+                    try { $process.Kill($true) }
+                    catch [InvalidOperationException] { if (-not $process.HasExited) { throw } }
+                    if (-not $process.WaitForExit(5000)) { throw 'Owned startup process exit NOT confirmed.' }
                 }
             }
-        } catch {
-            Write-Host "Process cleanup warning: $($_.Exception.Message)"
-        }
-        $process.Dispose()
+        } finally { $process.Dispose() }
     }
+}
+# Publish only after the full interval and confirmed owned process exit.
+Write-Host $message
+if ($EvidencePath) {
+    $parent = Split-Path -Parent $EvidencePath
+    if ($parent) { New-Item -ItemType Directory -Force $parent | Out-Null }
+    @($message, "Executable: $exe", "ValidatedAt: $((Get-Date).ToString('o'))",
+        "ProcessId: $validatedPid", "MainWindowHandle: $window") |
+        Set-Content -LiteralPath $EvidencePath -Encoding utf8
 }

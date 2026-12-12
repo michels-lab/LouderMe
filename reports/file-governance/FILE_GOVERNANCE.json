@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 439,
-  "classified_files_total": 434,
+  "tracked_files_total": 442,
+  "classified_files_total": 437,
   "docs_content_inspected": 152,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
@@ -16,8 +16,8 @@
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
-    "source": 156,
-    "test": 57,
+    "source": 158,
+    "test": 58,
     "text_metadata": 2,
     "workflow": 15
   },
@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "7a2add93b0c6d3cd9c337876f08c8fca4a10c2d1ad8cc970b19fe77eaf1a4d97",
-  "evidence_fingerprint": "0bcdafbfa9a950e3c0aafe435cee3eec895389d63f0f2643112366b346fd5c3b",
+  "inventory_fingerprint": "ad1ed1a2e8b4fbbb4c80944f4b3a8545f75818a7e5d216c4b213b8a1054d79d0",
+  "evidence_fingerprint": "a1d489c5f16e79040175eba96a1653f895ea490f2ee9521f3e5f6ebafbe34958",
   "files": [
     {
       "path": ".gitattributes",
@@ -96,7 +96,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "74aeeaa46f77df6c8e328ea4d46b1e9a20e9a597"
+      "blob": "2a3e702341923364f2957566b528509ae3684791"
     },
     {
       "path": ".github/workflows/file-governance-audit.yml",
@@ -166,7 +166,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "62517b473e83c456caed891fdf9f85cd9d942fe0"
+      "blob": "36d151c360621d08524f24135862fd51973d3117"
     },
     {
       "path": ".github/workflows/restore-canonical-android-asset.yml",
@@ -236,7 +236,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "334bfaa9c3466a604f514a6edb8643c98b2b456c"
+      "blob": "9150bae75c08abf90fd1e88146cbb8d652bae874"
     },
     {
       "path": ".michelslab/project.yml",
@@ -278,7 +278,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "b19d1d37b83b4041878abf84f58e3e030fcb2b28"
+      "blob": "2450657827b827330676d137396c2a7ed0ca27c7"
     },
     {
       "path": "README.md",
@@ -1125,7 +1125,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "11ba32e894144311d3989cdf0003bb3a711f5ad0"
+      "blob": "37af9da55a32c7df2a27b0de4e1f191cab5602b3"
     },
     {
       "path": "desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs",
@@ -1230,7 +1230,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "cd4ff4d290d99d920407970a4958571b2d90e6f1"
+      "blob": "a6cebcd3703e28e7e58474be0eded8d6fd6afefc"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeDirectAudio.cs",
@@ -1321,7 +1321,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "a42161f6f40abcbee0703c99ebd39ef98c51dd16"
+      "blob": "e2a2aa1041034c5089fc31867b1722782010ef4e"
     },
     {
       "path": "desktop/src/LouderMeDesktop/Program.cs",
@@ -1352,6 +1352,13 @@
       "blob": "3c1f6bd6e0b019048453e3a4e37a2053d687bd15"
     },
     {
+      "path": "desktop/tools/WindowsQaProcess.ps1",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "e8dd9183bebd7bc46569098f373e01cd48d139d7"
+    },
+    {
       "path": "desktop/tools/build_native_direct_dsp.ps1",
       "role": "source",
       "purpose": "code/test implementation",
@@ -1363,14 +1370,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "97bb8111adbde86f521c07a6a3fae27bbc16a284"
+      "blob": "e43c2b4de3137f18176a0a214851cc7a5af2cde0"
     },
     {
       "path": "desktop/tools/check_developer_installed.ps1",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "6d1f7b38cd9983ea3c74447a29b8ef28e036b2f4"
+      "blob": "4634744247a6e10bd92d011910adfe50de980b28"
     },
     {
       "path": "desktop/tools/check_packaged_native_direct.ps1",
@@ -1380,11 +1387,18 @@
       "blob": "95d55f99a0e6ba1afa1cb43ee10b7aa0a122c849"
     },
     {
+      "path": "desktop/tools/check_windows_installed_acceptance.ps1",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "d6e751eedeca84861abda7ac6c555781e5631200"
+    },
+    {
       "path": "desktop/tools/check_windows_settings_upgrade.ps1",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b678ac084be2fbb1138c3e5e1e040eb8291b5f17"
+      "blob": "b522c4bd09b4c777a72545c53104a7623e05dafe"
     },
     {
       "path": "desktop/tools/create_store_manifest.py",
@@ -1392,6 +1406,13 @@
       "purpose": "code/test implementation",
       "certainty": "rule",
       "blob": "17659c0ff871daedce60079c12bd2baf797a32de"
+    },
+    {
+      "path": "desktop/tools/test_windows_qa_process.ps1",
+      "role": "test",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "c0d128fd17b07b0385d1b12045771b8d0cb0f4ee"
     },
     {
       "path": "desktop/tools/verify_release_identity.ps1",
@@ -1405,7 +1426,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "f03027b2fa868a86d96c3c03357169886991dcb6"
+      "blob": "150ee5a4bbeccf9a5dd773a8732516412b2f0443"
     },
     {
       "path": "docs/ABOUT.md",
@@ -1461,7 +1482,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "b418e32e6fe31aa139d986e94f860d756db63a40"
+      "blob": "189f3335a591ec79892a376b02a870e171fd3dfe"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",
@@ -1489,7 +1510,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "ef1cbbe9b07261ec04cd8a1d0c13b2b62e1c9491"
+      "blob": "f2d18aff6f6203be5434ce4af19e407a5a435631"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -2973,7 +2994,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "ad96f8f072273e6554619ed048ebce46d7dfe9de"
+      "blob": "51b0475de33ef3f1ad0b6cf653782dce4439c73e"
     },
     {
       "path": "tools/test_repository_file_auditor.py",
@@ -2987,7 +3008,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "cd7f98725c0ce25e9bd204dcfb54c70bc1d1c202"
+      "blob": "e87ebfc8fdfbf447877953087123992eb478432f"
     },
     {
       "path": "tools/tests/test_android_developer_harness.py",
@@ -3069,11 +3090,11 @@
   ],
   "findings": [
     {
-      "id": "36056d5800b8220c",
+      "id": "0f2815a912a5aa29",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "9 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/NativeRouteControlProtocol.cs, desktop/src/LouderMeDesktop/NativeRouteEvidenceSession.cs, desktop/src/LouderMeDesktop/NativeRouteLabForm.cs, desktop/src/LouderMeDesktop/NativeRouteSession.cs, native/virtual-driver/tests/test_independent_source_contract.py, native/windows-bridge/AudioQueueRecovery.cs",
+      "observation": "14 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-louderme-desktop.yml, .github/workflows/release-louderme-desktop.yml, desktop/src/LouderMeDesktop/DesktopAudioSettings.cs, desktop/src/LouderMeDesktop/MainForm.cs, desktop/src/LouderMeDesktop/PortableAudioPreferences.cs, desktop/tools/WindowsQaProcess.ps1",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

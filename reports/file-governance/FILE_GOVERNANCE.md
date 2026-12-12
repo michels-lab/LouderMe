@@ -5,7 +5,7 @@ No file is auto-deleted or declared unused.
 
 ## Coverage
 
-Tracked: 439; classified: 434; readable documents: 152; above read cap: 1; findings: 1.
+Tracked: 442; classified: 437; readable documents: 152; above read cap: 1; findings: 1.
 
 ## File roles
 
@@ -20,14 +20,14 @@ Tracked: 439; classified: 434; readable documents: 152; above read cap: 1; findi
 | index | 7 |
 | installer_metadata | 1 |
 | license | 1 |
-| source | 156 |
-| test | 57 |
+| source | 158 |
+| test | 58 |
 | text_metadata | 2 |
 | workflow | 15 |
 
 ## Findings (human review required)
 
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 9 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/NativeRouteControlProtocol.cs, desktop/src/LouderMeDesktop/NativeRouteEvidenceSession.cs, desktop/src/LouderMeDesktop/NativeRouteLabForm.cs, desktop/src/LouderMeDesktop/NativeRouteSession.cs, native/virtual-driver/tests/test_independent_source_contract.py, native/windows-bridge/AudioQueueRecovery.cs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 36056d5800b8220c)
+- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 14 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-louderme-desktop.yml, .github/workflows/release-louderme-desktop.yml, desktop/src/LouderMeDesktop/DesktopAudioSettings.cs, desktop/src/LouderMeDesktop/MainForm.cs, desktop/src/LouderMeDesktop/PortableAudioPreferences.cs, desktop/tools/WindowsQaProcess.ps1. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 0f2815a912a5aa29)
 
 Complete path → purpose/role/certainty list lives in FILE_GOVERNANCE.json. SUMMARY.json has counts only for master polling.
 A dated file, duplicate, or suspicious name is an **investigation candidate**, not unwanted material.

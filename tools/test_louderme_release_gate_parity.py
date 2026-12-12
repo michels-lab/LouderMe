@@ -17,7 +17,30 @@ EXPECTED_SHA = "d03e8549af2cbcb04c2329029a02f0cd078972ce1b1ff948ef66c3aebe7d10f4
 LEGACY_SHA = "7819ef5c7d1a5c338c67c9bbd517e5448724a5cf"
 
 
+def check_native_build_triggers(build: str, project: str) -> None:
+    # Keep the automatic Windows installer/portable proof attached to both
+    # native implementation owners, not just managed UI edits. The bridge
+    # files are linked by the real desktop csproj, and C++ is embedded by
+    # build_native_direct_dsp.ps1. The stable release trigger stays unchanged.
+    if "../../../native/windows-bridge/*.cs" not in project:
+        raise AssertionError("Re-evaluate native build triggers after bridge ownership changes")
+    events = build.split("\npermissions:", 1)[0]
+    for event in ("push", "pull_request"):
+        match = re.search(rf"(?m)^  {event}:\s*\n(?P<body>(?:    [^\n]*\n|\n)*)", events)
+        if not match:
+            raise AssertionError(f"Windows build missing {event} event")
+        paths = re.search(r"(?m)^    paths:\s*\n(?P<body>(?:      [^\n]*\n)*)", match.group("body"))
+        if not paths:
+            raise AssertionError(f"Windows build missing {event} path filters")
+        filters = set(re.findall(r"(?m)^      - '([^']+)'\s*$", paths.group("body")))
+        for required in ("desktop/**", "native/audio-engine/**", "native/windows-bridge/**",
+                         "tools/test_louderme_release_gate_parity.py"):
+            if required not in filters:
+                raise AssertionError(f"Windows {event} misses native/package dependency: {required}")
+
+
 def check_gates(build: str, release: str, about: str, project: str) -> None:
+    check_native_build_triggers(build, project)
     for label, script in (("build", build), ("stable release", release)):
         for required in (
             "python tools/test_louderme_desktop_logo.py",
@@ -95,6 +118,17 @@ def main() -> None:
         (0, texts[0].replace("check_windows_settings_upgrade.ps1 -Phase AfterUninstall",
                             "check_windows_settings_upgrade.ps1 -Phase Skipped")),
     ]
+    # Individually remove each dependency in push and pull_request.
+    # The old workflow omitted both native filters entirely.
+    for pattern in ("native/audio-engine/**", "native/windows-bridge/**",
+                    "tools/test_louderme_release_gate_parity.py"):
+        line = f"      - '{pattern}'\n"
+        first = texts[0].find(line)
+        last = texts[0].rfind(line)
+        if first < 0 or first == last:
+            raise AssertionError("Expected dependency filter on both events")
+        for position in (first, last):
+            mutants.append((0, texts[0][:position] + texts[0][position + len(line):]))
     for index, candidate in mutants:
         altered = list(texts)
         altered[index] = candidate
@@ -107,7 +141,7 @@ def main() -> None:
         raise AssertionError("Unsafe release gate mutation was accepted")
     if not LOGO_SOURCE.is_file() or LOGO_SOURCE.stat().st_size != 526482:
         raise AssertionError("Approved Michel's Lab source PNG is missing")
-    print("PASS: build/release branding parity and 8 negative publishing regressions")
+    print("PASS: build/release branding parity and 14 negative publishing/trigger regressions")
 
 
 if __name__ == "__main__":

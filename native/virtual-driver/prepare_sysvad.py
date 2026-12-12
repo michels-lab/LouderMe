@@ -235,13 +235,12 @@ def patch_adapter(text: str) -> str:
 
 
 def patch_speaker_wavtable(text: str) -> str:
-    """Advertise explicit 5.1/7.1 host and loopback PCM in the pinned lab pin.
+    """Derive coherent host/engine/loopback format and pin-range tables.
 
-    SysVAD's stock speakerwavtable.h offers only 2-channel/16-bit formats.
-    A wider FIFO alone cannot make Windows negotiate 6/8 channels. Add exact
-    standard speaker-mask entries for the system-render host and the device
-    engine; the loopback pin reuses the host formats. Keep the legacy stereo
-    entries and their stable mode-default indices untouched.
+    The stock pin advertises stereo PCM16. Add exact mono/stereo/surround
+    formats while retaining every stock mode-default index. The loopback pin
+    reuses the host table. SysVAD DataRangeIntersection compares exact channel
+    maxima, so the pin ranges must enumerate channel counts and subtypes too.
     """
     macro_changes = (
         ("SPEAKER_DEVICE_MAX_CHANNELS", "2", "8"),
@@ -285,14 +284,17 @@ def patch_speaker_wavtable(text: str) -> str:
 
     entries = [
         new_entry(channels, mask, rate, bits, subtype, valid)
-        for channels, mask in ((6, 0x3F), (6, 0x60F), (8, 0x63F))
+        for channels, mask in ((1, 0x4), (2, 0x3), (6, 0x3F), (6, 0x60F), (8, 0x63F))
         for rate in (44100, 48000, 96000)
         for bits, subtype, valid in (
             (16, "pcm16", 16),
             (24, "pcm24", 24),
             (32, "pcm24in32", 24),
+            (32, "pcm32", 32),
             (32, "float32", 32),
         )
+        # Stock stereo PCM16 already contains these exact rates.
+        if not (channels == 2 and bits == 16)
     ]
     for table in ("SpeakerHostPinSupportedDeviceFormats",
                   "SpeakerAudioEngineSupportedDeviceFormats"):
@@ -314,6 +316,71 @@ def patch_speaker_wavtable(text: str) -> str:
         raise ValueError("Multichannel 96k/float32 format advertisement was not generated")
     if "SpeakerHostPinSupportedDeviceFormats[3].DataFormat" not in text:
         raise ValueError("Default Windows speaker-mode format was lost")
+    return patch_speaker_pin_ranges(text)
+
+
+def patch_speaker_pin_ranges(text: str) -> str:
+    """Keep original PCM/offload ranges; append exact LAB negotiation ranges.
+
+    Upstream DataRangeIntersection requires equal MaximumChannels. A single
+    max=8 PCM range cannot negotiate 1/2/6 and does not advertise IEEE float.
+    Host float ranges need their own processing-mode attribute pointer.
+    Loopback ranges deliberately have no attributes. Offload stays unchanged.
+    """
+    pattern = r"(KSDATARANGE_AUDIO SpeakerPinDataRangesStream\[\]\s*=\s*\{)(.*?)(\n\};)"
+    matches = list(re.finditer(pattern, text, flags=re.S))
+    if len(matches) != 1:
+        raise ValueError("Upstream speaker data-range table changed")
+    match = matches[0]
+    prior = match.group(2).rstrip()
+    if not prior.endswith("}") or prior.count("sizeof(KSDATARANGE_AUDIO)") != 3:
+        raise ValueError("Expected exactly three original speaker data ranges")
+    entries = []
+    host_indices = []
+    loop_indices = []
+    for host in (True, False):
+        indices = host_indices if host else loop_indices
+        for channels in (1, 2, 6, 8):
+            for subtype in ("PCM", "IEEE_FLOAT"):
+                # The original host and loopback PCM ranges already cover 8.
+                if channels == 8 and subtype == "PCM":
+                    continue
+                index = 3 + len(entries)
+                indices.append(index)
+                flags = "KSDATARANGE_ATTRIBUTES" if host else "0"
+                minimum = 32 if subtype == "IEEE_FLOAT" else 16
+                lane = "host" if host else "loopback"
+                entries.append(
+                    f"    {{ // LouderME LAB range {lane} {channels}ch {subtype}\n"
+                    "        {\n"
+                    f"            sizeof(KSDATARANGE_AUDIO), {flags}, 0, 0,\n"
+                    "            STATICGUIDOF(KSDATAFORMAT_TYPE_AUDIO),\n"
+                    f"            STATICGUIDOF(KSDATAFORMAT_SUBTYPE_{subtype}),\n"
+                    "            STATICGUIDOF(KSDATAFORMAT_SPECIFIER_WAVEFORMATEX)\n"
+                    "        },\n"
+                    f"        {channels}, {minimum}, 32, 44100, 96000\n"
+                    "    }"
+                )
+    text = text[:match.start()] + match.group(1) + prior + ",\n" + ",\n".join(entries) + match.group(3) + text[match.end():]
+    for table, indices, host in (
+        ("SpeakerPinDataRangePointersStream", host_indices, True),
+        ("SpeakerPinDataRangePointersLoopbackStream", loop_indices, False),
+    ):
+        pointer_pattern = rf"(PKSDATARANGE {table}\[\]\s*=\s*\{{)(.*?)(\n\}};)"
+        matches = list(re.finditer(pointer_pattern, text, flags=re.S))
+        if len(matches) != 1:
+            raise ValueError(f"Upstream speaker range pointers changed: {table}")
+        match = matches[0]
+        prior = match.group(2).rstrip().rstrip(",")
+        expected = "SpeakerPinDataRangesStream[0]" if host else "SpeakerPinDataRangesStream[2]"
+        if expected not in prior or ("PinDataRangeAttributeList" in prior) != host:
+            raise ValueError(f"Unexpected original pointer contract: {table}")
+        additions = []
+        for index in indices:
+            additions.append(f"    PKSDATARANGE(&SpeakerPinDataRangesStream[{index}])")
+            if host:
+                additions.append("    PKSDATARANGE(&PinDataRangeAttributeList)")
+        text = text[:match.start()] + match.group(1) + prior + ",\n" + ",\n".join(additions) + match.group(3) + text[match.end():]
     return text
 
 

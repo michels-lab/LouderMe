@@ -11,7 +11,13 @@ internal sealed class DirectPlaybackConsent
         new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _used;
     internal Task<string> Ready => _ready.Task;
-    internal bool Decide(bool approved) => _decision.TrySetResult(approved);
+    internal bool Decide(bool approved)
+    {
+        // Cancellation can preempt preflight, but an affirmative decision
+        // cannot precede the verified Ready publication.
+        if (approved && !_ready.Task.IsCompletedSuccessfully) return false;
+        return _decision.TrySetResult(approved);
+    }
 
     internal void AwaitApproval(string name, Action verifyRoute, CancellationToken token,
         TimeSpan? timeout = null)
@@ -46,6 +52,7 @@ internal sealed class DirectPlaybackConsent
             throw new InvalidOperationException("Invalid direct consent was accepted.");
         }
         var ok = new DirectPlaybackConsent();
+        Require(!ok.Decide(true), "Approval without a verified endpoint was accepted.");
         int verifications = 0;
         var worker = Task.Run(() => ok.AwaitApproval("Speaker A", () => verifications++,
             CancellationToken.None, TimeSpan.FromSeconds(5)));
@@ -61,15 +68,20 @@ internal sealed class DirectPlaybackConsent
         Reject<OperationCanceledException>(() => denied.AwaitApproval("A", () => verifications++, CancellationToken.None));
         Require(verifications == 1, "Denied consent advanced to playback.");
         var stale = new DirectPlaybackConsent();
-        stale.Decide(true);
-        verifications = 0;
-        Reject<IOException>(() => stale.AwaitApproval("A", () =>
-        {
-            if (++verifications == 2) throw new IOException("Route changed while the dialog was open.");
-        }, CancellationToken.None));
+        // Exercise the same first-fault latch used by the actual COM
+        // route fence. An endpoint/volume ABA during the dialog remains
+        // invalid even though the final device ID and values match.
+        var latch = new LouderMeAudioBridge.DirectPhysicalRouteFence.EventLatch("A");
+        var staleWorker = Task.Run(() => stale.AwaitApproval("A", latch.RequireSafe,
+            CancellationToken.None, TimeSpan.FromSeconds(5)));
+        Require(stale.Ready.Wait(TimeSpan.FromSeconds(5)), "Stale-route fixture never reached consent.");
+        latch.EndpointChanged("A");
+        latch.EndpointChanged("A");
+        latch.VolumeChanged();
+        Require(stale.Decide(true), "Stale-route fixture could not deliver the decision.");
+        Reject<IOException>(() => staleWorker.GetAwaiter().GetResult());
         using var cancelled = new CancellationTokenSource();
         var stopped = new DirectPlaybackConsent();
-        stopped.Decide(true);
         Reject<OperationCanceledException>(() => stopped.AwaitApproval("A", cancelled.Cancel, cancelled.Token));
         Require(!stopped.Ready.IsCompleted, "Cancelled preflight offered consent.");
         var expired = new DirectPlaybackConsent();

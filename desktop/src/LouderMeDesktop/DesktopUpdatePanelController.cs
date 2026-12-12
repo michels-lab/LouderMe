@@ -327,7 +327,12 @@ internal sealed class DesktopUpdatePanelController
         TaskCompletionSource<DesktopUpdateService.PreparedInstaller>? pendingPrepare = null;
         TaskCompletionSource? preparationEntered = null;
         DesktopUpdateService.PreparedInstaller Prepared() =>
-            new(new FixtureHold(() => disposedPreparations++), () => launches++);
+            new(new FixtureHold(() => disposedPreparations++), () =>
+            {
+                if (!session.InstallationHandoffActive || session.LaunchIssued)
+                    throw new InvalidOperationException("UI shell callback bypassed exclusive installation handoff.");
+                launches++;
+            });
         Task<DesktopUpdateService.PreparedInstaller> Prepare(string _, DesktopUpdateManifest selected, CancellationToken token)
         {
             if (selected != manifest) throw new InvalidDataException("Wrong prepared manifest.");
@@ -502,7 +507,8 @@ internal sealed class DesktopUpdatePanelController
         await Finish(success);
         late!.Report(99);
         await Task.Yield();
-        Assert(verifies == beforeSuccess + 2 && launches == 1 && session.LaunchIssued && !homeButton.Enabled &&
+        Assert(verifies == beforeSuccess + 2 && launches == 1 && session.LaunchIssued &&
+            session.InstallationHandoffActive && !homeButton.Enabled &&
             !lateButton.Enabled && lateButton.Text == "Installer opened" &&
             lateStatus.Text.StartsWith("Installer opened", StringComparison.Ordinal) &&
             homeStatus.Text.StartsWith("Installer opened", StringComparison.Ordinal),

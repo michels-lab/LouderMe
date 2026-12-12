@@ -15,6 +15,13 @@ internal sealed class DesktopUpdateSession
     private Lease? _active;
     private DesktopUpdateCheck? _current;
     public bool LaunchIssued { get; private set; }
+    private bool _launching;
+    // Exclusive handoff begins BEFORE the shell call, even if that call
+    // pumps messages. Success stays latched until this app restarts.
+    internal bool InstallationHandoffActive
+    {
+        get { RequireOwnerThread(); return _launching || LaunchIssued; }
+    }
     internal event Action? StateChanged;
     internal bool Busy
     {
@@ -44,7 +51,7 @@ internal sealed class DesktopUpdateSession
     public Lease? TryBegin()
     {
         RequireOwnerThread();
-        if (_active is not null || LaunchIssued) return null;
+        if (_active is not null || InstallationHandoffActive) return null;
         var lease = new Lease(this);
         _active = lease;
         NotifyStateChanged();
@@ -57,7 +64,6 @@ internal sealed class DesktopUpdateSession
         private readonly CancellationTokenSource _source = new();
         private bool _disposed;
         private bool _startedCheck;
-        private bool _launching;
         internal Lease(DesktopUpdateSession session)
         {
             _session = session;
@@ -101,7 +107,7 @@ internal sealed class DesktopUpdateSession
             RequireActive();
             if (!_session.IsCurrent(check) || !check.UpdateAvailable || check.Manifest is null)
                 throw new InvalidOperationException("Refresh the stable update before installing.");
-            if (_session.LaunchIssued || _launching)
+            if (_session.InstallationHandoffActive)
                 throw new InvalidOperationException("Installer already opened in this LouderMe session.");
             if (!allowed())
                 throw new InvalidOperationException("Finish audio recovery or close the conflicting action before installing.");
@@ -125,14 +131,23 @@ internal sealed class DesktopUpdateSession
             RequireInstall(check, allowed);
             // Mark only after Windows accepts the launch. An exception does
             // not lock the user out of a new explicitly requested attempt.
-            _launching = true;
+            _session._launching = true;
             try
             {
+                _session.NotifyStateChanged();
+                // A nested UI observer may request cancellation. Do not
+                // call the shell after a revoked lease/selection.
+                RequireActive();
+                if (!_session.IsCurrent(check))
+                    throw new InvalidOperationException("Installer selection changed during handoff.");
                 launch();
                 _session.LaunchIssued = true;
+            }
+            finally
+            {
+                _session._launching = false;
                 _session.NotifyStateChanged();
             }
-            finally { _launching = false; }
         }
         public void Dispose()
         {
@@ -210,9 +225,14 @@ internal sealed class DesktopUpdateSession
             // Recovery can start while download is in progress.
             fresh.RequireInstall(updated, () => true);
             Reject(() => fresh.Launch(updated, () => false, () => launches++));
-            Reject(() => fresh.Launch(updated, () => true,
-                () => throw new InvalidOperationException("synthetic Windows launch failure")));
-            Check(!session.LaunchIssued, "Launch failure permanently blocked retry.");
+            Reject(() => fresh.Launch(updated, () => true, () =>
+            {
+                Check(session.InstallationHandoffActive && !session.LaunchIssued,
+                    "Mutating audio work was not fenced before the shell call.");
+                throw new InvalidOperationException("synthetic Windows launch failure");
+            }));
+            Check(!session.LaunchIssued && !session.InstallationHandoffActive,
+                "Launch failure permanently blocked retry or audio editing.");
         }
         using (var revoke = session.TryBegin()!)
         {
@@ -227,13 +247,37 @@ internal sealed class DesktopUpdateSession
             refresh.StartCheck();
             refresh.PublishCheck(updated);
         }
+        // A nested notification that cancels before the shell call cannot
+        // launch; the handoff must unwind and not permanently block audio.
+        using (var cancelHandoff = session.TryBegin()!)
+        {
+            void CancelBeforeShell()
+            {
+                if (session.InstallationHandoffActive && !session.LaunchIssued)
+                    cancelHandoff.Cancel();
+            }
+            session.StateChanged += CancelBeforeShell;
+            try { Reject(() => cancelHandoff.Launch(updated, () => true, () => launches++)); }
+            finally { session.StateChanged -= CancelBeforeShell; }
+            Check(launches == 0 && !session.InstallationHandoffActive,
+                "Cancelled shell handoff launched or retained its audio fence.");
+        }
         using (var install = session.TryBegin()!)
         {
-            install.Launch(updated, () => true, () => launches++);
+            install.Launch(updated, () => true, () =>
+            {
+                Check(session.InstallationHandoffActive && !session.LaunchIssued,
+                    "Shell callback had no audio/registry handoff fence.");
+                Reject(() => install.Launch(updated, () => true, () => launches++));
+                launches++;
+            });
+            Check(session.InstallationHandoffActive && session.LaunchIssued,
+                "Successful shell handoff released audio edits too early.");
             Reject(() => install.Launch(updated, () => true, () => launches++));
         }
         Check(notifications > 10 && !session.Busy, "State observers or lease release failed.");
-        Check(launches == 1 && session.LaunchIssued && session.TryBegin() is null,
+        Check(launches == 1 && session.LaunchIssued && session.InstallationHandoffActive &&
+            session.TryBegin() is null,
             "Duplicate installer launch accepted.");
         Console.WriteLine("WINDOWS_UPDATE_SESSION_CONTRACT_PASS");
     }

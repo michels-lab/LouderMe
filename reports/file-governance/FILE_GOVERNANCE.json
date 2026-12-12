@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "55b4f1019369fe174d72eddc8f76d1adea4222c065cf04462552cfb81bf40a59",
-  "evidence_fingerprint": "a250b235f9747b1a6527b29bb313cd1f09ba67127d490fa107d89e090955128e",
+  "inventory_fingerprint": "3663ae4306e73c6357f402a1f6e2dd5514a6b8713f8ebc3589a1e03dfb4d520b",
+  "evidence_fingerprint": "c7d112495f3028ace4778facf7042a111e5c23a3fc740fed92924ba8fe82e38d",
   "files": [
     {
       "path": ".gitattributes",
@@ -1258,14 +1258,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "5f1f1ee2e18414e526a522218a56faaf89dec11a"
+      "blob": "0515c4e34c1957d30f646235c52ff4c37e062eaf"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeDirectForm.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "819573cf0ab03dfd5ed1d25ce38fa55ec6440991"
+      "blob": "56a2570868e6f6bccde3e2f7177a857f26cf026a"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteControlProtocol.cs",
@@ -3118,11 +3118,11 @@
   ],
   "findings": [
     {
-      "id": "1372ad3040f313e9",
+      "id": "bfa8f6c3f5bdc065",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "7 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/EqualizerApoEngine.cs, desktop/src/LouderMeDesktop/MainForm.cs, native/independent-tone/Program.cs, native/virtual-driver/LouderMeLabPcmRelay.h, native/virtual-driver/prepare_sysvad.py, native/virtual-driver/tests/test_pcm_relay_host.cpp",
+      "observation": "9 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/EqualizerApoEngine.cs, desktop/src/LouderMeDesktop/MainForm.cs, desktop/src/LouderMeDesktop/NativeDirectAudio.cs, desktop/src/LouderMeDesktop/NativeDirectForm.cs, native/independent-tone/Program.cs, native/virtual-driver/LouderMeLabPcmRelay.h",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

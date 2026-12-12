@@ -96,41 +96,58 @@ internal sealed class NativeDirectForm : Form
     private async Task PlayAsync()
     {
         if (_active is not null || _output is null) return;
-        NativeRouteEndpoint selected;
-        try { selected = NativeDirectAudio.ResolveOutput(_output.Id, _output); }
-        catch (Exception)
-        {
-            _status.Text = "Output identity changed. Close this panel and choose again.";
-            _play.Enabled = false;
-            return;
-        }
+        var selected = _output;
         int gain = NativeDirectAudio.Levels[_gain.SelectedIndex];
         int? band = _eq.SelectedIndex == 0 ? null : NativeDirectAudio.Bands[_eq.SelectedIndex - 1];
-        if (MessageBox.Show(this,
-            "Output: " + selected.Name + "\n\nSet a comfortable low level. " +
-            "Global Boost and EQ must be off. Play the 100% reference and selected native gain/EQ?",
-            "LouderMe native audio", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
-            return;
-        if (IsDisposed || Disposing) return;
         using var cancellation = new CancellationTokenSource();
-        _active = cancellation;
+        var consent = new DirectPlaybackConsent();
+        _active = cancellation; // reserve the operation BEFORE the modal dialog
         _play.Enabled = false; _stop.Enabled = true; _gain.Enabled = false; _eq.Enabled = false;
-        _status.Text = "Playing reference, then native-processed PCM…";
+        _status.Text = "Checking the exact output, volume and format before consent…";
+        var worker = Task.Run(() => NativeDirectAudio.Play(selected, gain, band, consent, cancellation.Token));
         try
         {
-            var result = await Task.Run(() => NativeDirectAudio.Play(selected, gain, band, cancellation.Token));
+            // Preflight failure can finish the worker without offering consent.
+            // Never open a stale dialog or leave a failed worker unobserved.
+            if (await Task.WhenAny(consent.Ready, worker) == consent.Ready &&
+                !worker.IsCompleted && !cancellation.IsCancellationRequested &&
+                !IsDisposed && !Disposing && !_closeRequested)
+            {
+                var name = await consent.Ready;
+                bool approved = MessageBox.Show(this,
+                    "Output: " + name + "\n\nKeep the current output and volume unchanged. " +
+                    "If it is not comfortably low, cancel and adjust it before trying again. " +
+                    "Global Boost and EQ must be off. Play the 100% reference and selected native gain/EQ?",
+                    "LouderMe native audio", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+                    MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+                approved = approved && !cancellation.IsCancellationRequested &&
+                    !worker.IsCompleted && !_closeRequested && !IsDisposed && !Disposing;
+                if (approved) _status.Text = "Playing reference, then native-processed PCM…";
+                consent.Decide(approved);
+            }
+            else consent.Decide(false);
+            var result = await worker;
             cancellation.Token.ThrowIfCancellationRequested();
             _status.Text = $"Playback completed · digital ratio {result.Ratio:F3}x ({20 * Math.Log10(result.Ratio):+0.00;-0.00;0.00} dB)";
             _details.Text = $"Encoded digital peak {result.Peak:P1}; {result.Frames:N0} frames consumed. Not measured acoustic SPL or global audio proof.";
         }
-        catch (OperationCanceledException) { _status.Text = "Stopped · no completed playback claim."; }
+        catch (OperationCanceledException) { _status.Text = "Cancelled or stopped · no completed playback claim."; }
+        catch (TimeoutException) { _status.Text = "Consent or playback timed out · no completed playback claim."; }
         catch (LegacyApoRouteConflictException ex) { _status.Text = ex.Message; }
         catch (Exception) { _status.Text = "Native playback could not complete. Check output, mute and device changes."; }
         finally
         {
+            // Even a dialog/continuation exception must release the owned
+            // worker and its route fence before another operation can start.
+            consent.Decide(false);
+            if (!worker.IsCompleted) cancellation.Cancel();
+            try { await worker; } catch (Exception) { /* result already handled or operation aborted */ }
             _active = null;
-            _play.Enabled = true; _stop.Enabled = false; _gain.Enabled = true; _eq.Enabled = true;
-            if (_closeRequested) Close();
+            if (!IsDisposed && !Disposing)
+            {
+                _play.Enabled = true; _stop.Enabled = false; _gain.Enabled = true; _eq.Enabled = true;
+                if (_closeRequested) Close();
+            }
         }
     }
 

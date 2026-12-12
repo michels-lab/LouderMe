@@ -138,30 +138,38 @@ internal static class NativeDirectAudio
     internal static NativeRouteEndpoint ResolveOutput(string outputId, NativeRouteEndpoint? consented = null) =>
         RequireSelectedOutput(NativeRouteSession.Discover(), outputId, consented);
 
-    internal static Result Play(NativeRouteEndpoint consented, int boost, int? eqBand, CancellationToken token)
+    // One worker owns the COM endpoint and its route/volume/format fence
+    // from BEFORE consent through playback disposal. The UI sees only the
+    // name and sends a decision; no COM object crosses threads. There is
+    // no audio initialization, DSP preparation or APO pin before approval.
+    internal static Result Play(NativeRouteEndpoint selected, int boost, int? eqBand,
+        DirectPlaybackConsent consent, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (!consented.IsOutputCandidate)
+        if (!selected.IsOutputCandidate)
             throw new IOException("Choose an eligible non-LouderMe output.");
-        var outputId = consented.Id;
-        // Do not modify the installed legacy route or silently stack two
-        // gain/EQ engines. Hold the exact managed neutral lease through
-        // playback disposal; an unrelated third-party effect is unverified.
-        var legacy = new EqualizerApoEngine();
-        using var neutralLease = legacy.AcquireNativeNeutralRouteLease();
+        var outputId = selected.Id;
+        // Discover disposes every enumerated endpoint, unlike filtering a
+        // collection of live MMDevice objects and disposing only its match.
+        RequireSelectedOutput(NativeRouteSession.Discover(), outputId, selected);
         using var enumerator = new MMDeviceEnumerator();
-        using var output = enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active)
-            .SingleOrDefault(x => x.ID == outputId)
-            ?? throw new IOException("Selected output is no longer active.");
-        RequireSelectedOutput([new(output.ID, output.FriendlyName, OwnedVirtualEndpoint.Inspect(output))],
-            outputId, consented);
+        using var output = enumerator.GetDevice(outputId);
         using var route = new DirectPhysicalRouteFence(output);
-        void Verify()
+        void VerifySelected()
         {
             token.ThrowIfCancellationRequested();
             route.Verify();
             RequireSelectedOutput([new(output.ID, output.FriendlyName, OwnedVirtualEndpoint.Inspect(output))],
-                outputId, consented);
+                outputId, selected);
+        }
+        consent.AwaitApproval(output.FriendlyName, VerifySelected, token);
+        // Only after explicit approval, confirm and pin the existing
+        // managed route. Never modify it or stack another gain/EQ engine.
+        var legacy = new EqualizerApoEngine();
+        using var neutralLease = legacy.AcquireNativeNeutralRouteLease();
+        void Verify()
+        {
+            VerifySelected();
             legacy.RequireNativeNeutralRoute();
         }
         Verify();
@@ -238,6 +246,7 @@ internal static class NativeDirectAudio
             throw new InvalidOperationException("Unsafe direct A/B output was accepted.");
         }
         Console.WriteLine("PASS: direct A/B uses consented PnP identity, rejects replacement and ambiguous/unknown outputs.");
+        DirectPlaybackConsent.RunSelfTests();
         NativeDsp.RunSelfTests();
         foreach (int rate in new[] { 44100, 48000, 96000 })
         foreach (int channels in new[] { 1, 2 })

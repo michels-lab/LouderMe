@@ -122,8 +122,8 @@ internal sealed class EqualizerApoEngine
         try
         {
             try { main = new FileStream(MainConfigPath, FileMode.Open, FileAccess.Read, FileShare.Read); }
-            catch (FileNotFoundException) { lease = new NeutralRouteLease(null, null); return true; }
-            catch (DirectoryNotFoundException) { lease = new NeutralRouteLease(null, null); return true; }
+            catch (FileNotFoundException) { lease = new ConfigReadLease(null, null); return true; }
+            catch (DirectoryNotFoundException) { lease = new ConfigReadLease(null, null); return true; }
 
             // Exactly the same bounded inspection as the existing settings
             // restore contract. An unknown/ambiguous config is never neutral.
@@ -140,7 +140,7 @@ internal sealed class EqualizerApoEngine
                     { BoostEnabled = false, EqualizerEnabled = false });
                 if (NormalizeNewlines(actual) != NormalizeNewlines(neutral)) return false;
             }
-            lease = new NeutralRouteLease(main, managed);
+            lease = new ConfigReadLease(main, managed);
             main = managed = null; // transfer both exact read handles
             return true;
         }
@@ -151,7 +151,7 @@ internal sealed class EqualizerApoEngine
         }
     }
 
-    private sealed class NeutralRouteLease(FileStream? main, FileStream? managed) : IDisposable
+    private sealed class ConfigReadLease(FileStream? main, FileStream? managed) : IDisposable
     {
         public void Dispose()
         {
@@ -287,6 +287,43 @@ internal sealed class EqualizerApoEngine
         return Fingerprint(mainBytes, managedBytes);
     }
 
+    private static byte[] DiagnosticSuffix() =>
+        StrictUtf8.GetBytes(DiagnosticMarker + Environment.NewLine +
+            DiagnosticAttenuation + Environment.NewLine);
+
+    // Acquire read-only handles AFTER the append writer closes. This permits
+    // Equalizer APO to read/reload the attenuation, but prevents another
+    // writer, replacement or deletion of these exact files throughout the
+    // measured interval. No COM, recording, ACL or third-party filter write.
+    // The gap between append and pin is NOT part of accepted listening time.
+    internal IDisposable AcquireDiagnosticProtection(DesktopAudioSettings settings,
+        string expectedFingerprint)
+    {
+        FileStream? main = null, managed = null;
+        try
+        {
+            main = new FileStream(MainConfigPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            managed = new FileStream(LouderMeConfigPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            byte[] mainBytes = ReadBounded(main, MaxProbeMainBytes);
+            byte[] actual = ReadBounded(managed, MaxProbeManagedBytes);
+            byte[] suffix = DiagnosticSuffix();
+            if (actual.Length <= suffix.Length || !actual.AsSpan().EndsWith(suffix))
+                throw new InvalidOperationException("Exact temporary attenuation is no longer present; no listening evidence accepted.");
+            byte[] original = actual[..^suffix.Length];
+            RequireProbeBaseline(mainBytes, original, settings);
+            if (!string.Equals(expectedFingerprint, Fingerprint(mainBytes, original), StringComparison.Ordinal))
+                throw new InvalidOperationException("APO configuration changed before the listening interval; no evidence accepted.");
+            var protection = new ConfigReadLease(main, managed);
+            main = managed = null;
+            return protection;
+        }
+        finally
+        {
+            try { managed?.Dispose(); }
+            finally { main?.Dispose(); }
+        }
+    }
+
     // Recover ONLY the exact recognized generated prefix plus tagged/legacy
     // temporary suffix. Truncate just that suffix under a writer-exclusive
     // handle; preserve the original bytes, newline style and inherited ACL.
@@ -325,8 +362,10 @@ internal sealed class EqualizerApoEngine
                 NormalizeNewlines(EqualizerApoConfigBuilder.Build(settings)))
             throw new InvalidDataException("Temporary audio-path suffix could not be isolated without changing original bytes.");
 
-        if (expectedManagedHash is not null && !string.Equals(expectedManagedHash,
-                Convert.ToHexString(SHA256.HashData(before.AsSpan(0, prefixLength))), StringComparison.Ordinal))
+        if (expectedManagedHash is not null &&
+            (!tagged || !before.AsSpan(prefixLength).SequenceEqual(DiagnosticSuffix()) ||
+             !string.Equals(expectedManagedHash,
+                Convert.ToHexString(SHA256.HashData(before.AsSpan(0, prefixLength))), StringComparison.Ordinal)))
             throw new InvalidOperationException("Managed audio configuration bytes changed during the listening test; external content preserved.");
 
         using var write = new FileStream(LouderMeConfigPath, FileMode.Open,
@@ -515,8 +554,7 @@ internal sealed class EqualizerApoEngine
             !string.Equals(expectedFingerprint, Fingerprint(mainBytes, original), StringComparison.Ordinal))
             throw new InvalidOperationException("APO configuration changed after listening-test consent. No audio setting was changed.");
 
-        var suffix = StrictUtf8.GetBytes(DiagnosticMarker + Environment.NewLine +
-            DiagnosticAttenuation + Environment.NewLine);
+        var suffix = DiagnosticSuffix();
         if (original.Length + suffix.Length > MaxProbeManagedBytes)
             throw new InvalidDataException("Temporary attenuation exceeds its bounded configuration size.");
         try

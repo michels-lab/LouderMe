@@ -5,7 +5,7 @@ No file is auto-deleted or declared unused.
 
 ## Coverage
 
-Tracked: 443; classified: 438; readable documents: 152; above read cap: 1; findings: 1.
+Tracked: 444; classified: 439; readable documents: 152; above read cap: 1; findings: 1.
 
 ## File roles
 
@@ -20,14 +20,14 @@ Tracked: 443; classified: 438; readable documents: 152; above read cap: 1; findi
 | index | 7 |
 | installer_metadata | 1 |
 | license | 1 |
-| source | 159 |
+| source | 160 |
 | test | 58 |
 | text_metadata | 2 |
 | workflow | 15 |
 
 ## Findings (human review required)
 
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 18 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-louderme-desktop.yml, .github/workflows/release-louderme-desktop.yml, desktop/src/LouderMeDesktop/AudioDeviceController.cs, desktop/src/LouderMeDesktop/DesktopAudioSettings.cs, desktop/src/LouderMeDesktop/MainForm.cs, desktop/src/LouderMeDesktop/PlaybackRouteEpoch.cs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 701355c3ef062b2a)
+- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 3 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/DirectPlaybackConsent.cs, desktop/src/LouderMeDesktop/NativeDirectAudio.cs, desktop/src/LouderMeDesktop/NativeDirectForm.cs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 9c7e87ce481738e2)
 
 Complete path → purpose/role/certainty list lives in FILE_GOVERNANCE.json. SUMMARY.json has counts only for master polling.
 A dated file, duplicate, or suspicious name is an **investigation candidate**, not unwanted material.

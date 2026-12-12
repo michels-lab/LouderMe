@@ -12,6 +12,54 @@ internal sealed class RouteContinuityGuard : IDisposable
     private static readonly Guid EndpointProperties = new("1da5d803-d492-4edd-8c23-e0c0ffee7f0e");
     private readonly string _source, _sink;
     private int _fault;
+    // These immutable baselines belong to the consent epoch, not an
+    // individual WASAPI attempt. Only the management thread touches them.
+    private (OwnedVirtualEndpoint.Identity Source, OwnedVirtualEndpoint.Identity Sink)? _pinnedIdentity;
+    private RouteFormatEpoch? _pinnedMix;
+    private RouteFormatEpoch? _pinnedCapture;
+    private bool _attemptActivated;
+    internal bool CanRetry => IsSafe && _attemptActivated &&
+        _pinnedIdentity.HasValue && _pinnedMix is not null && _pinnedCapture is not null;
+
+    internal void BeginAttempt()
+    {
+        RequireSafe();
+        _attemptActivated = false;
+    }
+
+    internal void VerifyOrPinIdentity(OwnedVirtualEndpoint.Identity source, OwnedVirtualEndpoint.Identity sink)
+    {
+        RequireSafe();
+        if (source.Type != OwnedVirtualEndpoint.Kind.OwnedLab ||
+            !OwnedVirtualEndpoint.IsPathHash(source.RootHash) ||
+            !OwnedVirtualEndpoint.IsPathHash(source.PathHash) ||
+            !OwnedVirtualEndpoint.IsOutputCandidate(sink))
+            RejectObservedDeviceChange();
+        var observed = (source, sink);
+        if (_pinnedIdentity is { } pinned && pinned != observed)
+            RejectObservedDeviceChange();
+        _pinnedIdentity ??= observed;
+        RequireSafe();
+    }
+
+    internal RouteFormatEpoch VerifyOrPinFormats(NAudio.Wave.WaveFormat sourceMix,
+        NAudio.Wave.WaveFormat sinkMix, NAudio.Wave.WaveFormat actualCapture)
+    {
+        RequireSafe();
+        _pinnedMix ??= new RouteFormatEpoch(sourceMix, sinkMix);
+        _pinnedCapture ??= new RouteFormatEpoch(actualCapture, sinkMix);
+        CheckFormat(_pinnedMix, sourceMix, sinkMix);
+        CheckFormat(_pinnedCapture, actualCapture, sinkMix);
+        return _pinnedMix;
+    }
+
+    internal void MarkAttemptActivated()
+    {
+        RequireSafe();
+        if (!_pinnedIdentity.HasValue || _pinnedMix is null || _pinnedCapture is null)
+            throw new InvalidOperationException("Cannot activate an unpinned native route.");
+        _attemptActivated = true;
+    }
     private MMDeviceEnumerator? _enumerator;
     private MMDeviceNotificationClient? _notifications;
 
@@ -178,7 +226,46 @@ internal sealed class RouteContinuityGuard : IDisposable
         var next = new RoutePcmGate(valid);
         valid.OnDefaultChanged(DataFlow.Render);
         Check(!next.IsOpen, "Route invalidation did not close next attempt.");
-        Console.WriteLine("PASS: event-driven route continuity, transient A-B-A, hotplug/format and concurrent first-fault latch.");
+        var sourceIdentity = new OwnedVirtualEndpoint.Identity(OwnedVirtualEndpoint.Kind.OwnedLab,
+            new string('a', 64), new string('b', 64));
+        var sinkIdentity = new OwnedVirtualEndpoint.Identity(OwnedVirtualEndpoint.Kind.Other, null, new string('c', 64));
+        var changedSink = sinkIdentity with { PathHash = new string('d', 64) };
+        void Prepare(RouteContinuityGuard route)
+        {
+            route.BeginAttempt();
+            route.VerifyOrPinIdentity(sourceIdentity, sinkIdentity);
+            route.VerifyOrPinFormats(stereo, stereo, stereo);
+        }
+        using var reconnect = new RouteContinuityGuard("virtual", "physical");
+        Prepare(reconnect);
+        Check(!reconnect.CanRetry, "Initial unactivated session allowed automatic retry.");
+        reconnect.MarkAttemptActivated();
+        Check(reconnect.CanRetry, "Activated unchanged route cannot retry.");
+        Prepare(reconnect);
+        Check(!reconnect.CanRetry, "New attempt inherited previous activation.");
+        reconnect.MarkAttemptActivated();
+        Check(reconnect.CanRetry, "Same pinned identity and format cannot reconnect.");
+        reconnect.BeginAttempt();
+        try { reconnect.VerifyOrPinIdentity(sourceIdentity, changedSink); throw new Exception("Replacement PnP path accepted on retry."); }
+        catch (DefaultRenderRouteChangedException) { }
+        Check(!reconnect.CanRetry && reconnect.Reason == Fault.SelectedDeviceChanged, "Retry identity fault was not latched.");
+        foreach (int changed in new[] { 0, 1, 2 })
+        {
+            using var formatRetry = new RouteContinuityGuard("virtual", "physical");
+            Prepare(formatRetry); formatRetry.MarkAttemptActivated(); formatRetry.BeginAttempt();
+            formatRetry.VerifyOrPinIdentity(sourceIdentity, sinkIdentity);
+            var different = NAudio.Wave.WaveFormat.CreateIeeeFloatWaveFormat(44100, 2);
+            try
+            {
+                formatRetry.VerifyOrPinFormats(changed == 0 ? different : stereo,
+                    changed == 1 ? different : stereo, changed == 2 ? different : stereo);
+                throw new Exception("Changed mix/capture format accepted on retry.");
+            }
+            catch (DefaultRenderRouteChangedException) { }
+            Check(!formatRetry.CanRetry && formatRetry.Reason == Fault.SelectedFormatChanged,
+                "Retry format fault was not latched.");
+        }
+        Console.WriteLine("PASS: event-driven route continuity, transient A-B-A, hotplug/format, concurrent first-fault latch and pinned identity/mix/capture across activated retries.");
     }
 }
 

@@ -83,6 +83,7 @@ internal static class Program
             if (apoContractTest)
             {
                 EqualizerApoEngine.RunContractSelfTests();
+                ApoConnectionOperation.RunSelfTests();
                 ApoListeningProbe.RunSelfTests();
                 ApoListeningOutputFence.RunSelfTests();
                 OutputRouteEvidencePolicy.RunSelfTests();

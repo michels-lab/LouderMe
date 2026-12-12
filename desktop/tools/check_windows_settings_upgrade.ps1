@@ -151,6 +151,40 @@ if ($Phase -eq 'Candidate') {
         Invoke-Owned $installed @('--layout-smoke-test') 60
         Write-Host 'INSTALLED_STARTUP_OTHER_COPY_UI_AND_STALE_LAUNCH_PASS'
     } finally { Remove-Item Env:LOUDERME_QA_LEGACY_SHA256 -ErrorAction SilentlyContinue }
+    # A real non-string registry value is NOT an absent registration, even
+    # when a managed GetValue API returns its default. Exercise the installed
+    # UI on this disposable hosted runner and ensure the installer will not
+    # overwrite the name, then restore the original other-copy fixture.
+    Remove-StartupFixture $otherCommand
+    $unsupported = [byte[]](0x41,0x00,0x42,0x00)
+    $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($startupRun,$true)
+    try { $key.SetValue($startupName,$unsupported,[Microsoft.Win32.RegistryValueKind]::None) }
+    finally { $key.Dispose() }
+    function Require-UnsupportedStartup {
+        $readKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($startupRun,$false)
+        try {
+            if ($null -eq $readKey -or $readKey.GetValueKind($startupName) -ne [Microsoft.Win32.RegistryValueKind]::None) {
+                throw 'Unsupported startup registration was removed or overwritten.'
+            }
+        } finally { if ($null -ne $readKey) { $readKey.Dispose() } }
+    }
+    Require-UnsupportedStartup
+    $env:LOUDERME_QA_STARTUP_UNAVAILABLE = '1'
+    try {
+        Invoke-Owned $installed @('--layout-smoke-test') 60
+        Invoke-Owned $installed @('--startup') 15
+        Invoke-Owned $CandidateSetup @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',
+            '/TASKS=startup',"/DIR=""$target""") 120
+        Require-UnsupportedStartup
+        if ((Hash $installed) -ne (Hash $CandidatePortable)) { throw 'Startup fixture candidate identity mismatch.' }
+    } finally { Remove-Item Env:LOUDERME_QA_STARTUP_UNAVAILABLE -ErrorAction SilentlyContinue }
+    # Refuse cleanup unless the fixture still has its exact unsupported type.
+    Require-UnsupportedStartup
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($startupRun,$true)
+    try { $key.DeleteValue($startupName,$true) } finally { $key.Dispose() }
+    Write-StartupFixture '' $otherCommand
+    $record | Add-Member -NotePropertyName startup_unsupported_preserved -NotePropertyValue $true
+    Write-Host 'INSTALLED_STARTUP_UNSUPPORTED_REGISTRY_UI_AND_SETUP_PASS'
     Verify-Fixture $expected
     $record | Add-Member -NotePropertyName candidate_setup_sha256 -NotePropertyValue (Hash $CandidateSetup)
     $record | Add-Member -NotePropertyName candidate_installed_exe_sha256 -NotePropertyValue (Hash $installed)

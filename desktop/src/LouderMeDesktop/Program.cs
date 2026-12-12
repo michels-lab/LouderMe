@@ -84,6 +84,7 @@ internal static class Program
             {
                 EqualizerApoEngine.RunContractSelfTests();
                 ApoListeningProbe.RunSelfTests();
+                ApoListeningOutputFence.RunSelfTests();
                 OutputRouteEvidencePolicy.RunSelfTests();
                 PlaybackRouteEpoch.RunSelfTests();
                 PlaybackVolumeIntent.RunSelfTests();

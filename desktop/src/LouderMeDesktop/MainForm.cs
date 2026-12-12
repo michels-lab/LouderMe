@@ -1938,10 +1938,11 @@ internal sealed class MainForm : Form
 
     private async Task TestAudioPathAsync()
     {
-        if (StorePackageContext.IsPackaged || AudioEditBlocked) return;
-        if (_boostApplyPending || _eqApplyPending || _boost.Capture || _eqWave.IsDragging)
+        if (StorePackageContext.IsPackaged || AudioEditBlocked || _closingForProbe) return;
+        if (_boostApplyPending || _eqApplyPending || _boost.Capture || _eqWave.IsDragging ||
+            _volumeIntent.Active || _volume.Capture)
         {
-            _engineStatus.Text = "Finish the current Boost/EQ edit before starting the listening test.";
+            _engineStatus.Text = "Finish the current audio edit before starting the listening test.";
             return;
         }
         _lastAudioTestEvidence = null;
@@ -1951,67 +1952,61 @@ internal sealed class MainForm : Form
             _engineStatus.Text = "No verifiable playback output for a listening test.";
             return;
         }
+
         long revision = _lastObservedRouteRevision;
-        string fingerprint, outputName;
-        try
-        {
-            if (!RouteStillMatches(id, revision))
-                throw new InvalidOperationException("Playback route changed before consent.");
-            outputName = _audio.DeviceName;
-            fingerprint = _apo.CaptureListeningFingerprint(_settings);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException)
-        {
-            ShowEngineError(ex);
-            return;
-        }
-
-        // Consent binds to the exact endpoint epoch and both APO file hashes.
-        if (MessageBox.Show(this,
-            "Play music or speech at a comfortable level on " + outputName +
-            ". LouderMe will temporarily attenuate the existing configuration by 18 dB " +
-            "for four seconds, then restore it. No microphone or recording is used.\n\nStart test?",
-            "Test Windows audio processing", MessageBoxButtons.YesNo,
-            MessageBoxIcon.Question) != DialogResult.Yes)
-            return;
-
-        if (_closingForProbe || IsDisposed || AudioEditBlocked ||
-            !RouteStillMatches(id, revision) || _boostApplyPending || _eqApplyPending)
-        {
-            if (!IsDisposed) _engineStatus.Text = "Playback route or edit changed during consent. No test started.";
-            return;
-        }
-
-        var lease = new ApoListeningProbe(_apo, _settings, fingerprint);
-        _activeListeningProbe = lease;
-        _diagnosticRunning = true;
-        _boostApplyTimer.Stop();
-        _eqApplyTimer.Stop();
-        var token = lease.Token;
+        ApoListeningOutputFence? outputFence = null;
+        ApoListeningProbe? lease = null;
         bool completed = false;
         bool? heard = null;
         string? failure = null;
+        // Reserve the entire operation BEFORE asking consent, including the
+        // modal message pump. Installer handoff and other audio edits cannot
+        // begin during it; ordinary volume/mute remain available for safety.
+        _diagnosticRunning = true;
+        _boostApplyTimer.Stop();
+        _eqApplyTimer.Stop();
         try
         {
+            void VerifyListeningOutput()
+            {
+                if (_closingForProbe || IsDisposed || Disposing || !RouteStillMatches(id, revision))
+                    throw new InvalidOperationException("Playback route changed during listening test.");
+                outputFence!.Verify();
+            }
+
+            outputFence = _audio.AcquireListeningOutput(id, revision);
+            string fingerprint = _apo.CaptureListeningFingerprint(_settings);
             RefreshEngineStatus();
+            VerifyListeningOutput();
+            if (MessageBox.Show(this,
+                "Play music or speech at a comfortable level on " + outputFence.Name +
+                ". LouderMe will temporarily attenuate the existing configuration by 18 dB " +
+                "for four seconds, then restore it. Keep the output, volume and mute unchanged; " +
+                "adjusting them will cancel the comparison. No microphone or recording is used.\n\nStart test?",
+                "Test Windows audio processing", MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return;
+
+            VerifyListeningOutput();
+            if (_boostApplyPending || _eqApplyPending || InstallerHandoff)
+                throw new InvalidOperationException("Another audio edit or installer handoff began during consent.");
+            lease = new ApoListeningProbe(_apo, _settings, fingerprint);
+            _activeListeningProbe = lease;
+            var token = lease.Token;
             try
             {
-                if (!RouteStillMatches(id, revision))
-                    throw new InvalidOperationException("Playback route changed before attenuation.");
+                VerifyListeningOutput();
                 lease.Start();
-                if (!RouteStillMatches(id, revision))
-                    throw new InvalidOperationException("Playback route changed during attenuation setup.");
+                VerifyListeningOutput();
                 _engineStatus.ForeColor = Gold;
-                _engineStatus.Text = "TESTING -18 dB ATTENUATION · Existing audio should become quieter.";
-                // Notifications retain changes between these bounded checks.
+                _engineStatus.Text = "TESTING -18 dB ATTENUATION · Existing audio should become quieter. Keep the volume unchanged.";
                 long started = Stopwatch.GetTimestamp();
                 while (Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(4))
                 {
                     var remaining = TimeSpan.FromSeconds(4) - Stopwatch.GetElapsedTime(started);
                     int delay = Math.Clamp((int)Math.Ceiling(remaining.TotalMilliseconds), 1, 250);
                     await Task.Delay(delay, token);
-                    if (_closingForProbe || IsDisposed || !RouteStillMatches(id, revision))
-                        throw new InvalidOperationException("Playback route changed during attenuation.");
+                    VerifyListeningOutput();
                 }
                 completed = true;
             }
@@ -2032,34 +2027,35 @@ internal sealed class MainForm : Form
 
             if (!completed || _closingForProbe || IsDisposed || lease.RestorationPending)
                 return;
-            if (_apo.CaptureListeningFingerprint(_settings) != fingerprint ||
-                !RouteStillMatches(id, revision))
-            {
-                failure = "Playback route or APO configuration changed. Listening evidence rejected.";
-                return;
-            }
+            VerifyListeningOutput();
+            if (_apo.CaptureListeningFingerprint(_settings) != fingerprint)
+                throw new InvalidOperationException("APO configuration changed. Listening evidence rejected.");
 
-            // Keep editing locked through the answer dialog as well.
-            bool answer = MessageBox.Show(this,
+            var answer = MessageBox.Show(this,
                 "Did the sound become clearly QUIETER during the four-second test? " +
                 "A negative result may mean Equalizer APO is not attached or the app bypasses it.",
-                "Did LouderMe change your sound?", MessageBoxButtons.YesNo,
-                MessageBoxIcon.Question) == DialogResult.Yes;
-            if (_closingForProbe || IsDisposed || token.IsCancellationRequested ||
-                _apo.CaptureListeningFingerprint(_settings) != fingerprint ||
-                !RouteStillMatches(id, revision))
-            {
-                failure = "Playback route or APO configuration changed before the answer. Listening evidence rejected.";
-                return;
-            }
-            _lastAudioTestEvidence = new ApoListeningEvidence(id, revision, fingerprint, answer);
-            heard = answer;
+                "Did LouderMe change your sound?", MessageBoxButtons.YesNoCancel,
+                MessageBoxIcon.Question, MessageBoxDefaultButton.Button3);
+            if (answer == DialogResult.Cancel) return;
+            token.ThrowIfCancellationRequested();
+            VerifyListeningOutput();
+            if (_apo.CaptureListeningFingerprint(_settings) != fingerprint)
+                throw new InvalidOperationException("APO configuration changed before the answer. Listening evidence rejected.");
+            VerifyListeningOutput();
+            heard = answer == DialogResult.Yes;
+            _lastAudioTestEvidence = new ApoListeningEvidence(id, revision, fingerprint, heard.Value);
         }
+        catch (OperationCanceledException) { failure = "Listening test cancelled."; }
         catch (Exception ex) { failure = ex.Message; }
         finally
         {
+            // Even preflight/consent failures release the separately owned
+            // endpoint. The file probe remains available for explicit recovery
+            // only if its original bytes could not be restored.
+            try { outputFence?.Dispose(); }
+            catch (Exception ex) { failure = ex.Message; heard = null; _lastAudioTestEvidence = null; }
             _diagnosticRunning = false;
-            if (ReferenceEquals(_activeListeningProbe, lease) && !lease.RestorationPending)
+            if (lease is not null && ReferenceEquals(_activeListeningProbe, lease) && !lease.RestorationPending)
             {
                 _activeListeningProbe = null;
                 lease.Dispose();
@@ -2067,7 +2063,7 @@ internal sealed class MainForm : Form
             if (!_closingForProbe && !IsDisposed && !Disposing)
             {
                 RefreshEngineStatus();
-                if (lease.RestorationPending)
+                if (lease?.RestorationPending == true)
                 {
                     _engineStatus.ForeColor = Red;
                     _engineStatus.Text = "ATTENUATION RESTORATION NOT CONFIRMED · " +
@@ -2078,11 +2074,11 @@ internal sealed class MainForm : Form
                     _engineStatus.ForeColor = Gold;
                     _engineStatus.Text = failure + " No listening evidence accepted.";
                 }
-                else if (heard is bool answer)
+                else if (heard is bool accepted)
                 {
-                    _engineStatus.ForeColor = answer ? Cyan : Red;
-                    _engineStatus.Text = answer
-                        ? "You reported audible attenuation on the unchanged output/configuration. Requested Boost is not calibrated acoustic gain."
+                    _engineStatus.ForeColor = accepted ? Cyan : Red;
+                    _engineStatus.Text = accepted
+                        ? "You reported audible attenuation with unchanged output/volume/configuration. Requested Boost is not calibrated acoustic gain."
                         : "No audible effect reported. Check Equalizer APO Configurator and playback mode.";
                 }
             }

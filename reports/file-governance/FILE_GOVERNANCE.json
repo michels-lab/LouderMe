@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 436,
-  "classified_files_total": 431,
-  "docs_content_inspected": 150,
+  "tracked_files_total": 437,
+  "classified_files_total": 432,
+  "docs_content_inspected": 151,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
   "roles": {
@@ -12,7 +12,7 @@
     "bitacora": 2,
     "build_script": 7,
     "config": 23,
-    "document": 142,
+    "document": 143,
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
@@ -23,7 +23,7 @@
   },
   "finding_counts": {},
   "finding_total": 0,
-  "inventory_fingerprint": "7b59ac639871047e89d3be4c41f4f7d5b2d4bff5c128d72a6aea6dd77732f932",
+  "inventory_fingerprint": "74d83596c955936d9e90f8df114c7f7a162bacd6abe9d285a94c3dbdc5180da3",
   "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "files": [
     {
@@ -234,7 +234,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "b2f2d0cac1d8334a82812927a9166a92350ccb79"
+      "blob": "eb26483254eb0e85b215df5073776934fc15efc2"
     },
     {
       "path": ".michelslab/project.yml",
@@ -276,14 +276,14 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "ebe90499b53aec5289b5a2e54e386fc932187661"
+      "blob": "f79120669024a19049bc1ba0414b556521845f32"
     },
     {
       "path": "README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "1a126e4470fda18039a5fe20875fb1cb7655a717"
+      "blob": "f26dddfcca365e60156cd3e7ccb9ad85d0aadd32"
     },
     {
       "path": "app/build.gradle.kts",
@@ -1459,7 +1459,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "b5abff6c183fe4cb19e56db7aec92303aeba722b"
+      "blob": "08143fd15c38f7bd5cc0f3e78620e0b012c885d1"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",
@@ -1487,7 +1487,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "392380cd73bb0bed7758611d29188089e69c0c7e"
+      "blob": "2980bd80fd7c15ffdaf1f767425b02d0439fae63"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -2153,6 +2153,13 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "8546ea9819b64e793ac51b98aca240b2d529e7b4"
+    },
+    {
+      "path": "docs/audits/GRANADA_2026-12-11_NATIVE_CAPABILITY_STARTUP_AND_PACKAGE_QA.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "4f6f340f5162a497af26df8fc3f6bd1089f86618"
     },
     {
       "path": "docs/audits/GRANADA_2026-12-11_NATIVE_COMMAND_QUEUE_EQ_CAPABILITY.md",

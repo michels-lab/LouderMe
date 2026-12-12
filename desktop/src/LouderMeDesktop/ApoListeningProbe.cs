@@ -11,6 +11,7 @@ internal sealed class ApoListeningProbe : IDisposable
     private readonly string _fingerprint;
     private readonly CancellationTokenSource _cancel = new();
     private bool _started;
+    private IDisposable? _protection;
     internal bool RestorationPending { get; private set; }
     internal CancellationToken Token => _cancel.Token;
 
@@ -43,6 +44,17 @@ internal sealed class ApoListeningProbe : IDisposable
         }
         _started = true;
         RestorationPending = true;
+        // The append succeeded, so retain restoration ownership even if
+        // another writer wins the append-to-read-pin gap. Start returns only
+        // after both files are verified and protected for the timed interval.
+        _protection = _engine.AcquireDiagnosticProtection(_snapshot, _fingerprint);
+    }
+
+    private void ReleaseProtection()
+    {
+        var protection = _protection;
+        _protection = null;
+        protection?.Dispose();
     }
 
     // True only if our exact suffix was actually removed. An already
@@ -50,6 +62,10 @@ internal sealed class ApoListeningProbe : IDisposable
     internal bool Restore()
     {
         if (!RestorationPending) return false;
+        // Release read-only protection before reopening the managed writer.
+        // Exact live suffix and baseline hashes are checked again in the
+        // owning recovery path: intervening external changes are preserved.
+        ReleaseProtection();
         bool removed = _engine.RecoverInterruptedDiagnostic(_snapshot, _fingerprint.Split(':')[1]);
         if (!removed && _engine.CaptureListeningFingerprint(_snapshot) != _fingerprint)
             throw new InvalidOperationException(
@@ -64,7 +80,13 @@ internal sealed class ApoListeningProbe : IDisposable
         Restore();
     }
 
-    public void Dispose() => _cancel.Dispose();
+    public void Dispose()
+    {
+        // A failed recovery keeps the suffix for explicit retry/startup
+        // recovery. Dispose must not leak handles or silently overwrite it.
+        try { ReleaseProtection(); }
+        finally { _cancel.Dispose(); }
+    }
 
     internal static void RunSelfTests()
     {
@@ -110,6 +132,30 @@ internal sealed class ApoListeningProbe : IDisposable
                 if (!probe.RestorationPending ||
                     File.ReadAllBytes(engine.LouderMeConfigPath).SequenceEqual(original))
                     throw new InvalidOperationException("Probe never appended attenuation.");
+                // The real file sharing contract is exercised in Windows.
+                // APO-style concurrent readers remain permitted. Foreign
+                // writers/replacements cannot create an invisible ABA while
+                // the four-second listening interval is being measured.
+                foreach (string path in new[] { engine.MainConfigPath, engine.LouderMeConfigPath })
+                {
+                    using (var read = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                        if (read.Length == 0) throw new InvalidOperationException("Pinned file cannot be read.");
+                    if (OperatingSystem.IsWindows())
+                    {
+                        bool denied = false;
+                        try { using var write = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.Read); }
+                        catch (IOException) { denied = true; }
+                        if (!denied) throw new InvalidOperationException("Listening pin allowed a concurrent writer.");
+                        denied = false;
+                        try { File.Move(path, path + ".foreign"); }
+                        catch (IOException) { denied = true; }
+                        if (!denied)
+                        {
+                            File.Move(path + ".foreign", path);
+                            throw new InvalidOperationException("Listening pin allowed a concurrent replacement.");
+                        }
+                    }
+                }
                 settings.BoostPercent = 100; // live preference is not its restoration authority
                 probe.CancelAndRestore(); // same synchronous path as FormClosing
                 if (probe.RestorationPending || !probe.Token.IsCancellationRequested ||
@@ -118,6 +164,25 @@ internal sealed class ApoListeningProbe : IDisposable
                 probe.Restore(); // idempotent after close
             }
             settings.BoostPercent = 275;
+
+            // A post-append race is not allowed to start the protected
+            // interval. Simulate an external main change in that exact gap.
+            context = engine.CaptureListeningFingerprint(settings);
+            engine.ApplyDiagnosticAttenuation(settings, context);
+            byte[] exactAppend = File.ReadAllBytes(engine.LouderMeConfigPath);
+            byte[] beforeGap = File.ReadAllBytes(engine.MainConfigPath);
+            File.AppendAllText(engine.MainConfigPath, "# changed during append-to-pin gap\n");
+            bool gapRejected = false;
+            try { using var _ = engine.AcquireDiagnosticProtection(settings, context); }
+            catch (InvalidOperationException) { gapRejected = true; }
+            if (!gapRejected || !File.ReadAllBytes(engine.LouderMeConfigPath).SequenceEqual(exactAppend))
+                throw new InvalidOperationException("Changed main config was accepted or overwritten at pin.");
+            // A failed pin must close its handles so exact owned restoration
+            // can proceed without reverting the unrelated main file.
+            if (!engine.RecoverInterruptedDiagnostic(settings, context.Split(':')[1]) ||
+                !File.ReadAllBytes(engine.LouderMeConfigPath).SequenceEqual(original))
+                throw new InvalidOperationException("Failed pin prevented exact owned rollback.");
+            File.WriteAllBytes(engine.MainConfigPath, beforeGap);
 
             // Wrong gain must not be applied by the listening command.
             settings.BoostPercent = 300;
@@ -155,6 +220,22 @@ internal sealed class ApoListeningProbe : IDisposable
             {
                 pending.Start();
                 byte[] owned = File.ReadAllBytes(engine.LouderMeConfigPath);
+                // Simulate the restore boundary AFTER read pins are released.
+                // Existing rejection tests must still preserve external bytes
+                // in this unavoidable transition from read to write handle.
+                pending.ReleaseProtection();
+                // An equivalent but not byte-identical suffix must not be
+                // treated as the live operation's own appended bytes.
+                byte[] changedSuffix = alternate.Concat(System.Text.Encoding.UTF8.GetBytes(
+                    System.Text.Encoding.UTF8.GetString(owned[alternate.Length..])
+                        .Replace("\r\n", "\n").Replace("\n", Environment.NewLine == "\n" ? "\r\n" : "\n"))).ToArray();
+                File.WriteAllBytes(engine.LouderMeConfigPath, changedSuffix);
+                bool suffixRejected = false;
+                try { pending.Restore(); }
+                catch (InvalidOperationException) { suffixRejected = true; }
+                if (!suffixRejected || !pending.RestorationPending ||
+                    !File.ReadAllBytes(engine.LouderMeConfigPath).SequenceEqual(changedSuffix))
+                    throw new InvalidOperationException("Foreign byte-equivalent suffix was removed.");
                 // A newline-only external edit is equivalent for APO but
                 // does not belong to this exact consented byte snapshot.
                 var changedFormatting = System.Text.Encoding.UTF8.GetBytes(
@@ -182,7 +263,7 @@ internal sealed class ApoListeningProbe : IDisposable
                 receipt.Matches("B", 42, context) ||
                 receipt.Matches("A", 42, "changed"))
                 throw new InvalidOperationException("Listening receipt escaped route/configuration binding.");
-            Console.WriteLine("PASS: listening consent fingerprint, no stale gain reapply, duplicate include rejection, synchronous close, exact byte-preserving restoration/retry and evidence binding.");
+            Console.WriteLine("PASS: listening consent fingerprint, protected read interval, append-to-pin race rejection, no stale gain reapply, duplicate include rejection, synchronous close, exact byte-preserving restoration/retry and evidence binding.");
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
     }

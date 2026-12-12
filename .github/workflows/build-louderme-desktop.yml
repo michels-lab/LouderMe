@@ -13,7 +13,6 @@ on:
       # These sources are compiled/embedded into the shipping Windows EXE.
       - 'native/audio-engine/**'
       - 'native/windows-bridge/**'
-      - 'tools/test_louderme_release_gate_parity.py'
       - 'app/src/main/assets/branding/louderme/**'
       - '.github/workflows/build-louderme-desktop.yml'
       - '.github/workflows/release-louderme-desktop.yml'
@@ -26,7 +25,6 @@ on:
       # These sources are compiled/embedded into the shipping Windows EXE.
       - 'native/audio-engine/**'
       - 'native/windows-bridge/**'
-      - 'tools/test_louderme_release_gate_parity.py'
       - 'app/src/main/assets/branding/louderme/**'
       - '.github/workflows/build-louderme-desktop.yml'
       - '.github/workflows/release-louderme-desktop.yml'

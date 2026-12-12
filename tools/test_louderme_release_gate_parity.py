@@ -32,11 +32,11 @@ def check_native_build_triggers(build: str, project: str) -> None:
         paths = re.search(r"(?m)^    paths:\s*\n(?P<body>(?:      [^\n]*\n)*)", match.group("body"))
         if not paths:
             raise AssertionError(f"Windows build missing {event} path filters")
-        filters = set(re.findall(r"(?m)^      - '([^']+)'\s*$", paths.group("body")))
+        filters = re.findall(r"(?m)^      - '([^']+)'\s*$", paths.group("body"))
         for required in ("desktop/**", "native/audio-engine/**", "native/windows-bridge/**",
                          "tools/test_louderme_release_gate_parity.py"):
-            if required not in filters:
-                raise AssertionError(f"Windows {event} misses native/package dependency: {required}")
+            if filters.count(required) != 1:
+                raise AssertionError(f"Windows {event} must include exactly one native/package dependency: {required}")
 
 
 def check_gates(build: str, release: str, about: str, project: str) -> None:
@@ -125,11 +125,11 @@ def main() -> None:
         line = f"      - '{pattern}'\n"
         first = texts[0].find(line)
         last = texts[0].rfind(line)
-        if first < 0 or first == last:
-            raise AssertionError("Expected dependency filter on both events")
+        if texts[0].count(line) != 2:
+            raise AssertionError(f"Expected one {pattern} filter per event")
         for position in (first, last):
             mutants.append((0, texts[0][:position] + texts[0][position + len(line):]))
-    for index, candidate in mutants:
+    for case, (index, candidate) in enumerate(mutants, start=1):
         altered = list(texts)
         altered[index] = candidate
         if altered[index] == texts[index]:
@@ -138,7 +138,7 @@ def main() -> None:
             check_gates(*altered)
         except AssertionError:
             continue
-        raise AssertionError("Unsafe release gate mutation was accepted")
+        raise AssertionError(f"Unsafe release gate mutation {case} was accepted")
     if not LOGO_SOURCE.is_file() or LOGO_SOURCE.stat().st_size != 526482:
         raise AssertionError("Approved Michel's Lab source PNG is missing")
     print("PASS: build/release branding parity and 14 negative publishing/trigger regressions")

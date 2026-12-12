@@ -1,4 +1,7 @@
 using Microsoft.Win32;
+using Microsoft.Win32.SafeHandles;
+using System.Runtime.InteropServices;
+using System.Text;
 
 namespace LouderMeDesktop;
 
@@ -10,6 +13,18 @@ internal static class StartupManager
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string ValueName = "LouderMe";
+    private const int Success = 0, FileNotFound = 2;
+    private const uint RegSz = 1;
+    private const int MaxRegistryBytes = 65536;
+    private static readonly UnicodeEncoding StrictUtf16 = new(false, false, true);
+
+    // Read value type and exact bytes in the SAME registry operation. The
+    // managed GetValue API can return its default for unsupported types and
+    // GetValueKind is a separate observation. Never confuse either with
+    // actual absence, and do not allocate an unbounded registry payload.
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int RegQueryValueExW(SafeRegistryHandle key, string name,
+        IntPtr reserved, out uint type, [Out] byte[] data, ref uint size);
 
     internal static string CommandFor(string path) => $"\"{path}\" --startup";
 
@@ -17,10 +32,33 @@ internal static class StartupManager
     {
         if (packaged) return new(StartupRegistrationState.Packaged);
         if (string.IsNullOrWhiteSpace(executable)) return new(StartupRegistrationState.Unavailable);
+        if (!stringKind) return new(StartupRegistrationState.Unavailable);
         if (value is null) return new(StartupRegistrationState.Absent);
-        if (!stringKind || value is not string command) return new(StartupRegistrationState.Unavailable);
+        if (value is not string command) return new(StartupRegistrationState.Unavailable);
         return new(string.Equals(command, CommandFor(executable), StringComparison.OrdinalIgnoreCase)
             ? StartupRegistrationState.Current : StartupRegistrationState.Other, command);
+    }
+
+    internal static StartupRegistration DecodeObservation(string? executable, int status,
+        uint type, ReadOnlySpan<byte> bytes, uint size)
+    {
+        if (string.IsNullOrWhiteSpace(executable)) return new(StartupRegistrationState.Unavailable);
+        if (status == FileNotFound) return new(StartupRegistrationState.Absent);
+        if (status != Success || type != RegSz || size < 2 || size > MaxRegistryBytes ||
+            size > bytes.Length || size % 2 != 0)
+            return new(StartupRegistrationState.Unavailable);
+        // REG_SZ is not guaranteed to include a terminator in a malformed
+        // registry entry. Fail closed rather than normalizing ambiguous bytes.
+        var observed = bytes[..(int)size];
+        if (observed[^1] != 0 || observed[^2] != 0)
+            return new(StartupRegistrationState.Unavailable);
+        try
+        {
+            string command = StrictUtf16.GetString(observed[..^2]);
+            if (command.Contains('\0')) return new(StartupRegistrationState.Unavailable);
+            return Classify(false, executable, command, true);
+        }
+        catch (DecoderFallbackException) { return new(StartupRegistrationState.Unavailable); }
     }
 
     public static StartupRegistration ReadRegistration()
@@ -29,11 +67,16 @@ internal static class StartupManager
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: false);
-            var value = key?.GetValue(ValueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-            var stringKind = value is null || key!.GetValueKind(ValueName) == RegistryValueKind.String;
-            return Classify(false, Environment.ProcessPath, value, stringKind);
+            if (key is null)
+                return Classify(false, Environment.ProcessPath, null, true);
+            var bytes = new byte[MaxRegistryBytes];
+            uint size = (uint)bytes.Length;
+            int status = RegQueryValueExW(key.Handle, ValueName, IntPtr.Zero,
+                out uint type, bytes, ref size);
+            return DecodeObservation(Environment.ProcessPath, status, type, bytes, size);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+            System.Security.SecurityException or InvalidOperationException or ArgumentException)
         {
             return new(StartupRegistrationState.Unavailable);
         }
@@ -114,6 +157,26 @@ internal static class StartupManager
             throw new InvalidOperationException("Startup negative fixture accepted: " + name);
         }
 
+        // Real native query results distinguish missing from unsupported or
+        // unreadable types, even when the API provides no decoded value.
+        byte[] currentBytes = Encoding.Unicode.GetBytes(CommandFor(exe) + "\0");
+        Check(DecodeObservation(exe, 0, 1, currentBytes, (uint)currentBytes.Length).State ==
+            StartupRegistrationState.Current, "atomic REG_SZ observation");
+        Check(DecodeObservation(exe, 2, 0, [], 0).State ==
+            StartupRegistrationState.Absent, "native ERROR_FILE_NOT_FOUND");
+        foreach (var (status, type, data, size) in new (int, uint, byte[], uint)[] {
+            (0, 0, [], 0), (0, 2, currentBytes, (uint)currentBytes.Length),
+            (0, 3, currentBytes, (uint)currentBytes.Length),
+            (0, 1, [], 0), (0, 1, currentBytes, 3),
+            (0, 1, currentBytes, (uint)currentBytes.Length + 2),
+            (0, 1, [65, 0], 2), (0, 1, [0, 216, 0, 0], 4),
+            (0, 1, [65, 0, 0, 0, 66, 0, 0, 0], 8),
+            (5, 1, [], 0), (234, 1, [], 65538), (1018, 1, [], 0)
+        })
+            Check(DecodeObservation(exe, status, type, data, size).State ==
+                StartupRegistrationState.Unavailable, "unreadable/present native registry value");
+        Check(Classify(false, exe, null, false).State == StartupRegistrationState.Unavailable,
+            "unsupported present value returned no managed object");
         Check(Read().State == StartupRegistrationState.Absent, "absent");
         Check(!CanLaunchAtStartup(Read()), "absent cannot launch at sign-in");
         Check(Classify(true, exe, null, true).State == StartupRegistrationState.Packaged, "MSIX");

@@ -23,13 +23,8 @@ internal sealed class NativeDsp : IDisposable
     private readonly int _channels;
     internal uint SupportedEqMask { get; }
 
-    internal static bool SupportsEqGains(uint mask, float[] gains)
-    {
-        if (mask == 0 || (mask & ~0x7fu) != 0 || gains.Length != 7) return false;
-        for (int i = 0; i < gains.Length; ++i)
-            if (gains[i] != 0f && (mask & (1u << i)) == 0) return false;
-        return true;
-    }
+    internal static bool SupportsEqGains(uint mask, float[] gains) =>
+        NativeRouteCapabilityWire.Supports(mask, gains);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.SafeDirectories)]
     [DllImport("louderme_audio_c", CallingConvention = CallingConvention.Cdecl)]

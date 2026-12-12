@@ -132,6 +132,7 @@ internal static class Program
             }
             if (args.Contains("--check-controls"))
             {
+                NativeRouteCapabilityWire.RunSelfTests();
                 NativeDsp.RunSelfTests();
                 DspControlMailbox.RunSelfTests();
                 DspLiveConsoleControls.RunSelfTests();
@@ -758,7 +759,7 @@ internal static class Program
                 if (!provePhysicalRoute)
                 {
                     Console.WriteLine(args.Contains("--interactive-controls")
-                        ? "NATIVE_PCM_ROUTE_STARTED protocol=2" : "NATIVE_PCM_ROUTE_STARTED");
+                        ? NativeRouteCapabilityWire.FormatReady(engine.SupportedEqMask) : "NATIVE_PCM_ROUTE_STARTED");
                     Console.Out.Flush();
                 }
                 // Flush readiness only AFTER both WASAPI captures are active.

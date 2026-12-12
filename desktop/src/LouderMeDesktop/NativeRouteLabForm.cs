@@ -13,6 +13,8 @@ internal sealed class NativeRouteLabForm : Form
     private readonly ComboBox _boost = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 125 };
     private readonly CheckBox _eqOn = new() { Text = "Enable own 7-band EQ", AutoSize = true };
     private readonly NumericUpDown[] _bands = new NumericUpDown[7];
+    private readonly Label[] _bandLabels = new Label[7];
+    private readonly Label _eqCapability = new() { AutoSize = true, MaximumSize = new Size(550, 0), ForeColor = BrandColors.Muted };
     private readonly Button _refresh = new() { Text = "Refresh devices", AutoSize = true };
     private readonly Button _diagnose = new() { Text = "Check selected route", AutoSize = true };
     private readonly Button _start = new() { Text = "Start native route (lab)", AutoSize = true };
@@ -89,11 +91,12 @@ internal sealed class NativeRouteLabForm : Form
                 Width = 79, Height = 80, WrapContents = false,
                 FlowDirection = FlowDirection.TopDown
             };
-            column.Controls.Add(new Label
+            _bandLabels[i] = new Label
             {
                 Text = NativeDirectAudio.Bands[i].ToString(System.Globalization.CultureInfo.InvariantCulture) + " Hz",
                 AutoSize = true, ForeColor = BrandColors.Muted
-            });
+            };
+            column.Controls.Add(_bandLabels[i]);
             _bands[i] = new NumericUpDown
             {
                 DecimalPlaces = 1, Minimum = -10, Maximum = 10, Increment = 0.5M,
@@ -103,6 +106,7 @@ internal sealed class NativeRouteLabForm : Form
             bandsRow.Controls.Add(column);
         }
         root.Controls.Add(bandsRow);
+        root.Controls.Add(_eqCapability);
         root.Controls.Add(_applyEq);
         root.Controls.Add(_resetDsp);
         var operations = new FlowLayoutPanel
@@ -276,7 +280,19 @@ internal sealed class NativeRouteLabForm : Form
         _eqOn.Enabled = idle && canControl && !_commandBusy;
         _applyEq.Enabled = idle && canControl && !_commandBusy;
         _resetDsp.Enabled = idle && canControl && !_commandBusy;
-        foreach (var b in _bands) b.Enabled = idle && canControl && !_commandBusy;
+        uint mask = _session.SupportedEqMask;
+        int available = 0;
+        for (int i = 0; i < _bands.Length; i++)
+        {
+            bool supported = LouderMeAudioBridge.NativeRouteCapabilityWire.BandAvailable(mask, i);
+            if (supported) available++;
+            _bands[i].Enabled = idle && canControl && !_commandBusy && supported;
+            _bandLabels[i].ForeColor = supported ? BrandColors.Text : BrandColors.Muted;
+            if (canControl && !supported) _bands[i].Value = 0;
+        }
+        _eqCapability.Text = canControl
+            ? $"{available}/7 exact EQ bands supported by this source. Unavailable bands are disabled at 0 dB."
+            : "EQ availability will be reported by the native engine after safe startup.";
     }
 
     private async Task DiagnoseSelectedRouteAsync()
@@ -337,12 +353,13 @@ internal sealed class NativeRouteLabForm : Form
         try
         {
             await _session.StartAsync(_snapshot, source.Id, sink.Id, _lifetime.Token);
-            if (!CanPublishUi) return;
+            if (!CanPublishUi || !_session.CanControl) return;
             // Reset both logical control and live C++ engine to unity.
             _changingBoost = true;
             try { _boost.SelectedItem = 100; }
             finally { _changingBoost = false; }
             _eqOn.Checked = false;
+            foreach (var band in _bands) band.Value = 0;
             _lastAcceptedBoost = 100;
             _status.Text =
                 "Own virtual→physical WASAPI streams started at 100%. " +
@@ -498,8 +515,13 @@ internal sealed class NativeRouteLabForm : Form
             await _session.SetEqualizerAsync(enabled, bands);
             if (!CanPublishUi || epoch != _session.SessionEpoch || !_session.CanControl) return;
             _status.Text = enabled
-                ? "Native PCM callback applied seven-band equalizer controls."
+                ? "Native PCM callback applied the supported equalizer controls."
                 : "Native PCM callback applied equalizer bypass.";
+        }
+        catch (ArgumentException)
+        {
+            if (CanPublishUi && epoch == _session.SessionEpoch)
+                _status.Text = "EQ request contains an unavailable band; no command was sent. Previous processing retained.";
         }
         catch (Exception)
         {

@@ -36,7 +36,10 @@ internal sealed class NativeRouteSession : IAsyncDisposable
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
     private volatile bool _shutdownUnconfirmed;
     private bool _disposed;
-    internal bool CanControl => IsRunning && !_shutdownUnconfirmed && _legacyNeutralLease is not null;
+    private uint _readyEqMask;
+    internal uint SupportedEqMask => IsRunning && !_shutdownUnconfirmed
+        ? Volatile.Read(ref _readyEqMask) : 0;
+    internal bool CanControl => NativeRouteCapabilityWire.IsValidMask(SupportedEqMask) && _legacyNeutralLease is not null;
     internal bool ShutdownUnconfirmed => _shutdownUnconfirmed;
     internal OwnedBridgeShutdown.Outcome LastStopOutcome { get; private set; }
     internal int? LastExitCode { get; private set; }
@@ -270,6 +273,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
                 TaskCreationOptions.RunContinuationsAsynchronously);
             // Every child starts with a fresh epoch; queued UI dispatches from a
             // previous session must not appear as this session's live counters.
+            Volatile.Write(ref _readyEqMask, 0);
             long epoch = Interlocked.Increment(ref _sessionEpoch);
             try
             {
@@ -298,8 +302,6 @@ internal sealed class NativeRouteSession : IAsyncDisposable
                     if (message.Kind == NativeRouteEvidenceSession.Kind.Ready && live)
                     {
                         started.TrySetResult(true);
-                        StatusChanged?.Invoke(
-                            "WASAPI streams started at 100%. Real external-app audio and acoustic gain are not yet verified.", epoch);
                     }
                     else if (message.Kind == NativeRouteEvidenceSession.Kind.Terminal)
                     {
@@ -319,6 +321,12 @@ internal sealed class NativeRouteSession : IAsyncDisposable
                 if (child.HasExited || _stdoutDrain.IsCompleted || _stderrDrain.IsCompleted)
                     throw new InvalidOperationException("Native bridge exited or lost its owned output pipes before a stable session.");
                 _legacyApo.RequireNativeNeutralRoute();
+                // Publish capabilities only after the owned process passed
+                // readiness, pipe and neutral-route checks. Lifecycle owner
+                // serializes this write with stop/replacement, not stdout.
+                Volatile.Write(ref _readyEqMask, evidence.SupportedEqMask);
+                StatusChanged?.Invoke(
+                    "WASAPI streams started at 100%. Real external-app audio and acoustic gain are not yet verified.", epoch);
                 _ = ObserveExitAsync(child, epoch);
                 _ = ObservePipeClosureAsync(child, epoch, _stdoutDrain);
                 _ = ObservePipeClosureAsync(child, epoch, _stderrDrain);
@@ -572,8 +580,12 @@ internal sealed class NativeRouteSession : IAsyncDisposable
     internal Task SetBoostAsync(int percent) =>
         WriteCommandAsync(BuildBoostCommand(percent));
 
-    internal Task SetEqualizerAsync(bool enabled, IReadOnlyList<float> bands) =>
-        WriteCommandAsync(enabled ? BuildEqCommand(bands) : "eq off");
+    internal Task SetEqualizerAsync(bool enabled, IReadOnlyList<float> bands)
+    {
+        if (enabled && !NativeRouteCapabilityWire.Supports(SupportedEqMask, bands))
+            throw new ArgumentException("Requested EQ includes an unavailable or invalid band.", nameof(bands));
+        return WriteCommandAsync(enabled ? BuildEqCommand(bands) : "eq off");
+    }
 
     // One native mailbox snapshot resets both DSP functions to unity/bypass.
     internal Task ResetDspAsync() => WriteCommandAsync("reset");
@@ -598,7 +610,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
                 var child = _process;
                 if (child is null || !NativeRouteControlProtocol.IsCurrentCommandSession(
                     requestedEpoch, SessionEpoch, ReferenceEquals(child, requestedOwner),
-                    !child.HasExited && !_shutdownUnconfirmed && !_disposed))
+                    !child.HasExited && CanControl && !_disposed))
                     throw new InvalidOperationException("Native route changed before the queued control could be sent. Reconfirm the control in the current session.");
                 long id = Interlocked.Increment(ref _nextReceiptId);
                 long epoch = SessionEpoch;
@@ -681,6 +693,7 @@ internal sealed class NativeRouteSession : IAsyncDisposable
             var child = _process;
             if (child is null) { ReleaseLegacyNeutralLease(); return; }
             _shutdownUnconfirmed = true;
+            Volatile.Write(ref _readyEqMask, 0);
             Interlocked.Increment(ref _sessionEpoch);
             FailPendingReceipt(new IOException("Native route stopped before processed PCM confirmation."));
             try

@@ -37,7 +37,8 @@ internal sealed class MainForm : Form
     private readonly Button _audioPathTestAction = new();
     private FlowLayoutPanel? _boostQuickActions;
     private bool _diagnosticRunning;
-    private bool _connectingEngine;
+    private readonly ApoConnectionOperation _connection = new();
+    private bool _connectingEngine => _connection.Active;
     private bool _closingForProbe;
     private CancellationTokenSource? _nativeCheckCancellation;
     private Task<NativeRouteStatus>? _nativeCheckTask;
@@ -141,6 +142,15 @@ internal sealed class MainForm : Form
         _boostApplyTimer.Tick += (_, _) => FlushPendingBoostApply();
         FormClosing += async (_, e) =>
         {
+            // An elevated helper may still be writing config or permissions.
+            // Do not close normally and launch another app/setup over it.
+            if (_connection.BlocksUserClose && e.CloseReason == CloseReason.UserClosing)
+            {
+                e.Cancel = true;
+                _engineStatus.ForeColor = Gold;
+                _engineStatus.Text = "Finish or cancel the Windows connection prompt before closing LouderMe.";
+                return;
+            }
             if (_waitingForNativeCheckExit)
             {
                 e.Cancel = true;
@@ -2121,78 +2131,103 @@ internal sealed class MainForm : Form
         }
     }
 
+    // The modal consent and elevated helper are one owned operation. No
+    // deferred gain edit may be consumed or implicitly flushed by setup.
+    private bool CanConnectEngine() => !StorePackageContext.IsPackaged && !_loading &&
+        !_closingForProbe && !IsDisposed && !Disposing && !ProbeBusy && !InstallerHandoff &&
+        _nativeCheckCancellation is null && !_boostApplyPending && !_eqApplyPending &&
+        !_volumeIntent.Active && !_volume.Capture && !_boost.Capture && !_eqWave.IsDragging;
+
     private async Task ConnectEngineAsync()
     {
-        if (StorePackageContext.IsPackaged || AudioEditBlocked) return;
+        if (_connectingEngine || !CanConnectEngine()) return;
         if (!_apo.GetStatus().Installed)
         {
-            MessageBox.Show(
+            MessageBox.Show(this,
                 "Install Equalizer APO first, attach it to the active playback " +
                 "device in Configurator, and restart Windows if requested.",
                 "LouderMe audio engine", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
-        var choice = MessageBox.Show(
-            "LouderMe needs one-time administrator permission to add its own " +
-            "include to Equalizer APO's configuration and grant your Windows " +
-            "account write access to LouderMe.txt ONLY. Existing APO settings " +
-            "are backed up; other audio settings are not replaced. If a disconnected " +
-            "LouderMe-generated gain file exists, it is archived and neutralized " +
-            "before linking. Your selected Boost/EQ is applied only after connection succeeds.\n\n" +
-            "Windows will ask for approval. Continue?",
-            "Connect LouderMe audio processing",
-            MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-        if (choice != DialogResult.Yes || AudioEditBlocked || _closingForProbe || IsDisposed) return;
-
-        _connectingEngine = true;
-        _lastAudioTestEvidence = null;
-        RefreshEngineStatus();
+        string? outcomeMessage = null;
+        Color outcomeColor = Gold;
         try
         {
-            var sid = WindowsIdentity.GetCurrent().User?.Value
-                ?? throw new InvalidOperationException("Current Windows SID unavailable.");
-            var start = new ProcessStartInfo
+            var outcome = await _connection.RunAsync(CanConnectEngine,
+                () =>
+                {
+                    // Block edits and installer handoff BEFORE entering the
+                    // modal message pump, not after the user answers it.
+                    RefreshEngineStatus();
+                    return MessageBox.Show(this,
+                        "LouderMe needs one-time administrator permission to add its own " +
+                        "include to Equalizer APO and grant your Windows account write access " +
+                        "to LouderMe.txt ONLY. Other audio settings are preserved. A disconnected " +
+                        "generated gain file is archived and neutralized before linking. " +
+                        "This operation does NOT apply your selected Boost/EQ. " +
+                        "After setup, review the state and explicitly choose Reapply saved Boost/EQ " +
+                        "or edit an effect if desired. An already connected configuration is preserved.\n\n" +
+                        "Windows will ask for approval. Continue?",
+                        "Connect LouderMe audio processing", MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+                },
+                async () =>
+                {
+                    var sid = WindowsIdentity.GetCurrent().User?.Value
+                        ?? throw new InvalidOperationException("Current Windows SID unavailable.");
+                    var start = new ProcessStartInfo
+                    {
+                        FileName = Environment.ProcessPath ?? Application.ExecutablePath,
+                        Verb = "runas",
+                        UseShellExecute = true,
+                    };
+                    start.ArgumentList.Add("--setup-apo");
+                    start.ArgumentList.Add(sid);
+                    using var process = Process.Start(start)
+                        ?? throw new InvalidOperationException("Windows setup could not be started.");
+                    await process.WaitForExitAsync();
+                    return process.ExitCode;
+                });
+            if (_closingForProbe || IsDisposed || Disposing) return;
+            if (outcome == ApoConnectionOperation.Outcome.Completed)
             {
-                FileName = Environment.ProcessPath ?? Application.ExecutablePath,
-                Verb = "runas",
-                UseShellExecute = true,
-            };
-            start.ArgumentList.Add("--setup-apo");
-            start.ArgumentList.Add(sid);
-            using var process = Process.Start(start)
-                ?? throw new InvalidOperationException("Windows setup could not be started.");
-            await process.WaitForExitAsync();
-            if (process.ExitCode != 0)
-            {
-                _engineStatus.ForeColor = Red;
-                _engineStatus.Text = "Audio connection setup failed or was cancelled. " +
-                    "Check the Windows setup error; audio processing is not confirmed.";
-                return;
+                // Exit zero is not sufficient: independently re-read the
+                // actual include and managed configuration. Never Save/Apply.
+                var observed = _apo.GetStatus(_settings);
+                outcomeMessage = observed.Installed && observed.Configured
+                    ? "Connection verified. No new Boost/EQ was applied by setup. Review the saved effects before explicitly applying them."
+                    : "Setup exited, but the connected configuration could not be verified. No new effects were applied.";
             }
-
-            _connectingEngine = false;
-            if (!_closingForProbe && !IsDisposed) ApplyProcessing();
+            else if (outcome == ApoConnectionOperation.Outcome.Failed)
+            {
+                outcomeColor = Red;
+                outcomeMessage = "Audio connection setup failed or was cancelled. No new effects were applied by LouderMe.";
+            }
+            else if (outcome == ApoConnectionOperation.Outcome.Ineligible)
+                outcomeMessage = "Connection cancelled because the audio or installer state changed.";
+            else
+                outcomeMessage = "Audio connection cancelled. No new effects were applied.";
         }
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
-            _engineStatus.ForeColor = Gold;
-            _engineStatus.Text = "One-time audio activation was cancelled. Boost/EQ not verified.";
+            outcomeMessage = "One-time audio connection was cancelled. No new effects were applied.";
         }
         catch (Exception ex)
         {
-            ShowEngineError(ex);
+            outcomeColor = Red;
+            outcomeMessage = "Audio connection error: " + ex.Message;
         }
         finally
         {
-            _connectingEngine = false;
-            if (!_closingForProbe && !IsDisposed)
+            if (!_closingForProbe && !IsDisposed && !Disposing)
             {
-                string message = _engineStatus.Text;
-                Color color = _engineStatus.ForeColor;
                 RefreshEngineStatus();
-                _engineStatus.Text = message;
-                _engineStatus.ForeColor = color;
+                if (outcomeMessage is not null)
+                {
+                    _engineStatus.Text = outcomeMessage;
+                    _engineStatus.ForeColor = outcomeColor;
+                }
             }
         }
     }
@@ -2319,7 +2354,7 @@ internal sealed class MainForm : Form
         var status = _apo.GetStatus(_settings);
         if (_reapplySavedAction is { } retry)
             retry.Enabled = status.Installed && status.Configured && !status.MatchesSettings && CanReapplySavedEffects();
-        _connectEngineAction.Enabled = status.Installed && !AudioEditBlocked;
+        _connectEngineAction.Enabled = status.Installed && !_connectingEngine && CanConnectEngine();
         _audioPathTestAction.Enabled = status.Configured && status.MatchesSettings
             && !AudioEditBlocked && _audio.RouteMonitoringAvailable;
         // Do not offer apparently functional effect controls when no processing
@@ -2329,6 +2364,12 @@ internal sealed class MainForm : Form
         var controlsEnabled = status.Installed && !AudioEditBlocked;
         SetEffectControlsEnabled(controlsEnabled);
 
+        if (_connectingEngine)
+        {
+            _engineStatus.ForeColor = Gold;
+            _engineStatus.Text = "WINDOWS CONNECTION · Awaiting consent or helper completion. New effect edits and installation are paused.";
+            return;
+        }
         if ((_startupProbeRecoveryBlocked || _activeListeningProbe?.RestorationPending == true) && !_diagnosticRunning)
         {
             _engineStatus.ForeColor = Red;

@@ -18,7 +18,7 @@ internal sealed class MainForm : Form
     private bool _refreshingOutputChoices;
     private string? _lastManualOutputId;
     private readonly Label _volumeValue = new();
-    private readonly TrackBar _volume = new();
+    private readonly RouteBoundVolumeTrackBar _volume = new();
     private readonly CheckBox _mute = new();
     private readonly CheckBox _startWithWindows = new();
     private readonly Label _startupRegistrationInfo = new();
@@ -50,9 +50,7 @@ internal sealed class MainForm : Form
     private bool AudioEditBlocked => ProbeBusy || _connectingEngine;
     private string? _lastObservedOutputId;
     private long _lastObservedRouteRevision = -1;
-    private string? _volumeGestureOutputId;
-    private long _volumeGestureRouteRevision = -1;
-    private bool _volumeGestureRejected;
+    private readonly PlaybackVolumeIntent _volumeIntent = new();
     private string? _startupProbeRecoveryNotice;
     private readonly CheckBox _eqEnabled = new();
     private readonly ComboBox _preset = new();
@@ -614,35 +612,37 @@ internal sealed class MainForm : Form
         _volume.Margin = new Padding(0, 10, 0, 9);
         // An A→B switch (including Windows default hotplug) must not
         // transfer an in-flight drag from the old physical output.
-        _volume.MouseDown += (_, _) =>
-        {
-            _volumeGestureOutputId = _lastObservedOutputId;
-            _volumeGestureRouteRevision = _lastObservedRouteRevision;
-            _volumeGestureRejected = false;
-        };
-        _volume.MouseUp += (_, _) => EndVolumeGesture();
-        _volume.MouseCaptureChanged += (_, _) =>
-        {
-            if (!_volume.Capture) EndVolumeGesture();
-        };
+        // Capture intent BEFORE native TrackBar handles the pointer-down
+        // message: a click in the channel can synchronously raise ValueChanged.
+        _volume.PointerGestureStarted += () =>
+            _volumeIntent.Begin(_lastObservedOutputId, _lastObservedRouteRevision);
+        _volume.PointerGestureEnded += EndVolumeGesture;
+        _volume.PointerGestureAbandoned += () => _volumeIntent.End();
         _volume.ValueChanged += (_, _) =>
         {
-            if (_loading || _volumeGestureRejected) return;
+            if (_loading || !_volumeIntent.TryResolve(_lastObservedOutputId,
+                _lastObservedRouteRevision, out var target, out var revision)) return;
             try
             {
-                var target = _volumeGestureOutputId ?? _lastObservedOutputId;
-                long revision = _volumeGestureOutputId is null ? _lastObservedRouteRevision : _volumeGestureRouteRevision;
-                if (!_audio.TrySetVolumeForOutput(target, revision, _volume.Value))
+                if (!_audio.TrySetVolumeForOutput(target, revision, _volume.Value, out int actual))
                 {
-                    _volumeGestureRejected = _volumeGestureOutputId is not null;
+                    _volumeIntent.Reject();
                     SyncDeviceVolume(force: true);
                     return;
                 }
-                _volumeValue.Text = $"{_volume.Value}%";
+                // Some endpoints quantize the requested scalar. Show actual
+                // readback; defer thumb correction during an active drag.
+                _volumeValue.Text = $"{actual}%";
+                if (!_volumeIntent.Active && actual != _volume.Value)
+                {
+                    _loading = true;
+                    try { _volume.Value = actual; }
+                    finally { _loading = false; }
+                }
             }
             catch (Exception ex)
             {
-                _volumeGestureRejected = _volumeGestureOutputId is not null;
+                _volumeIntent.Reject();
                 ShowEngineError(ex);
                 SyncDeviceVolume(force: true);
             }
@@ -658,8 +658,15 @@ internal sealed class MainForm : Form
             if (_loading) return;
             try
             {
-                if (!_audio.TrySetMuteForOutput(_lastObservedOutputId, _lastObservedRouteRevision, _mute.Checked))
+                if (!_audio.TrySetMuteForOutput(_lastObservedOutputId, _lastObservedRouteRevision,
+                    _mute.Checked, out bool actual))
                     SyncDeviceVolume(force: true);
+                else if (_mute.Checked != actual)
+                {
+                    _loading = true;
+                    try { _mute.Checked = actual; }
+                    finally { _loading = false; }
+                }
             }
             catch (Exception ex)
             {
@@ -1195,7 +1202,7 @@ internal sealed class MainForm : Form
 
     private bool CanRepairLocalPreferences() =>
         !_closingForProbe && !IsDisposed && !Disposing && !AudioEditBlocked &&
-        !_boostApplyPending && !_eqApplyPending && !_volume.Capture &&
+        !_boostApplyPending && !_eqApplyPending && !_volumeIntent.Active && !_volume.Capture &&
         !_boost.Capture && !_eqWave.IsDragging;
 
     private void RepairLocalAudioPreferences()
@@ -1537,9 +1544,7 @@ internal sealed class MainForm : Form
 
         // A drag/listening test from device A is never proof or a command
         // for newly pinned device B, even when an endpoint reconnects.
-        _volumeGestureRejected = _volume.Capture;
-        _volumeGestureOutputId = null;
-        _volumeGestureRouteRevision = -1;
+        _volumeIntent.Reject();
         ObserveOutputIdentity(null);
         SyncDeviceVolume(force: true);
     }
@@ -1550,6 +1555,7 @@ internal sealed class MainForm : Form
         if (OutputRouteEvidencePolicy.Changed(_lastObservedOutputId, id) ||
             (_lastObservedRouteRevision >= 0 && _lastObservedRouteRevision != revision))
         {
+            _volumeIntent.Reject();
             _lastAudioTestEvidence = null;
             _engineStatus.ForeColor = Gold;
             _engineStatus.Text =
@@ -1563,10 +1569,7 @@ internal sealed class MainForm : Form
 
     private void EndVolumeGesture()
     {
-        if (_volumeGestureOutputId is null && !_volumeGestureRejected) return;
-        _volumeGestureOutputId = null;
-        _volumeGestureRouteRevision = -1;
-        _volumeGestureRejected = false;
+        if (!_volumeIntent.End() || IsDisposed || Disposing || _closingForProbe) return;
         SyncDeviceVolume(force: true);
     }
 
@@ -1574,20 +1577,21 @@ internal sealed class MainForm : Form
     {
         if (_loading) return;
         bool routeDirty = _lastObservedRouteRevision != _audio.RouteRevision;
-        if (routeDirty && _volume.Capture) _volumeGestureRejected = true;
-        if (!force && !routeDirty && (_volume.Capture || _mute.Focused)) return;
+        if (routeDirty) _volumeIntent.Reject();
+        if (!force && !routeDirty && (_volumeIntent.Active || _volume.Capture || _mute.Focused)) return;
         try
         {
             RefreshOutputChoices();
             _audio.Refresh();
-            ObserveOutputIdentity(_audio.DeviceId);
+            var snapshot = _audio.ReadSnapshot();
+            ObserveOutputIdentity(snapshot.Id);
             _loading = true;
-            _outputPicker.SetDisplay(_audio.DeviceName, available: true);
+            _outputPicker.SetDisplay(snapshot.Name, available: true);
             _deviceValue.Text = "MEDIA VOLUME";
-            _volume.Value = Math.Clamp(_audio.VolumePercent, 0, 100);
-            _volumeValue.Text = $"{_volume.Value}%";
-            _mute.Checked = _audio.Muted;
-            if (_audio.RouteRevision != _audio.DeviceRevision)
+            _volume.Value = snapshot.VolumePercent;
+            _volumeValue.Text = $"{snapshot.VolumePercent}%";
+            _mute.Checked = snapshot.Muted;
+            if (!_audio.IsCurrentSnapshot(snapshot))
                 throw new InvalidOperationException("Playback route changed while reading its controls.");
             _volume.Enabled = _audio.RouteMonitoringAvailable;
             _mute.Enabled = _audio.RouteMonitoringAvailable;
@@ -1626,13 +1630,13 @@ internal sealed class MainForm : Form
             {
                 RefreshOutputChoices();
                 _audio.Refresh();
-                ObserveOutputIdentity(_audio.DeviceId);
-                _outputPicker.SetDisplay(_audio.DeviceName, available: true);
-                _volume.Value = Math.Clamp(
-                    _audio.VolumePercent, _volume.Minimum, _volume.Maximum);
-                _volumeValue.Text = $"{_volume.Value}%";
-                _mute.Checked = _audio.Muted;
-                if (_audio.RouteRevision != _audio.DeviceRevision)
+                var snapshot = _audio.ReadSnapshot();
+                ObserveOutputIdentity(snapshot.Id);
+                _outputPicker.SetDisplay(snapshot.Name, available: true);
+                _volume.Value = snapshot.VolumePercent;
+                _volumeValue.Text = $"{snapshot.VolumePercent}%";
+                _mute.Checked = snapshot.Muted;
+                if (!_audio.IsCurrentSnapshot(snapshot))
                     throw new InvalidOperationException("Playback route changed while reading its controls.");
                 _volume.Enabled = _audio.RouteMonitoringAvailable;
                 _mute.Enabled = _audio.RouteMonitoringAvailable;
@@ -1788,9 +1792,7 @@ internal sealed class MainForm : Form
         _boostApplyPending = false;
         _eqApplyPending = false;
         _lastAudioTestEvidence = null;
-        _volumeGestureRejected = _volume.Capture;
-        _volumeGestureOutputId = null;
-        _volumeGestureRouteRevision = -1;
+        _volumeIntent.Reject();
         _settings = DesktopSettingsStore.Load();
         LoadState();
         _engineStatus.ForeColor = Gold;
@@ -2298,7 +2300,7 @@ internal sealed class MainForm : Form
 
     private bool CanInstallUpdate() =>
         !_closingForProbe && !IsDisposed && !Disposing && !AudioEditBlocked &&
-        !_boostApplyPending && !_eqApplyPending && !_volume.Capture &&
+        !_boostApplyPending && !_eqApplyPending && !_volumeIntent.Active && !_volume.Capture &&
         !_boost.Capture && !_eqWave.IsDragging;
 
     private Task CheckForUpdatesAsync(bool silent) =>

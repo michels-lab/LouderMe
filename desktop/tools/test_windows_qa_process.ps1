@@ -37,5 +37,19 @@ try {
         $timedOut = $true
     }
     if (-not $timedOut) { throw 'Unbounded process accepted.' }
+
+    # A live background process (or its console window) is not LouderMe.
+    # Reject and leave no success evidence; the same script gates real EXEs.
+    $falseReceipt = Join-Path $root 'false-launch.txt'
+    $rejected = $false
+    try {
+        & (Join-Path $PSScriptRoot 'windows_launch_smoke.ps1') -ExePath $pwsh -Arguments @('-NoProfile','-EncodedCommand',(Encode 'Start-Sleep -Seconds 15')) -MinimumAliveSeconds 1 -WindowTimeoutSeconds 2 -EvidencePath $falseReceipt
+    } catch {
+        if ($_.Exception.Message -notmatch 'did not expose the responsive LouderMe main window') { throw }
+        $rejected = $true
+    }
+    if (-not $rejected -or (Test-Path -LiteralPath $falseReceipt)) {
+        throw 'A background process forged installed main-window evidence.'
+    }
 } finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
 Write-Host 'PASS: bounded owned Windows QA process, exact exit code, descendant wait and timeout rejection.'

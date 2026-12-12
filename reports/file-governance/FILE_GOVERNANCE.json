@@ -21,12 +21,10 @@
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1
-  },
-  "finding_total": 1,
-  "inventory_fingerprint": "5cdb5c2bd90b5c2a170023888544eb7c3540ff13c29d01e868c6e52f8f6eb550",
-  "evidence_fingerprint": "532d3fe74b13d271cbe9ebe36e550ea4c5bacd69cdef4d5931065d6dc7883455",
+  "finding_counts": {},
+  "finding_total": 0,
+  "inventory_fingerprint": "b0ef271a7e08009aa0542a6754e8fb49d75cb15e2591675fd7cf008b912aff03",
+  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "files": [
     {
       "path": ".gitattributes",
@@ -236,7 +234,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "79d249d90e1caeee9cf2d5c0e59af49b026ce98d"
+      "blob": "cf608e9d083e4f541c5260fa0ffda7c47318ec8a"
     },
     {
       "path": ".michelslab/project.yml",
@@ -278,14 +276,14 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "e43f05282b7ff3751b3c7163bbba28a057445b4f"
+      "blob": "2ab727a9faa408d62ce00dca88c140151b56c493"
     },
     {
       "path": "README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "4099d22e23216a5f120b4506ae575174d9a64435"
+      "blob": "758536f545d97881eedf05579193213b640ad648"
     },
     {
       "path": "app/build.gradle.kts",
@@ -1503,7 +1501,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "c171500799563244d85661c6960f5f3002ce3a17"
+      "blob": "7ceefcd74f45a829cd29a63d462ccfaff52ae60a"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",
@@ -1531,7 +1529,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "e49e5a5e1c03b85f6ee2c46e7d4f5e24609634c6"
+      "blob": "35180596d1815321e3443c6a1ef0f11c7f641aa9"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -3109,17 +3107,7 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [
-    {
-      "id": "d16a62ecc2da3776",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "PROJECT_LOG.md",
-      "observation": "3 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/ApoListeningProbe.cs, desktop/src/LouderMeDesktop/EqualizerApoEngine.cs, desktop/src/LouderMeDesktop/MainForm.cs",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    }
-  ],
+  "findings": [],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

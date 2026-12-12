@@ -5,7 +5,7 @@ No file is auto-deleted or declared unused.
 
 ## Coverage
 
-Tracked: 448; classified: 443; readable documents: 152; above read cap: 1; findings: 1.
+Tracked: 449; classified: 444; readable documents: 152; above read cap: 1; findings: 1.
 
 ## File roles
 
@@ -20,14 +20,14 @@ Tracked: 448; classified: 443; readable documents: 152; above read cap: 1; findi
 | index | 7 |
 | installer_metadata | 1 |
 | license | 1 |
-| source | 164 |
+| source | 165 |
 | test | 58 |
 | text_metadata | 2 |
 | workflow | 15 |
 
 ## Findings (human review required)
 
-- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 7 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/AudioDeviceController.cs, desktop/src/LouderMeDesktop/NativeRouteSession.cs, native/independent-tone/LouderMeIndependentTone.csproj, native/independent-tone/Program.cs, native/virtual-driver/tests/test_independent_source_contract.py, native/windows-bridge/Program.cs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 55a193b532d56b2b)
+- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 10 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/AudioDeviceController.cs, desktop/src/LouderMeDesktop/NativeRouteIntentGate.cs, desktop/src/LouderMeDesktop/NativeRouteLabForm.cs, desktop/src/LouderMeDesktop/NativeRouteSession.cs, native/independent-tone/LouderMeIndependentTone.csproj, native/independent-tone/Program.cs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID 93a67599254beafe)
 
 Complete path → purpose/role/certainty list lives in FILE_GOVERNANCE.json. SUMMARY.json has counts only for master polling.
 A dated file, duplicate, or suspicious name is an **investigation candidate**, not unwanted material.

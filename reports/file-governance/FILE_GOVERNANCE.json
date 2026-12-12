@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 448,
-  "classified_files_total": 443,
+  "tracked_files_total": 449,
+  "classified_files_total": 444,
   "docs_content_inspected": 152,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
@@ -16,7 +16,7 @@
     "index": 7,
     "installer_metadata": 1,
     "license": 1,
-    "source": 164,
+    "source": 165,
     "test": 58,
     "text_metadata": 2,
     "workflow": 15
@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "a04a0ba0c55aacc20ef98cd352dcf8cf41475b308e43016d82a3523f8fa63249",
-  "evidence_fingerprint": "f13c2ca8451fa446accc65dc00f1bc747846ae2dad4b23cf1e74e5080fc61b3c",
+  "inventory_fingerprint": "6f943acf28d92c29c0b084ca2bf913959dfc1fe8ed2c3c75ce833ba8f89888bc",
+  "evidence_fingerprint": "a3a7c7f182c2ae2e33c29ad0e7226d563940bc8e2e2d25c0577dda157979a859",
   "files": [
     {
       "path": ".gitattributes",
@@ -1282,11 +1282,18 @@
       "blob": "0aca996e8a0138a6a14ad2b19b289089e4155337"
     },
     {
+      "path": "desktop/src/LouderMeDesktop/NativeRouteIntentGate.cs",
+      "role": "source",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "1a386997b4d571e40f354282672db707e481d16c"
+    },
+    {
       "path": "desktop/src/LouderMeDesktop/NativeRouteLabForm.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "cea9202a12c7330d7c10bf6895c55a0f066d0c63"
+      "blob": "581845e6c7efd94e3e6b4c018a6f88e00f0ca6da"
     },
     {
       "path": "desktop/src/LouderMeDesktop/NativeRouteReadiness.cs",
@@ -2854,7 +2861,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "3cd0c234082c38dd2f36c7342162cce8af09b9e7"
+      "blob": "acd682a58ede95a60c1f9569a9e70508e157cbeb"
     },
     {
       "path": "native/windows-bridge/RouteContinuityGuard.cs",
@@ -3132,11 +3139,11 @@
   ],
   "findings": [
     {
-      "id": "55a193b532d56b2b",
+      "id": "93a67599254beafe",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "7 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/AudioDeviceController.cs, desktop/src/LouderMeDesktop/NativeRouteSession.cs, native/independent-tone/LouderMeIndependentTone.csproj, native/independent-tone/Program.cs, native/virtual-driver/tests/test_independent_source_contract.py, native/windows-bridge/Program.cs",
+      "observation": "10 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/AudioDeviceController.cs, desktop/src/LouderMeDesktop/NativeRouteIntentGate.cs, desktop/src/LouderMeDesktop/NativeRouteLabForm.cs, desktop/src/LouderMeDesktop/NativeRouteSession.cs, native/independent-tone/LouderMeIndependentTone.csproj, native/independent-tone/Program.cs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

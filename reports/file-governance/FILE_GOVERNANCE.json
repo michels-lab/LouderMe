@@ -21,10 +21,12 @@
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {},
-  "finding_total": 0,
-  "inventory_fingerprint": "54086621dc0df332856f62ddf21b11d3aab56386f8b9099b1485b7e0c4e8af23",
-  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1
+  },
+  "finding_total": 1,
+  "inventory_fingerprint": "bfeeb243e716ad1ca2738afc07b1601eb151a47f9e4954388234aab8882f4c1d",
+  "evidence_fingerprint": "46bad8ba9eb4a2bfc9b64d2b128a41018f7f5864d41212d334ad865f1eae24a1",
   "files": [
     {
       "path": ".gitattributes",
@@ -2593,7 +2595,7 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "8b8d29033147889e5339a65d0cb9eff12864733c"
+      "blob": "ee08c3743272e8004c1964488072d0278add068c"
     },
     {
       "path": "native/virtual-driver/tests/test_package_wdk_lab.py",
@@ -2775,7 +2777,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "aeb1a29d18f73796d7abdd26acedacb3fe60f675"
+      "blob": "a5747371d5ced286f1e19f14d295447728e5f526"
     },
     {
       "path": "native/windows-bridge/README.md",
@@ -2796,7 +2798,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "b7ba0e18858ef155916e19a18fec41ca79964f41"
+      "blob": "591b53d6b7c875ca36039e4d1266b3b95c441bbf"
     },
     {
       "path": "native/windows-bridge/RouteFormatEpoch.cs",
@@ -3065,7 +3067,17 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [],
+  "findings": [
+    {
+      "id": "aa953c9a768d5acf",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "PROJECT_LOG.md",
+      "observation": "3 implementation/config paths changed since this log's last commit; examples: native/virtual-driver/tests/test_independent_source_contract.py, native/windows-bridge/Program.cs, native/windows-bridge/RouteContinuityGuard.cs",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    }
+  ],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

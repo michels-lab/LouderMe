@@ -5,7 +5,7 @@ No file is auto-deleted or declared unused.
 
 ## Coverage
 
-Tracked: 439; classified: 434; readable documents: 152; above read cap: 1; findings: 0.
+Tracked: 439; classified: 434; readable documents: 152; above read cap: 1; findings: 1.
 
 ## File roles
 
@@ -27,6 +27,7 @@ Tracked: 439; classified: 434; readable documents: 152; above read cap: 1; findi
 
 ## Findings (human review required)
 
+- **REVIEW / POTENTIAL_UNLOGGED_CHANGES** PROJECT_LOG.md: 3 implementation/config paths changed since this log's last commit; examples: native/virtual-driver/tests/test_independent_source_contract.py, native/windows-bridge/Program.cs, native/windows-bridge/RouteContinuityGuard.cs. Next: Inspect diffs and reconcile only meaningful decisions/results in the canonical log (ID aa953c9a768d5acf)
 
 Complete path → purpose/role/certainty list lives in FILE_GOVERNANCE.json. SUMMARY.json has counts only for master polling.
 A dated file, duplicate, or suspicious name is an **investigation candidate**, not unwanted material.

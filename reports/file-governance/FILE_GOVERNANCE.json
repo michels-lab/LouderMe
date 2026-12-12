@@ -21,10 +21,12 @@
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {},
-  "finding_total": 0,
-  "inventory_fingerprint": "5c1d9e08d09d6424b1de302a2cb613492d209925803263c8c4d77f2cfaf27910",
-  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1
+  },
+  "finding_total": 1,
+  "inventory_fingerprint": "97858e8cb790fd813aea012027ed9fb91b84683b25ac07364e21cfd31792628f",
+  "evidence_fingerprint": "0ccc3ac3af28c221f0538f70527a683fdc81eb8e38432dd2d50de4e1241597b7",
   "files": [
     {
       "path": ".gitattributes",
@@ -2404,7 +2406,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "7ea2339faa27a3256169fcf779a46376693395b7"
+      "blob": "0f260809d1e807d9c83800bca40a41ad5084011d"
     },
     {
       "path": "native/virtual-driver/DefaultRenderGuard.ps1",
@@ -2453,7 +2455,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "bf1e7b9fc3b0a8b950bd5f3c6e8d3737f30c4e34"
+      "blob": "2b8ed62aab9e882df224d10dd630541a5cf51e2b"
     },
     {
       "path": "native/virtual-driver/NoSourceControlCheck.ps1",
@@ -2474,7 +2476,7 @@
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "a881ed40c524309fb0f1b830499a26af32d27eef"
+      "blob": "c08716b819ded7912e3053477ddd76de98200258"
     },
     {
       "path": "native/virtual-driver/SignedLabCatalogGuard.ps1",
@@ -2530,7 +2532,7 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "6a2c0ca755dcc83b29b3de89614ad234c1754633"
+      "blob": "b337d7b774666fbc76a7901552780a3b7f394534"
     },
     {
       "path": "native/virtual-driver/probe_independent_app_route.ps1",
@@ -2663,14 +2665,14 @@
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "0c25a51bc5a10f4e8953f4c4d2e2d50000aad1bc"
+      "blob": "47c317bf8076fdb308d3452d2f40ad6c05262745"
     },
     {
       "path": "native/virtual-driver/tests/test_prepare_sysvad.py",
       "role": "test",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "34cade4acf809b87373828f860b7b3f75ec2ad93"
+      "blob": "a4e3a479be768c02611b6fa795be3a5510ad79ae"
     },
     {
       "path": "native/virtual-driver/tests/test_vm_testkit.py",
@@ -3114,7 +3116,17 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [],
+  "findings": [
+    {
+      "id": "aef35b624855af16",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "PROJECT_LOG.md",
+      "observation": "5 implementation/config paths changed since this log's last commit; examples: native/independent-tone/Program.cs, native/virtual-driver/LouderMeLabPcmRelay.h, native/virtual-driver/prepare_sysvad.py, native/virtual-driver/tests/test_pcm_relay_host.cpp, native/virtual-driver/tests/test_prepare_sysvad.py",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    }
+  ],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

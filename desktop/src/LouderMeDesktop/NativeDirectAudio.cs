@@ -389,14 +389,14 @@ internal static class NativeDirectAudio
             {
                 int bit = remaining & -remaining; remaining &= remaining - 1;
                 if (bit == 0x8) continue;
-                var selected = Prepare(mix, 100, 1000, speaker: bit);
-                if (selected.Ratio is < 0.56 or > 0.71 || selected.Peak > 0.10 ||
-                    selected.Pcm.LongLength != (long)selected.Frames * mix.BlockAlign)
+                var speakerRun = Prepare(mix, 100, 1000, speaker: bit);
+                if (speakerRun.Ratio is < 0.56 or > 0.71 || speakerRun.Peak > 0.10 ||
+                    speakerRun.Pcm.LongLength != (long)speakerRun.Frames * mix.BlockAlign)
                     throw new InvalidDataException("Selected surround speaker EQ failed.");
-                for (int f = 0; f < selected.Frames; f++)
+                for (int f = 0; f < speakerRun.Frames; f++)
                 for (int ch = 0; ch < channels; ch++)
                     if (ch != lane && BinaryPrimitives.ReadInt32LittleEndian(
-                        selected.Pcm.AsSpan((f * channels + ch) * 4)) != 0)
+                        speakerRun.Pcm.AsSpan((f * channels + ch) * 4)) != 0)
                         throw new InvalidDataException("Independent PCM32 reader found unselected speaker signal.");
             }
         }

@@ -345,6 +345,18 @@ int main() {
         relay.Consume(quiet.data(), (ULONG)quiet.size(), &pcm32);
         Zeros(quiet); // rejected read invalidates queued valid samples
     }
+    auto invalidZeroFloat = extendedFloat;
+    invalidZeroFloat.Samples.wValidBitsPerSample = 0;
+    relay.Publish(data.data(), (ULONG)data.size(), &invalidZeroFloat);
+    relay.Consume(quiet.data(), (ULONG)quiet.size(), &invalidZeroFloat);
+    Zeros(quiet);
+    auto partialPacked = pcm24;
+    partialPacked.Samples.wValidBitsPerSample = 20;
+    std::vector<BYTE> invalidPacked(24, 0x55);
+    relay.Publish(invalidPacked.data(), (ULONG)invalidPacked.size(), &partialPacked);
+    relay.Consume(invalidPacked.data(), (ULONG)invalidPacked.size(), &partialPacked);
+    Zeros(invalidPacked);
+
     // Full signed PCM32 must preserve all bytes in every advertised layout.
     for (USHORT channels : {USHORT(1), USHORT(2), USHORT(6), USHORT(8)})
     for (ULONG rate : {44100UL, 48000UL, 96000UL})

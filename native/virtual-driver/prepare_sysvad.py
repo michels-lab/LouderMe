@@ -253,6 +253,20 @@ def patch_speaker_wavtable(text: str) -> str:
         if n != 1:
             raise ValueError(f"Unpinned or already modified {symbol}: {n} matches")
 
+    # A single destructive FIFO is not a mixer or a fan-out. The stock
+    # speaker permits six system streams (we previously forwarded only
+    # slot zero) and may permit multiple loopbacks (which would divide PCM).
+    # Let Windows mix shared-mode applications upstream of ONE LAB render
+    # stream. Refuse extra pin instances instead of silently losing audio.
+    for symbol, old in (
+        ("SPEAKER_MAX_INPUT_SYSTEM_STREAMS", "6"),
+        ("SPEAKER_MAX_OUTPUT_LOOPBACK_STREAMS", "MAX_OUTPUT_LOOPBACK_STREAMS"),
+    ):
+        pattern = rf"(?m)^(#define[ \t]+{symbol}[ \t]+){old}(?=[ \t\r]*$)"
+        text, n = re.subn(pattern, r"\g<1>1", text)
+        if n != 1:
+            raise ValueError(f"Unpinned or already modified {symbol}: {n} matches")
+
     def new_entry(channels: int, mask: int, rate: int, bits: int,
                   subtype: str, valid: int) -> str:
         align = channels * bits // 8

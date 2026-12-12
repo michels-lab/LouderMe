@@ -289,12 +289,41 @@ internal sealed class EqualizerApoEngine
     // or transient third-party changes between reads.
     internal string CaptureListeningFingerprint(DesktopAudioSettings settings)
     {
-        using var main = new FileStream(MainConfigPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-        using var managed = new FileStream(LouderMeConfigPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-        var mainBytes = ReadBounded(main, MaxProbeMainBytes);
-        var managedBytes = ReadBounded(managed, MaxProbeManagedBytes);
-        RequireProbeBaseline(mainBytes, managedBytes, settings);
-        return Fingerprint(mainBytes, managedBytes);
+        using var protection = AcquireListeningBaselineProtection(settings, out string fingerprint);
+        return fingerprint;
+    }
+
+    // Own the exact unchanged files throughout consent or the answer, not
+    // merely two equal snapshots around a modal message pump. The caller
+    // releases these read handles before the exclusive attenuation writer.
+    // ApplyDiagnosticAttenuation and AcquireDiagnosticProtection independently
+    // recheck the fingerprint at the unavoidable read/write transitions.
+    internal IDisposable AcquireListeningBaselineProtection(DesktopAudioSettings settings,
+        out string fingerprint, string? expectedFingerprint = null)
+    {
+        fingerprint = string.Empty;
+        FileStream? main = null, managed = null;
+        try
+        {
+            main = new FileStream(MainConfigPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            managed = new FileStream(LouderMeConfigPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            byte[] mainBytes = ReadBounded(main, MaxProbeMainBytes);
+            byte[] managedBytes = ReadBounded(managed, MaxProbeManagedBytes);
+            RequireProbeBaseline(mainBytes, managedBytes, settings);
+            string observed = Fingerprint(mainBytes, managedBytes);
+            if (expectedFingerprint is not null &&
+                !string.Equals(observed, expectedFingerprint, StringComparison.Ordinal))
+                throw new InvalidOperationException("APO configuration changed outside the protected listening interval.");
+            fingerprint = observed;
+            var protection = new ConfigReadLease(main, managed);
+            main = managed = null;
+            return protection;
+        }
+        finally
+        {
+            try { managed?.Dispose(); }
+            finally { main?.Dispose(); }
+        }
     }
 
     private static byte[] DiagnosticSuffix() =>

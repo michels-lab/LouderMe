@@ -104,6 +104,50 @@ internal sealed class ApoListeningProbe : IDisposable
             byte[] original = File.ReadAllBytes(engine.LouderMeConfigPath);
             string context = engine.CaptureListeningFingerprint(settings);
 
+            // A snapshot-only comparison around consent/answer previously
+            // allowed another writer to change and restore both files (ABA).
+            // Exercise the production read-lease factory, not a mock lock.
+            void VerifyBaselineProtection(string? expected)
+            {
+                using var baseline = engine.AcquireListeningBaselineProtection(settings,
+                    out string pinned, expected);
+                if (pinned != context)
+                    throw new InvalidOperationException("Baseline protection lost the consent fingerprint.");
+                foreach (string path in new[] { engine.MainConfigPath, engine.LouderMeConfigPath })
+                {
+                    using (var reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                        if (reader.Length == 0) throw new InvalidOperationException("APO baseline cannot be read.");
+                    if (!OperatingSystem.IsWindows()) continue;
+                    bool blocked = false;
+                    try { using var writer = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.Read); }
+                    catch (IOException) { blocked = true; }
+                    if (!blocked) throw new InvalidOperationException("Consent/answer baseline allowed a competing writer.");
+                    blocked = false;
+                    try { File.Move(path, path + ".foreign"); }
+                    catch (IOException) { blocked = true; }
+                    if (!blocked)
+                    {
+                        File.Move(path + ".foreign", path);
+                        throw new InvalidOperationException("Consent/answer baseline allowed file replacement.");
+                    }
+                }
+            }
+            VerifyBaselineProtection(null); // consent
+            VerifyBaselineProtection(context); // restored answer
+            // Denial/cancellation releases both handles; mismatch fails closed
+            // and also releases both, so normal writes remain possible.
+            byte[] mainBefore = File.ReadAllBytes(engine.MainConfigPath);
+            File.AppendAllText(engine.MainConfigPath, "# external edit between phases\n");
+            bool baselineRejected = false;
+            try { using var rejectedProtection = engine.AcquireListeningBaselineProtection(settings, out _, context); }
+            catch (InvalidOperationException) { baselineRejected = true; }
+            if (!baselineRejected)
+                throw new InvalidOperationException("Changed restored baseline accepted old consent.");
+            File.WriteAllBytes(engine.MainConfigPath, mainBefore);
+            File.WriteAllBytes(engine.LouderMeConfigPath, original);
+            VerifyBaselineProtection(context);
+            Console.WriteLine("PASS: exact baseline protection rejects consent/answer concurrent writes, replacement and stale fingerprints; handles released.");
+
             // Exercise the owning write path with a failure AFTER bytes
             // were appended. Original bytes must survive, not just a status.
             try

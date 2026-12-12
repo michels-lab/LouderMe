@@ -89,6 +89,8 @@ SYSVAD.TopologySpeaker.szPname="SYSVAD Topology Speaker"
 #define SPEAKER_DEVICE_MAX_CHANNELS                 2       // Max Channels.
 #define SPEAKER_HOST_MAX_CHANNELS                   2       // Max Channels.
 #define SPEAKER_HOST_MAX_BITS_PER_SAMPLE            16      // Max Bits Per Sample
+#define SPEAKER_MAX_INPUT_SYSTEM_STREAMS            6
+#define SPEAKER_MAX_OUTPUT_LOOPBACK_STREAMS         MAX_OUTPUT_LOOPBACK_STREAMS
 KSDATAFORMAT_WAVEFORMATEXTENSIBLE SpeakerAudioEngineSupportedDeviceFormats[] =
 {
     { // original
@@ -106,17 +108,65 @@ MODE_AND_DEFAULT_FORMAT SpeakerHostPinSupportedDeviceModes[] =
     { STATIC_AUDIO_SIGNALPROCESSINGMODE_DEFAULT,
       &SpeakerHostPinSupportedDeviceFormats[3].DataFormat }
 };
+KSDATARANGE_AUDIO SpeakerPinDataRangesStream[] =
+{
+    { sizeof(KSDATARANGE_AUDIO) },
+    { sizeof(KSDATARANGE_AUDIO) },
+    { sizeof(KSDATARANGE_AUDIO) }
+};
+PKSDATARANGE SpeakerPinDataRangePointersStream[] =
+{
+    PKSDATARANGE(&SpeakerPinDataRangesStream[0]),
+    PKSDATARANGE(&PinDataRangeAttributeList),
+};
+PKSDATARANGE SpeakerPinDataRangePointersOffloadStream[] =
+{
+    PKSDATARANGE(&SpeakerPinDataRangesStream[1]),
+    PKSDATARANGE(&PinDataRangeAttributeList),
+};
+PKSDATARANGE SpeakerPinDataRangePointersLoopbackStream[] =
+{
+    PKSDATARANGE(&SpeakerPinDataRangesStream[2])
+};
 """
         patched = MODULE.patch_speaker_wavtable(source)
         self.assertIn("SPEAKER_HOST_MAX_CHANNELS                   8", patched)
         self.assertIn("SPEAKER_HOST_MAX_BITS_PER_SAMPLE            32", patched)
-        self.assertEqual(patched.count("LouderME LAB explicit"), 72)
-        for mask in ("0x3FUL", "0x60FUL", "0x63FUL"):
-            self.assertIn(mask, patched)
-        for rate in ("44100", "48000", "96000"):
-            self.assertIn(rate, patched)
-        for subtype in ("pcm16", "pcm24", "pcm24in32", "float32"):
-            self.assertIn(subtype, patched)
+        self.assertIn("SPEAKER_MAX_INPUT_SYSTEM_STREAMS            1", patched)
+        self.assertIn("SPEAKER_MAX_OUTPUT_LOOPBACK_STREAMS         1", patched)
+        with self.assertRaises(ValueError):
+            MODULE.patch_speaker_wavtable(source.replace("SPEAKER_MAX_INPUT_SYSTEM_STREAMS            6",
+                                                       "SPEAKER_MAX_INPUT_SYSTEM_STREAMS            2"))
+        import re
+        # Each table gets 72 new exact formats; stereo16 stock entries
+        # remain untouched. Check every combination, not just a count.
+        self.assertEqual(patched.count("LouderME LAB explicit"), 144)
+        for channels, mask in ((1, 4), (2, 3), (6, 0x3F), (6, 0x60F), (8, 0x63F)):
+            for rate in (44100, 48000, 96000):
+                for subtype, bits, valid in (("pcm16", 16, 16), ("pcm24", 24, 24),
+                                             ("pcm24in32", 32, 24), ("pcm32", 32, 32),
+                                             ("float32", 32, 32)):
+                    marker = f"LouderME LAB explicit {channels}ch {rate}Hz {subtype} {bits}/{valid} mask 0x{mask:X}"
+                    self.assertEqual(patched.count(marker), 0 if channels == 2 and bits == 16 else 2)
+        self.assertEqual(patched.count("LouderME LAB range "), 14)
+        for lane in ("host", "loopback"):
+            for channels in (1, 2, 6, 8):
+                self.assertIn(f"LouderME LAB range {lane} {channels}ch IEEE_FLOAT", patched)
+                if channels != 8:
+                    self.assertIn(f"LouderME LAB range {lane} {channels}ch PCM", patched)
+        def pointers(name):
+            return patched.split(name + "[]", 1)[1].split("};", 1)[0]
+        host = pointers("SpeakerPinDataRangePointersStream")
+        loop = pointers("SpeakerPinDataRangePointersLoopbackStream")
+        offload = pointers("SpeakerPinDataRangePointersOffloadStream")
+        self.assertEqual(re.findall(r"SpeakerPinDataRangesStream\[(\d+)\]", host), ["0", *map(str, range(3, 10))])
+        self.assertEqual(host.count("PinDataRangeAttributeList"), 8)
+        self.assertEqual(re.findall(r"SpeakerPinDataRangesStream\[(\d+)\]", loop), ["2", *map(str, range(10, 17))])
+        self.assertNotIn("PinDataRangeAttributeList", loop)
+        self.assertEqual(re.findall(r"SpeakerPinDataRangesStream\[(\d+)\]", offload), ["1"])
+        self.assertEqual(offload.count("PinDataRangeAttributeList"), 1)
+        with self.assertRaises(ValueError):
+            MODULE.patch_speaker_wavtable(source.replace("SpeakerPinDataRangePointersLoopbackStream", "UnexpectedPin"))
         self.assertIn("&SpeakerHostPinSupportedDeviceFormats[3].DataFormat", patched)
         with self.assertRaises(ValueError):
             MODULE.patch_speaker_wavtable(patched)
@@ -169,7 +219,12 @@ MODE_AND_DEFAULT_FORMAT SpeakerHostPinSupportedDeviceModes[] =
         self.assertIn("m_ValidBits == ValidBits(format)", header)
         self.assertIn("format->dwChannelMask", header)
         self.assertIn("format->Samples.wValidBitsPerSample", header)
-        self.assertIn("format->Samples.wValidBitsPerSample != 32", header)
+        # The common full-width guard now covers float AND integer PCM;
+        # only integer 24-in-32 may differ. Runtime C++ negative vectors
+        # independently exercise malformed float and partial integer widths.
+        self.assertIn("format->Samples.wValidBitsPerSample != format->Format.wBitsPerSample", header)
+        self.assertIn("!(pcm && format->Format.wBitsPerSample == 32 &&", header)
+        self.assertIn("format->Samples.wValidBitsPerSample == 24", header)
         self.assertNotIn("m_Tag != format->Format.wFormatTag", header)
         self.assertNotIn("CreateFile", header)
         self.assertNotIn("KeWaitFor", header)

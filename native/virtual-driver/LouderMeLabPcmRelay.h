@@ -69,17 +69,13 @@ class LouderMeLabPcmRelay final
         else if (extended && format->dwChannelMask != 0 &&
                  format->dwChannelMask != (channels == 1 ? 0x4UL : 0x3UL))
             return FALSE;
-        // A 24-valid-bit sample in a 32-bit container is supported only
-        // when BOTH formats explicitly agree on that nonstandard precision.
-        if (extended && format->Samples.wValidBitsPerSample != 0 &&
-            format->Samples.wValidBitsPerSample >
-                format->Format.wBitsPerSample)
-            return FALSE;
-        // IEEE 754 float32 has all 32 bits significant; never reinterpret a
-        // partially valid 32-bit container as a standard float sample.
-        if (float32 && extended &&
-            format->Samples.wValidBitsPerSample != 0 &&
-            format->Samples.wValidBitsPerSample != 32)
+        // Match the actual format-table and managed bridge contract:
+        // full-width PCM/float or explicit 24 valid bits in PCM32.
+        // Unknown/zero precision must not enter an otherwise valid epoch.
+        if (extended &&
+            format->Samples.wValidBitsPerSample != format->Format.wBitsPerSample &&
+            !(pcm && format->Format.wBitsPerSample == 32 &&
+              format->Samples.wValidBitsPerSample == 24))
             return FALSE;
         // Unknown GUIDs never qualify. Refuse impossible byte rates.
         return (pcm || float32) &&

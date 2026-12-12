@@ -329,6 +329,50 @@ int main() {
     relay.Consume(quiet.data(), (ULONG)quiet.size(), &pcm32);
     Zeros(quiet);
 
+    // Reject unsupported/unspecified precision in BOTH directions.
+    // Previously matching 20-in-24 or zero-valid-bit descriptors could
+    // produce nonzero bytes that the managed bridge would refuse.
+    for (USHORT valid : {USHORT(0), USHORT(20), USHORT(31)})
+    {
+        auto malformed = pcm32;
+        malformed.Samples.wValidBitsPerSample = valid;
+        relay.Publish(data.data(), (ULONG)data.size(), &malformed);
+        relay.Consume(quiet.data(), (ULONG)quiet.size(), &malformed);
+        Zeros(quiet);
+        relay.Publish(data.data(), (ULONG)data.size(), &pcm32);
+        relay.Consume(quiet.data(), (ULONG)quiet.size(), &malformed);
+        Zeros(quiet);
+        relay.Consume(quiet.data(), (ULONG)quiet.size(), &pcm32);
+        Zeros(quiet); // rejected read invalidates queued valid samples
+    }
+    auto invalidZeroFloat = extendedFloat;
+    invalidZeroFloat.Samples.wValidBitsPerSample = 0;
+    relay.Publish(data.data(), (ULONG)data.size(), &invalidZeroFloat);
+    relay.Consume(quiet.data(), (ULONG)quiet.size(), &invalidZeroFloat);
+    Zeros(quiet);
+    auto partialPacked = pcm24;
+    partialPacked.Samples.wValidBitsPerSample = 20;
+    std::vector<BYTE> invalidPacked(24, 0x55);
+    relay.Publish(invalidPacked.data(), (ULONG)invalidPacked.size(), &partialPacked);
+    relay.Consume(invalidPacked.data(), (ULONG)invalidPacked.size(), &partialPacked);
+    Zeros(invalidPacked);
+
+    // Full signed PCM32 must preserve all bytes in every advertised layout.
+    for (USHORT channels : {USHORT(1), USHORT(2), USHORT(6), USHORT(8)})
+    for (ULONG rate : {44100UL, 48000UL, 96000UL})
+    {
+        auto integer = Fmt(rate, channels, 32, WAVE_FORMAT_EXTENSIBLE);
+        auto frameBytes = integer.Format.nBlockAlign;
+        std::vector<BYTE> packet(65376 + frameBytes * 5);
+        for (std::size_t n = 0; n < packet.size(); n++)
+            packet[n] = BYTE((n * 37 + 19) % 256);
+        relay.Reset();
+        relay.Publish(packet.data(), (ULONG)packet.size(), &integer);
+        std::vector<BYTE> received(65376);
+        relay.Consume(received.data(), (ULONG)received.size(), &integer);
+        assert(std::equal(received.begin(), received.end(), packet.end() - 65376));
+    }
+
     // 20 or 21 extension bytes are invalid even if the host struct
     // happens to have alignment padding. Exactly 22 is a valid extension.
     relay.Reset();

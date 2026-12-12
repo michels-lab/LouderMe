@@ -342,7 +342,9 @@ internal static class Program
         if (format is WaveFormatExtensible ext &&
             ((ext.ValidBitsPerSample != format.BitsPerSample && !isPcm24In32) ||
              (ext.ChannelMask != 0 &&
-              System.Numerics.BitOperations.PopCount(unchecked((uint)ext.ChannelMask)) != format.Channels)))
+              System.Numerics.BitOperations.PopCount(unchecked((uint)ext.ChannelMask)) != format.Channels) ||
+             (format.Channels <= 2 && ext.ChannelMask != 0 &&
+              ext.ChannelMask != (format.Channels == 1 ? 0x4 : 0x3))))
             throw new NotSupportedException(
                 "Independent app tone cannot encode partial-valid-bit or invalid-layout samples.");
         if (format.Channels is 6 or 8 &&
@@ -355,7 +357,8 @@ internal static class Program
         if ((!isPcm16 && !isPcm24 && !isPcm24In32 && !isPcm32 && !isFloat32) ||
             format.SampleRate is < 8000 or > 192000 ||
             format.Channels is not (1 or 2 or 6 or 8) ||
-            format.BlockAlign != format.Channels * format.BitsPerSample / 8)
+            format.BlockAlign != format.Channels * format.BitsPerSample / 8 ||
+            format.AverageBytesPerSecond != format.SampleRate * format.BlockAlign)
             throw new NotSupportedException(
                 "External lab tone requires PCM16/PCM24/PCM24-in-32/PCM32/float32 with 1/2/6/8 channels at 8–192 kHz.");
         var frames = checked(format.SampleRate * DurationSeconds);
@@ -566,6 +569,9 @@ internal static class Program
             new WaveFormatExtensible(48000, 32, 2, false, 20, 0x3),
             new WaveFormatExtensible(48000, 32, 2, true, 24, 0x3),
             new WaveFormatExtensible(48000, 24, 2, false, 24, 0x1),
+            new WaveFormatExtensible(48000, 32, 2, false, 32, 0x30),
+            new WaveFormatExtensible(48000, 32, 1, true, 32, 0x8),
+            new WaveFormatExtensible(48000, 32, 2, false, 0, 0x3),
             new WaveFormat(48000, 24, 6),
             new WaveFormatExtensible(48000, 24, 6, false, 24, 0),
             new WaveFormatExtensible(48000, 24, 6, false, 24, 0x63f),

@@ -44,7 +44,7 @@ internal static class DirectPhysicalDspProbe
         ArgumentNullException.ThrowIfNull(outputMix);
         if (!PcmFormatAdapter.IsSupported(outputMix) || outputMix.Channels is < 1 or > 2)
             throw new NotSupportedException(
-                "Direct LAB output needs PCM16/float32 mono or stereo, 8–192 kHz.");
+                "Direct LAB output needs PCM16/PCM24/PCM32/float32 mono or stereo, 8–192 kHz.");
         if (boost is < 100 or > 150)
             throw new ArgumentOutOfRangeException(nameof(boost),
                 "Physical experiment is limited to 100–150% gain.");
@@ -122,7 +122,7 @@ internal static class DirectPhysicalDspProbe
         if (!PcmFormatAdapter.IsSupported(captureFormat) ||
             captureFormat.Channels is < 1 or > 2)
             throw new NotSupportedException(
-                "Selected physical loopback needs PCM16/float32 mono/stereo.");
+                "Selected physical loopback needs PCM16/PCM24/PCM32/float32 mono/stereo.");
         var verifierFormat = WaveFormat.CreateIeeeFloatWaveFormat(
             captureFormat.SampleRate, captureFormat.Channels);
         var decoder = new PcmFormatAdapter(captureFormat, verifierFormat);
@@ -284,7 +284,9 @@ internal static class DirectPhysicalDspProbe
         {
             new WaveFormat(44100, 16, 1),
             WaveFormat.CreateIeeeFloatWaveFormat(48000, 2),
-            WaveFormat.CreateIeeeFloatWaveFormat(96000, 1)
+            WaveFormat.CreateIeeeFloatWaveFormat(96000, 1),
+            new WaveFormat(48000, 32, 2),
+            new WaveFormatExtensible(96000, 32, 1, false, 32, 0x4)
         };
         foreach (var format in formats)
         {
@@ -356,7 +358,7 @@ internal static class DirectPhysicalDspProbe
         catch (ArgumentException) { }
 
         Console.WriteLine(
-            "PASS: owned C++ DSP -> physical-format PCM16/float32 440 Hz " +
+            "PASS: owned C++ DSP -> physical-format PCM16/PCM24/PCM32/float32 440 Hz " +
             "2s preview at 44.1/48/96 kHz mono/stereo, synthetic 100/150% gain, " +
             "low-volume bound, invalid EQ/boost/channel rejection. No hardware.");
     }

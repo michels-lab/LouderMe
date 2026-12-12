@@ -332,6 +332,10 @@ internal static class Program
         bool isFloat32 = format.BitsPerSample == 32 &&
             (format.Encoding == WaveFormatEncoding.IeeeFloat ||
              format is WaveFormatExtensible e2 && e2.SubFormat == FloatSubtype);
+        bool isPcm32 = format.BitsPerSample == 32 &&
+            (format.Encoding == WaveFormatEncoding.Pcm ||
+             format is WaveFormatExtensible integer && integer.SubFormat == PcmSubtype &&
+             integer.ValidBitsPerSample == 32);
         bool isPcm24In32 = format is WaveFormatExtensible aligned &&
             format.BitsPerSample == 32 && aligned.ValidBitsPerSample == 24 &&
             aligned.SubFormat == PcmSubtype;
@@ -348,12 +352,12 @@ internal static class Program
              (format.Channels == 8 && surround.ChannelMask != 0x63f)))
             throw new NotSupportedException(
                 "External multichannel source needs standard explicit 5.1/7.1 speaker positions.");
-        if ((!isPcm16 && !isPcm24 && !isPcm24In32 && !isFloat32) ||
+        if ((!isPcm16 && !isPcm24 && !isPcm24In32 && !isPcm32 && !isFloat32) ||
             format.SampleRate is < 8000 or > 192000 ||
             format.Channels is not (1 or 2 or 6 or 8) ||
             format.BlockAlign != format.Channels * format.BitsPerSample / 8)
             throw new NotSupportedException(
-                "External lab tone requires PCM16/PCM24/PCM24-in-32/float32 with 1/2/6/8 channels at 8–192 kHz.");
+                "External lab tone requires PCM16/PCM24/PCM24-in-32/PCM32/float32 with 1/2/6/8 channels at 8–192 kHz.");
         var frames = checked(format.SampleRate * DurationSeconds);
         var pcm = new byte[checked(frames * format.BlockAlign)];
         for (int frame = 0; frame < frames; frame++)
@@ -374,6 +378,12 @@ internal static class Program
                 else if (isPcm16)
                     BinaryPrimitives.WriteInt16LittleEndian(
                         dest, (short)MathF.Round(v * 32767f));
+                else if (isPcm32)
+                    // Independent generator: full-width signed data, not
+                    // an aligned 24-bit code or a float bit pattern.
+                    BinaryPrimitives.WriteInt32LittleEndian(dest,
+                        (int)Math.Clamp((long)Math.Round(v * 2147483648.0,
+                            MidpointRounding.ToEven), (long)int.MinValue, (long)int.MaxValue));
                 else
                 {
                     int signed24 = (int)MathF.Round(v * 8388607f);
@@ -430,11 +440,12 @@ internal static class Program
     {
         foreach (int rate in new[] { 44100, 48000, 96000 })
         foreach (int mask in new[] { 0x3, 0x3f, 0x60f, 0x63f })
-        foreach (int bits in new[] { 16, 24, 32, 132 })
+        foreach (int bits in new[] { 16, 24, 32, 132, 232 })
         {
             int channels = mask == 0x3 ? 2 : mask == 0x63f ? 8 : 6;
-            var fmt = new WaveFormatExtensible(rate, bits == 132 ? 32 : bits,
-                channels, bits == 32, bits == 132 ? 24 : bits, mask);
+            int width = bits is 132 or 232 ? 32 : bits;
+            var fmt = new WaveFormatExtensible(rate, width,
+                channels, bits == 32, bits == 132 ? 24 : width, mask);
             var bytes = CreateTone(fmt, speakerMap: true);
             int sampleWidth = fmt.BitsPerSample / 8;
             // Spot-check each distinct speaker's own projection against
@@ -463,6 +474,8 @@ internal static class Program
                             throw new InvalidOperationException("Speaker-map PCM24-in-32 padding lost.");
                         value = (raw >> 8) / 8388608.0;
                     }
+                    else if (bits == 232)
+                        value = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(at)) / 2147483648.0;
                     else
                         value = BinaryPrimitives.ReadSingleLittleEndian(bytes.AsSpan(at));
                     own += value * Math.Sin(2.0 * Math.PI * SpeakerFrequency(lane) * frame / rate);
@@ -476,22 +489,23 @@ internal static class Program
                         $"Speaker-map synthesis identity failed lane={lane} mask={mask:x} bits={bits}.");
             }
         }
-        Console.WriteLine("PASS: each independent speaker lane emits its own 440+53*n Hz signature (2/5.1 back/5.1 side/7.1; PCM16/24/24-in-32/float32).");
+        Console.WriteLine("PASS: each independent speaker lane emits its own 440+53*n Hz signature (2/5.1 back/5.1 side/7.1; PCM16/24/24-in-32/32/float32).");
     }
 
     private static void TestTone()
     {
         foreach (int rate in new[] { 44100, 48000, 96000 })
         foreach (int channels in new[] { 1, 2, 6, 8 })
-        foreach (int bits in new[] { 16, 24, 32, 132 })
+        foreach (int bits in new[] { 16, 24, 32, 132, 232 })
         {
             int mask = channels == 1 ? 0x4 : channels == 2 ? 0x3 :
                 channels == 6 ? 0x3f : 0x63f;
+            int width = bits is 132 or 232 ? 32 : bits;
             var format = channels > 2 || bits == 132
-                ? new WaveFormatExtensible(rate, bits == 132 ? 32 : bits,
-                    channels, bits == 32, bits == 132 ? 24 : bits, mask)
+                ? new WaveFormatExtensible(rate, width,
+                    channels, bits == 32, bits == 132 ? 24 : width, mask)
                 : bits == 32 ? WaveFormat.CreateIeeeFloatWaveFormat(rate, channels)
-                    : new WaveFormat(rate, bits, channels);
+                    : new WaveFormat(rate, width, channels);
             byte[] pcm = CreateTone(format);
             if (pcm.Length != rate * DurationSeconds * format.BlockAlign)
                 throw new Exception("Independent application tone has invalid frame count.");
@@ -527,6 +541,8 @@ internal static class Program
                         throw new Exception("Independent PCM24/32 source emitted nonzero padding.");
                     sample = (raw >> 8) / 8388608.0;
                 }
+                else if (bits == 232)
+                    sample = BinaryPrimitives.ReadInt32LittleEndian(pcm.AsSpan(at)) / 2147483648.0;
                 else
                     sample = BinaryPrimitives.ReadSingleLittleEndian(pcm.AsSpan(at));
                 if (!double.IsFinite(sample) || Math.Abs(sample) > 0.03)
@@ -545,10 +561,9 @@ internal static class Program
         }
         foreach (WaveFormat bad in new[] {
             new WaveFormat(48000, 8, 2),
-            new WaveFormat(48000, 32, 2), // Integer PCM32 is not IEEE float.
             WaveFormat.CreateIeeeFloatWaveFormat(48000, 3),
             new WaveFormatExtensible(48000, 24, 2, false, 20, 0x3),
-            new WaveFormatExtensible(48000, 32, 2, false, 32, 0x3),
+            new WaveFormatExtensible(48000, 32, 2, false, 20, 0x3),
             new WaveFormatExtensible(48000, 32, 2, true, 24, 0x3),
             new WaveFormatExtensible(48000, 24, 2, false, 24, 0x1),
             new WaveFormat(48000, 24, 6),
@@ -565,7 +580,7 @@ internal static class Program
         if (CreateTone(side51).Length != side51.SampleRate * DurationSeconds *
             side51.BlockAlign)
             throw new Exception("5.1 side speaker position source lost PCM frames.");
-        Console.WriteLine("PASS: independent Windows PCM16/PCM24/PCM24-in-32/float32 " +
+        Console.WriteLine("PASS: independent Windows PCM16/PCM24/PCM24-in-32/PCM32/float32 " +
             "mono/stereo/5.1 back+side/7.1 440Hz, 44.1/48/96k, exact sample lanes; no devices.");
     }
 }

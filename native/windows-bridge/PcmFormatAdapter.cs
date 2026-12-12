@@ -5,7 +5,7 @@ using NAudio.Wave;
 namespace LouderMeAudioBridge;
 
 /// <summary>
-/// Stateful PCM16/PCM24/float32 decoder and linear-interpolation format adapter for
+/// Stateful PCM16/PCM24/PCM32/float32 decoder and linear-interpolation format adapter for
 /// the *experimental* virtual-to-physical route. Consumed only by the capture
 /// callback. This is not a true-peak-quality production resampler.
 /// </summary>
@@ -22,6 +22,8 @@ internal sealed class PcmFormatAdapter
     private readonly int _outputChannels;
     private readonly bool _inputFloat;
     private readonly bool _outputFloat;
+    private readonly bool _inputAligned24;
+    private readonly bool _outputAligned24;
     private readonly double _inputFramesPerOutputFrame;
     private readonly float[] _lastFrame;
     private readonly StreamingDownsampleLowPass? _antiAlias;
@@ -79,6 +81,8 @@ internal sealed class PcmFormatAdapter
         _outputChannels = output.Channels;
         _inputFloat = IsFloat(input);
         _outputFloat = IsFloat(output);
+        _inputAligned24 = IsPcm24In32(input);
+        _outputAligned24 = IsPcm24In32(output);
         _inputFramesPerOutputFrame = (double)input.SampleRate / output.SampleRate;
         _lastFrame = new float[_channels];
         _antiAlias = output.SampleRate < input.SampleRate
@@ -122,7 +126,7 @@ internal sealed class PcmFormatAdapter
         }
         else if (f.Channels > 2) return false;
         var isFloat = IsFloat(f);
-        var isPcm = IsPcm16(f) || IsPcm24(f) || isPcm24In32;
+        var isPcm = IsPcm16(f) || IsPcm24(f) || IsPcm32(f) || isPcm24In32;
         return (isFloat || isPcm) &&
             f.BlockAlign == f.Channels * (f.BitsPerSample / 8) &&
             f.AverageBytesPerSecond == f.SampleRate * f.BlockAlign;
@@ -143,7 +147,13 @@ internal sealed class PcmFormatAdapter
         (format.Encoding == WaveFormatEncoding.Pcm ||
          (format is WaveFormatExtensible ext && ext.SubFormat == PcmSubtype));
 
-    private static bool IsPcm24In32(WaveFormat format) =>
+    private static bool IsPcm32(WaveFormat format) =>
+        format.BitsPerSample == 32 &&
+        (format.Encoding == WaveFormatEncoding.Pcm ||
+         (format is WaveFormatExtensible ext && ext.SubFormat == PcmSubtype &&
+          ext.ValidBitsPerSample == 32));
+
+    internal static bool IsPcm24In32(WaveFormat format) =>
         format is WaveFormatExtensible ext &&
         format.BitsPerSample == 32 &&
         ext.ValidBitsPerSample == 24 &&
@@ -153,7 +163,7 @@ internal sealed class PcmFormatAdapter
     {
         if (!IsSupported(format))
             throw new NotSupportedException(
-                "The experimental route requires PCM16, packed PCM24, left-aligned PCM24/32 or IEEE float32, mono to eight channels.");
+                "The experimental route requires PCM16, packed PCM24, left-aligned PCM24/32, signed PCM32 or IEEE float32, mono to eight channels.");
     }
 
     /// <summary>Decode into a caller-owned scratch buffer. No allocation per packet.</summary>
@@ -181,10 +191,20 @@ internal sealed class PcmFormatAdapter
             {
                 // Windows WAVEFORMATEXTENSIBLE uses LEFT-aligned valid bits.
                 int aligned = BinaryPrimitives.ReadInt32LittleEndian(source.AsSpan(offset));
-                if ((aligned & 0xff) != 0)
-                    throw new InvalidDataException(
-                        "PCM24-in-32 contains nonzero low padding bits.");
-                sample = (aligned >> 8) / 8388608f;
+                if (_inputAligned24)
+                {
+                    if ((aligned & 0xff) != 0)
+                        throw new InvalidDataException(
+                            "PCM24-in-32 contains nonzero low padding bits.");
+                    sample = (aligned >> 8) / 8388608f;
+                }
+                else
+                {
+                    // Full-width signed PCM32: all 32 bits are data.
+                    // The native DSP uses float32, so this is NOT a
+                    // bit-perfect 32-bit integer bypass.
+                    sample = (float)(aligned / 2147483648.0);
+                }
             }
             else
             {
@@ -311,33 +331,8 @@ internal sealed class PcmFormatAdapter
                 float value = Math.Clamp((float)(mapped[channel] * linkedGain), -1f, 1f);
                 int byteOffset = emitted * _output.BlockAlign +
                     channel * (_output.BitsPerSample / 8);
-                if (_outputFloat)
-                {
-                    BinaryPrimitives.WriteSingleLittleEndian(
-                        output.Slice(byteOffset), value);
-                }
-                else if (_output.BitsPerSample == 16)
-                {
-                    BinaryPrimitives.WriteInt16LittleEndian(
-                        output.Slice(byteOffset), (short)QuantizeSignedPcm(value, 32768));
-                }
-                else
-                {
-                    int signed24 = QuantizeSignedPcm(value, 8388608);
-                    if (_output.BitsPerSample == 24)
-                    {
-                        output[byteOffset] = (byte)signed24;
-                        output[byteOffset + 1] = (byte)(signed24 >> 8);
-                        output[byteOffset + 2] = (byte)(signed24 >> 16);
-                    }
-                    else
-                    {
-                        // Signed PCM24 occupies top 24 bits; bottom eight
-                        // must remain zero, never reinterpret as IEEE float.
-                        BinaryPrimitives.WriteInt32LittleEndian(
-                            output.Slice(byteOffset), signed24 << 8);
-                    }
-                }
+                WriteNormalizedSample(output.Slice(byteOffset), value, _outputFloat,
+                    _output.BitsPerSample, _outputAligned24);
             }
             emitted++;
             _nextPosition += packetStep;
@@ -372,9 +367,36 @@ internal sealed class PcmFormatAdapter
     // Round in double on the same lattice, then saturate the asymmetric
     // integer rails (+1 is not representable; -1 is). No allocation,
     // dithering, channel-dependent gain or change to the float output.
-    private static int QuantizeSignedPcm(float value, int scale) =>
-        Math.Clamp((int)Math.Round((double)value * scale,
+    private static int QuantizeSignedPcm(float value, long scale) =>
+        (int)Math.Clamp((long)Math.Round((double)value * scale,
             MidpointRounding.ToEven), -scale, scale - 1);
+
+    // Single encoding authority for bridge output and owned synthetic
+    // virtual tone. Callers already validated format and finite samples.
+    // Clamp on a wide integer BEFORE narrowing: +1 at PCM32 would
+    // otherwise overflow int and become a full-scale negative sample.
+    internal static void WriteNormalizedSample(Span<byte> dest, float value,
+        bool isFloat, int bits, bool aligned24)
+    {
+        if (isFloat)
+            BinaryPrimitives.WriteSingleLittleEndian(dest, value);
+        else if (bits == 16)
+            BinaryPrimitives.WriteInt16LittleEndian(dest, (short)QuantizeSignedPcm(value, 32768));
+        else if (bits == 32 && !aligned24)
+            BinaryPrimitives.WriteInt32LittleEndian(dest, QuantizeSignedPcm(value, 2147483648L));
+        else
+        {
+            int code = QuantizeSignedPcm(value, 8388608);
+            if (aligned24)
+                BinaryPrimitives.WriteInt32LittleEndian(dest, code << 8);
+            else
+            {
+                dest[0] = (byte)code;
+                dest[1] = (byte)(code >> 8);
+                dest[2] = (byte)(code >> 16);
+            }
+        }
+    }
 
     private float ReadFloat(ReadOnlySpan<byte> pcm, int frame, int channel) =>
         BinaryPrimitives.ReadSingleLittleEndian(
@@ -510,8 +532,7 @@ internal sealed class PcmFormatAdapter
         if (!encoded24.AsSpan().SequenceEqual(packed))
             throw new InvalidOperationException("PCM24 signed full-scale round-trip corrupted.");
 
-        if (IsSupported(new WaveFormat(48000, 32, 2)))
-            throw new InvalidOperationException("Unimplemented integer PCM32 accepted as IEEE float32.");
+        TestFullWidthPcm32();
 
         TestExtensiblePrecisionAndChannelLayouts();
         TestPcm24In32PrecisionAndFrames();
@@ -545,7 +566,7 @@ internal sealed class PcmFormatAdapter
         catch (NotSupportedException) { }
 
         Console.WriteLine(
-            "PASS: PCM16/PCM24/float32 conversion, saturation, 44.1/48/96 kHz " +
+            "PASS: PCM16/PCM24/PCM32/float32 conversion, saturation, 44.1/48/96 kHz " +
             "streaming, short-packet interpolation, mono/stereo and explicit 5.1/7.1 downmix, " +
             "windowed-sinc anti-alias rejection at 96->48 and 48->44.1 kHz, " +
             "channel isolation, same-rate allocation fast path, bounded clock " +
@@ -556,6 +577,74 @@ internal sealed class PcmFormatAdapter
     // the quantizer. Visit the entire 16-bit lattice and a stratified 24-bit
     // set in fragmented packets and every supported speaker-lane count.
     // The full 24-bit scalar lattice is separately checked exhaustively.
+    private static void TestFullWidthPcm32()
+    {
+        // Float32 has only 24 significant bits. Verify signed rails and
+        // bounded rounding error, not impossible bit-perfect PCM32.
+        int[] anchors = [int.MinValue, int.MinValue + 1, -1073741824,
+            -257, -129, -1, 0, 1, 127, 257, 1073741824, int.MaxValue - 1, int.MaxValue];
+        foreach (int channels in new[] { 1, 2, 6, 8 })
+        foreach (bool extensible in new[] { false, true })
+        {
+            if (channels > 2 && !extensible) continue;
+            int mask = channels switch { 1 => 0x4, 2 => 0x3, 6 => 0x3f, _ => 0x63f };
+            WaveFormat integer = extensible
+                ? new WaveFormatExtensible(48000, 32, channels, false, 32, mask)
+                : new WaveFormat(48000, 32, channels);
+            if (!IsSupported(integer) || IsFloat(integer) || IsPcm24In32(integer))
+                throw new InvalidOperationException("Signed PCM32 misclassified.");
+            var adapter = new PcmFormatAdapter(integer, integer);
+            const int maxFrames = 257;
+            byte[] source = new byte[maxFrames * integer.BlockAlign];
+            byte[] decoded = new byte[source.Length];
+            byte[] output = new byte[adapter.RequiredOutputCapacity(maxFrames)];
+            var random = new Random(739);
+            int ordinal = 0;
+            foreach (int frames in new[] { 1, 3, 257, 2, 17, 1, 251, 113 })
+            {
+                int count = frames * channels;
+                for (int i = 0; i < count; i++)
+                {
+                    int code = ordinal < anchors.Length ? anchors[ordinal] :
+                        (int)random.NextInt64(int.MinValue, (long)int.MaxValue + 1);
+                    ordinal++;
+                    BinaryPrimitives.WriteInt32LittleEndian(source.AsSpan(i * 4), code);
+                }
+                int bytes = frames * integer.BlockAlign;
+                if (adapter.DecodeInto(source, bytes, decoded) != bytes ||
+                    adapter.EncodeInto(decoded, bytes, output) != bytes)
+                    throw new InvalidOperationException("PCM32 fragmented frame count changed.");
+                for (int i = 0; i < count; i++)
+                {
+                    int raw = BinaryPrimitives.ReadInt32LittleEndian(source.AsSpan(i * 4));
+                    float sample = BinaryPrimitives.ReadSingleLittleEndian(decoded.AsSpan(i * 4));
+                    int encoded = BinaryPrimitives.ReadInt32LittleEndian(output.AsSpan(i * 4));
+                    if (!float.IsFinite(sample) ||
+                        Math.Abs(sample - raw / 2147483648.0) > 6e-8 ||
+                        Math.Abs((long)encoded - raw) > 128 ||
+                        (raw == int.MinValue && encoded != int.MinValue) ||
+                        (raw == int.MaxValue && encoded != int.MaxValue))
+                        throw new InvalidOperationException("PCM32 sign, rails, or float32 precision bound changed.");
+                }
+            }
+        }
+        // Explicit endpoint encoding switch must not reinterpret integer
+        // bytes as float (0x7fffffff is NaN in IEEE float32).
+        var pcm32 = new WaveFormat(48000, 32, 1);
+        var ieee = WaveFormat.CreateIeeeFloatWaveFormat(48000, 1);
+        byte[] rail = new byte[4];
+        BinaryPrimitives.WriteInt32LittleEndian(rail, int.MaxValue);
+        if (BinaryPrimitives.ReadSingleLittleEndian(new PcmFormatAdapter(pcm32, ieee).Decode(rail, 4)) != 1f)
+            throw new InvalidOperationException("Integer positive rail was not decoded as finite PCM.");
+        try
+        {
+            new PcmFormatAdapter(ieee, pcm32).Decode(rail, 4);
+            throw new InvalidOperationException("Nonfinite IEEE float accepted as integer PCM.");
+        }
+        catch (InvalidDataException) { }
+        Console.WriteLine("PASS: signed PCM32 basic/extensible 1/2/6/8 lanes, fragmented rails, bounded float32 precision and strict subtype identity.");
+    }
+
     private static void TestIntegerPcmTransparency()
     {
         foreach (int scale in new[] { 32768, 8388608 })
@@ -712,10 +801,9 @@ internal sealed class PcmFormatAdapter
             throw new InvalidOperationException("Nonzero PCM24-in-32 pad accepted.");
         }
         catch (InvalidDataException) { }
-        if (IsSupported(new WaveFormat(48000, 32, 1)) ||
-            IsSupported(new WaveFormatExtensible(48000, 32, 1, false, 32, 0x4)) ||
-            IsSupported(new WaveFormatExtensible(48000, 32, 1, true, 24, 0x4)))
-            throw new InvalidOperationException("PCM32/partial-float alias accepted.");
+        if (IsSupported(new WaveFormatExtensible(48000, 32, 1, true, 24, 0x4)) ||
+            IsSupported(new WaveFormatExtensible(48000, 32, 1, false, 20, 0x4)))
+            throw new InvalidOperationException("Unsupported partial-valid-bit alias accepted.");
 
         // Compare two successive stereo formats through actual adapter
         // decode->encode paths at complete 24-bit sample boundaries.
@@ -738,7 +826,7 @@ internal sealed class PcmFormatAdapter
             !unpacked.AsSpan().SequenceEqual(packed))
             throw new InvalidOperationException(
                 "PCM24 pack/unpack changed signs, channels, or sample alignment.");
-        Console.WriteLine("PASS: PCM24-in-32 signed left alignment, pad zeros, frame conversion and no PCM32/float aliases.");
+        Console.WriteLine("PASS: PCM24-in-32 signed left alignment, pad zeros, frame conversion and invalid partial-width rejection.");
     }
 
     // Same real streaming implementation: old allocating convenience calls

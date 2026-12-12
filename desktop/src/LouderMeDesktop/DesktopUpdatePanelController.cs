@@ -501,6 +501,27 @@ internal sealed class DesktopUpdatePanelController
         allowed = true;
         waitPrepare = false;
         preparationEntered = null;
+        // Exercise the real UI controller, not only the lease: an
+        // observer synchronously changes eligibility while the final
+        // handoff is published, after hash and stable feed revalidation.
+        priorDisposals = disposedPreparations;
+        void BlockDuringHandoff()
+        {
+            if (session.InstallationHandoffActive && !session.LaunchIssued)
+                allowed = false;
+        }
+        session.StateChanged += BlockDuringHandoff;
+        try
+        {
+            var blockedHandoff = home.HandleActionAsync();
+            pending!.SetResult("synthetic.exe");
+            await Finish(blockedHandoff);
+            Assert(!allowed && launches == 0 && !session.InstallationHandoffActive &&
+                disposedPreparations == priorDisposals + 1 && homeButton.Enabled && lateButton.Enabled,
+                "Synchronous handoff eligibility change launched or leaked the prepared installer.");
+        }
+        finally { session.StateChanged -= BlockDuringHandoff; }
+        allowed = true;
         int beforeSuccess = verifies;
         var success = home.HandleActionAsync();
         pending!.SetResult("synthetic.exe");

@@ -140,6 +140,16 @@ internal sealed class DesktopUpdateSession
                 RequireActive();
                 if (!_session.IsCurrent(check))
                     throw new InvalidOperationException("Installer selection changed during handoff.");
+                // StateChanged is synchronous and may re-enter WinForms
+                // (including a closing window or an audio-state observer).
+                // The earlier eligibility result cannot authorize the shell
+                // after those callbacks ran. The predicate excludes this
+                // lease's OWN installation fence, not unrelated blockers.
+                if (!allowed())
+                    throw new InvalidOperationException("Audio or window state changed during installer handoff.");
+                RequireActive();
+                if (!_session.IsCurrent(check))
+                    throw new InvalidOperationException("Installer selection changed during final eligibility check.");
                 launch();
                 _session.LaunchIssued = true;
             }
@@ -261,6 +271,24 @@ internal sealed class DesktopUpdateSession
             finally { session.StateChanged -= CancelBeforeShell; }
             Check(launches == 0 && !session.InstallationHandoffActive,
                 "Cancelled shell handoff launched or retained its audio fence.");
+        }
+        // Reproduce a synchronous observer that changes eligibility
+        // without cancelling the lease or replacing its checked manifest.
+        // The old path proceeded directly from NotifyStateChanged to launch.
+        using (var changedHandoff = session.TryBegin()!)
+        {
+            bool allowed = true;
+            void ChangeEligibility()
+            {
+                if (session.InstallationHandoffActive && !session.LaunchIssued)
+                    allowed = false;
+            }
+            session.StateChanged += ChangeEligibility;
+            try { Reject(() => changedHandoff.Launch(updated, () => allowed, () => launches++)); }
+            finally { session.StateChanged -= ChangeEligibility; }
+            Check(!allowed && launches == 0 && !session.InstallationHandoffActive &&
+                session.IsCurrent(updated),
+                "Eligibility changed by handoff observer was ignored or invalidated unrelated selection.");
         }
         using (var install = session.TryBegin()!)
         {

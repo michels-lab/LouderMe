@@ -7,7 +7,12 @@ namespace LouderMeDesktop;
 
 // Linked files do NOT prove that the Windows sound endpoint has an APO attached.
 internal sealed record ApoEngineStatus(
-    bool Installed, bool Configured, bool MatchesSettings, string Message);
+    bool Installed, bool Configured, bool MatchesSettings, string Message)
+{
+    // True only for a validated, directly linked LouderMe-generated
+    // nonneutral profile. Unknown/temporary filters cannot be overwritten.
+    internal bool ManagedEffectsActive { get; init; }
+}
 
 internal sealed class EqualizerApoEngine
 {
@@ -51,18 +56,21 @@ internal sealed class EqualizerApoEngine
             var actual = Text(ReadBounded(managed, MaxProbeManagedBytes));
             if (!EqualizerApoConfigBuilder.IsGeneratedConfiguration(actual))
                 return new(true, true, false, "NOT APPLIED: LouderMe.txt contains unknown, modified or temporary filters. Inspect it before applying.");
+            bool active = NormalizeNewlines(actual) != NormalizeNewlines(NeutralConfiguration());
             if (settings is not null)
             {
                 var expected = EqualizerApoConfigBuilder.Build(settings);
                 if (!NormalizeNewlines(actual).Equals(
                     NormalizeNewlines(expected), StringComparison.Ordinal))
                     return new(true, true, false,
-                        "NOT APPLIED: the configuration on disk does not match the displayed Boost/EQ settings.");
+                        "NOT APPLIED: the configuration on disk does not match the displayed Boost/EQ settings.")
+                        { ManagedEffectsActive = active };
             }
 
             return new(true, true, true,
                 "Configuration written. Audible processing is NOT verified: " +
-                "select the actual output in Equalizer APO Configurator and restart Windows if requested.");
+                "select the actual output in Equalizer APO Configurator and restart Windows if requested.")
+                { ManagedEffectsActive = active };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
@@ -70,6 +78,11 @@ internal sealed class EqualizerApoEngine
                 "NOT ACTIVE: cannot read Equalizer APO configuration: " + ex.Message);
         }
     }
+
+    private static DesktopAudioSettings NeutralSettings() =>
+        new() { BoostEnabled = false, EqualizerEnabled = false };
+
+    private static string NeutralConfiguration() => EqualizerApoConfigBuilder.Build(NeutralSettings());
 
     // Read-only import guard. Never use the generic status's "not configured"
     // result when a read error could have hidden an active managed include.
@@ -146,8 +159,7 @@ internal sealed class EqualizerApoEngine
                 managed = new FileStream(LouderMeConfigPath, FileMode.Open,
                     FileAccess.Read, FileShare.Read);
                 string actual = Text(ReadBounded(managed, MaxProbeManagedBytes));
-                var neutral = EqualizerApoConfigBuilder.Build(new DesktopAudioSettings
-                    { BoostEnabled = false, EqualizerEnabled = false });
+                var neutral = NeutralConfiguration();
                 if (NormalizeNewlines(actual) != NormalizeNewlines(neutral)) return false;
             }
             lease = new ConfigReadLease(main, managed);
@@ -216,6 +228,76 @@ internal sealed class EqualizerApoEngine
             File.AppendAllText(engine.MainConfigPath, EqualizerApoConfigBuilder.IncludeLine + Environment.NewLine);
             Reject(() => { using var _ = engine.AcquireNativeNeutralRouteLease(); });
             Console.WriteLine("PASS: native and managed Global Boost/EQ exclude simultaneous writes; neutral lease releases, unknown and active legacy routes rejected.");
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
+
+    private static void TestExplicitNeutralization()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "LouderMe-NeutralRecovery-" + Guid.NewGuid().ToString("N"));
+        var engine = new EqualizerApoEngine(root);
+        try
+        {
+            Directory.CreateDirectory(engine.ConfigDirectory);
+            File.WriteAllText(engine.MainConfigPath, "# Foreign filters preserved\n" + EqualizerApoConfigBuilder.IncludeLine + "\n");
+            byte[] main = File.ReadAllBytes(engine.MainConfigPath);
+            var active = new DesktopAudioSettings { BoostEnabled = true, BoostPercent = 300,
+                EqualizerEnabled = true, EqualizerGainsDb = [3, -2, 0, 1, 0, 0, -4] };
+            File.WriteAllText(engine.LouderMeConfigPath, EqualizerApoConfigBuilder.Build(active));
+            byte[] boosted = File.ReadAllBytes(engine.LouderMeConfigPath);
+            var preview = NeutralSettings(); // actual recovery displays OFF
+            static void Check(bool ok, string error)
+            { if (!ok) throw new InvalidOperationException(error); }
+            static void Reject(Action action)
+            {
+                try { action(); }
+                catch (Exception ex) when (ex is IOException or InvalidOperationException or InvalidDataException) { return; }
+                throw new Exception("Unsafe neutralization accepted.");
+            }
+            Check(engine.GetStatus(preview).ManagedEffectsActive &&
+                !engine.GetStatus(preview).MatchesSettings && !engine.ManagedRouteIsNeutralForRestore(),
+                "Recovered OFF preferences hid active managed gain.");
+            string consent = engine.CaptureNeutralizationFingerprint();
+            Check(File.ReadAllBytes(engine.LouderMeConfigPath).SequenceEqual(boosted),
+                "Neutralization preview changed audio.");
+            var newer = new DesktopAudioSettings { BoostEnabled = true, BoostPercent = 150 };
+            engine.Apply(newer);
+            byte[] newerBytes = File.ReadAllBytes(engine.LouderMeConfigPath);
+            Reject(() => engine.NeutralizeManagedEffects(consent));
+            Check(File.ReadAllBytes(engine.LouderMeConfigPath).SequenceEqual(newerBytes), "Stale consent overwrote a newer profile.");
+            consent = engine.CaptureNeutralizationFingerprint();
+            File.AppendAllText(engine.MainConfigPath, "# new external edit\n");
+            Reject(() => engine.NeutralizeManagedEffects(consent));
+            Check(File.ReadAllBytes(engine.LouderMeConfigPath).SequenceEqual(newerBytes), "Changed main configuration was ignored.");
+            File.WriteAllBytes(engine.MainConfigPath, main);
+            consent = engine.CaptureNeutralizationFingerprint();
+            Reject(() => engine.NeutralizeManagedEffects(consent, () => throw new IOException("Injected failure")));
+            Check(File.ReadAllBytes(engine.LouderMeConfigPath).SequenceEqual(newerBytes), "Failed neutralization did not restore exact bytes.");
+            engine.NeutralizeManagedEffects(consent);
+            Check(!engine.GetStatus(preview).ManagedEffectsActive &&
+                engine.GetStatus(preview).MatchesSettings && engine.ManagedRouteIsNeutralForRestore() &&
+                File.ReadAllBytes(engine.MainConfigPath).SequenceEqual(main),
+                "Explicit neutralization did not unlock safe preference recovery.");
+            using (engine.AcquirePreferenceRestoreLease()) { }
+            Reject(() => engine.NeutralizeManagedEffects(consent)); // replay
+            Reject(() => { _ = engine.CaptureNeutralizationFingerprint(); }); // already neutral
+            foreach (var invalid in new[] { "# foreign filter\nPreamp: +20 dB\n", DiagnosticContent(active) })
+            {
+                File.WriteAllText(engine.LouderMeConfigPath, invalid);
+                byte[] original = File.ReadAllBytes(engine.LouderMeConfigPath);
+                Check(!engine.GetStatus().ManagedEffectsActive, "Foreign or diagnostic filter exposed neutralize action.");
+                Reject(() => { _ = engine.CaptureNeutralizationFingerprint(); });
+                Reject(() => engine.NeutralizeManagedEffects(consent));
+                Check(File.ReadAllBytes(engine.LouderMeConfigPath).SequenceEqual(original), "Unknown profile was overwritten.");
+            }
+            File.WriteAllBytes(engine.LouderMeConfigPath, boosted);
+            File.AppendAllText(engine.MainConfigPath, EqualizerApoConfigBuilder.IncludeLine + "\n");
+            Reject(() => { _ = engine.CaptureNeutralizationFingerprint(); });
+            Check(File.ReadAllBytes(engine.LouderMeConfigPath).SequenceEqual(boosted), "Ambiguous include changed audio.");
+            File.WriteAllText(engine.MainConfigPath, "# disconnected\n");
+            Reject(() => { _ = engine.CaptureNeutralizationFingerprint(); });
+            Check(File.ReadAllBytes(engine.LouderMeConfigPath).SequenceEqual(boosted), "Disconnected profile changed audio.");
+            Console.WriteLine("PASS: explicit live neutralization from recovered OFF state, exact consent, stale/replay rejection, rollback, foreign/diagnostic/duplicate preservation and repair lease.");
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
@@ -464,26 +546,65 @@ internal sealed class EqualizerApoEngine
     // create a missing managed file, change permissions or touch config.txt.
     public void Apply(DesktopAudioSettings settings) => ApplyConnected(settings);
 
-    private void ApplyConnected(DesktopAudioSettings settings, Action? afterWriteForTest = null)
+    // Recovery can display disabled selections while an older live file
+    // still contains +9.54 dB. Capture the actual file, not the settings
+    // preview, then authorize ONLY a neutral configuration for that snapshot.
+    internal string CaptureNeutralizationFingerprint()
+    {
+        using var main = new FileStream(MainConfigPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        byte[] mainBytes = ReadConfig(main, MaxProbeMainBytes);
+        RequireSingleManagedInclude(mainBytes);
+        using var managed = new FileStream(LouderMeConfigPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        byte[] bytes = ReadBounded(managed, MaxProbeManagedBytes);
+        string previous = RequireGeneratedManagedProfile(bytes);
+        if (NormalizeNewlines(previous) == NormalizeNewlines(NeutralConfiguration()))
+            throw new InvalidOperationException("Managed Boost/EQ is already neutral.");
+        return Fingerprint(mainBytes, bytes);
+    }
+
+    internal void NeutralizeManagedEffects(string expectedFingerprint, Action? afterWriteForTest = null)
+    {
+        if (string.IsNullOrWhiteSpace(expectedFingerprint))
+            throw new ArgumentException("A reviewed configuration is required.", nameof(expectedFingerprint));
+        ApplyConnected(NeutralSettings(), afterWriteForTest, expectedFingerprint);
+    }
+
+    private static void RequireSingleManagedInclude(byte[] main)
+    {
+        string mainText = Text(main);
+        if (EqualizerApoConfigBuilder.CountActiveIncludes(mainText) != 1 ||
+            EqualizerApoConfigBuilder.HasAmbiguousManagedInclude(mainText))
+            throw new InvalidOperationException("Exactly one unambiguous active LouderMe include is required. Inspect the configuration or use Connect Boost/EQ.");
+    }
+
+    private static string RequireGeneratedManagedProfile(byte[] original)
+    {
+        string previous = Text(original);
+        if (previous.Contains(DiagnosticMarker, StringComparison.Ordinal))
+            throw new InvalidOperationException("A temporary LouderMe audio-path test is still present. Recover it first.");
+        if (!EqualizerApoConfigBuilder.IsGeneratedConfiguration(previous))
+            throw new InvalidOperationException("LouderMe.txt contains unrecognized filters; no audio configuration was overwritten.");
+        return previous;
+    }
+
+    private void ApplyConnected(DesktopAudioSettings settings, Action? afterWriteForTest = null,
+        string? expectedFingerprint = null)
     {
         if (!Directory.Exists(InstallDirectory))
             throw new InvalidOperationException("Equalizer APO is not installed.");
         using var main = new FileStream(MainConfigPath, FileMode.Open,
             FileAccess.Read, FileShare.Read);
-        string mainText = Text(ReadConfig(main, MaxProbeMainBytes));
-        if (EqualizerApoConfigBuilder.CountActiveIncludes(mainText) != 1 ||
-            EqualizerApoConfigBuilder.HasAmbiguousManagedInclude(mainText))
-            throw new InvalidOperationException("Exactly one unambiguous active LouderMe include is required. Inspect the configuration or use Connect Boost/EQ.");
+        byte[] mainBytes = ReadConfig(main, MaxProbeMainBytes);
+        RequireSingleManagedInclude(mainBytes);
         using var managed = new FileStream(LouderMeConfigPath, FileMode.Open,
             FileAccess.ReadWrite, FileShare.Read);
         var original = ReadBounded(managed, MaxProbeManagedBytes);
-        string previous = Text(original);
-        if (previous.Contains(DiagnosticMarker, StringComparison.Ordinal))
-            throw new InvalidOperationException("A temporary LouderMe audio-path test is still present. Recover it first.");
+        if (expectedFingerprint is not null &&
+            !string.Equals(expectedFingerprint, Fingerprint(mainBytes, original), StringComparison.Ordinal))
+            throw new InvalidOperationException("Managed audio configuration changed after consent. No effect was changed.");
+        string previous = RequireGeneratedManagedProfile(original);
         string generated = EqualizerApoConfigBuilder.Build(settings);
         if (NormalizeNewlines(previous) == NormalizeNewlines(generated)) return;
-        if (!EqualizerApoConfigBuilder.IsGeneratedConfiguration(previous))
-            throw new InvalidOperationException("LouderMe.txt contains unrecognized filters; no audio configuration was overwritten.");
         ReplaceConfig(managed, original, StrictUtf8.GetBytes(generated),
             MaxProbeManagedBytes, afterWriteForTest);
     }
@@ -666,6 +787,7 @@ internal sealed class EqualizerApoEngine
     internal static void RunContractSelfTests()
     {
         TestNativeNeutralRouteLease();
+        TestExplicitNeutralization();
         var temp = Path.Combine(Path.GetTempPath(), "LouderMe-ApoContract-" +
             Guid.NewGuid().ToString("N"));
         try

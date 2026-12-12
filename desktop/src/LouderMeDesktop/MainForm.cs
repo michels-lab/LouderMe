@@ -49,10 +49,12 @@ internal sealed class MainForm : Form
     private bool ProbeBusy => _diagnosticRunning || _nativeDirectOpen || _startupProbeRecoveryBlocked ||
         _activeListeningProbe?.RestorationPending == true;
     private bool InstallerHandoff => _updates.Session.InstallationHandoffActive;
-    private bool AudioEditBlocked => ProbeBusy || _connectingEngine || InstallerHandoff;
+    private bool _neutralizingEffects;
+    private bool AudioEditBlocked => ProbeBusy || _connectingEngine || _neutralizingEffects || InstallerHandoff;
     private readonly List<Control> _installationSensitiveControls = new();
     private Button? _refreshEngineAction;
     private Button? _reapplySavedAction;
+    private Button? _neutralizeLiveAction;
     private bool _handoffDisplayed;
     private string? _lastObservedOutputId;
     private long _lastObservedRouteRevision = -1;
@@ -859,7 +861,7 @@ internal sealed class MainForm : Form
         refresh.Name = "refresh-engine";
         refresh.Click += (_, _) =>
         {
-            if (_diagnosticRunning || _connectingEngine || _nativeDirectOpen || InstallerHandoff || _closingForProbe) return;
+            if (_diagnosticRunning || _connectingEngine || _neutralizingEffects || _nativeDirectOpen || InstallerHandoff || _closingForProbe) return;
             if (_startupProbeRecoveryBlocked)
             {
                 try
@@ -893,6 +895,10 @@ internal sealed class MainForm : Form
         reapply.Name = "reapply-saved-effects";
         reapply.Click += (_, _) => ReapplySavedEffects();
         _outputHelpTip.SetToolTip(reapply, "Explicitly apply committed Boost/EQ to the connected APO. This can change system-wide audio gain.");
+        var neutralize = _neutralizeLiveAction = Button("Turn off applied Boost/EQ", Gold);
+        neutralize.Name = "neutralize-live-effects";
+        neutralize.Click += (_, _) => NeutralizeLiveEffects();
+        _outputHelpTip.SetToolTip(neutralize, "Turn off only the current managed audio profile, without changing saved preferences. Useful when recovering damaged settings.");
         _connectEngineAction.Text = "Connect Boost/EQ (Windows setup)";
         _connectEngineAction.AutoSize = true;
         _connectEngineAction.FlatStyle = FlatStyle.Flat;
@@ -906,7 +912,8 @@ internal sealed class MainForm : Form
         actions.Controls.Add(configure);
         actions.Controls.Add(refresh);
         actions.Controls.Add(reapply);
-        _installationSensitiveControls.AddRange([getEngine, configure, refresh, reapply]);
+        actions.Controls.Add(neutralize);
+        _installationSensitiveControls.AddRange([getEngine, configure, refresh, reapply, neutralize]);
         // Store has its own engine. Never offer an APO installer or
         // privileged APO configuration from a packaged build.
         var storePackage = StorePackageContext.IsPackaged;
@@ -915,6 +922,7 @@ internal sealed class MainForm : Form
         configure.Visible = !storePackage;
         refresh.Visible = !storePackage;
         reapply.Visible = !storePackage;
+        neutralize.Visible = !storePackage;
         _nativeRouteCheckAction.Name = "check-own-native-engine";
         _nativeRouteCheckAction.Text = "Check native global route";
         _nativeRouteCheckAction.AutoSize = true;
@@ -1847,6 +1855,59 @@ internal sealed class MainForm : Form
         ApplyCommittedProcessing();
     }
 
+    private bool CanNeutralizeLiveEffects() => !StorePackageContext.IsPackaged && !_loading &&
+        !_closingForProbe && !IsDisposed && !Disposing && !ProbeBusy && !_connectingEngine &&
+        !InstallerHandoff && _nativeCheckCancellation is null &&
+        !_boostApplyPending && !_eqApplyPending && !_boost.Capture && !_eqWave.IsDragging;
+
+    private void NeutralizeLiveEffects()
+    {
+        if (_neutralizingEffects || !CanNeutralizeLiveEffects()) return;
+        _neutralizingEffects = true;
+        string? outcome = null;
+        Color color = Gold;
+        try
+        {
+            // Reserve audio ownership BEFORE the modal prompt. This path
+            // deliberately does not read or save preferences and cannot
+            // publish a recovered profile or grant connection permission.
+            RefreshEngineStatus();
+            string fingerprint = _apo.CaptureNeutralizationFingerprint();
+            var choice = MessageBox.Show(this,
+                "Turn off the currently applied LouderMe Boost and EQ?\n\n" +
+                "Only LouderMe's recognized managed audio file will be set to 100% flat. " +
+                "Saved selections, device volume, startup and other Equalizer APO filters are unchanged. " +
+                "This allows local preference recovery even if the visible selections already show OFF. " +
+                "Sound on the actual device remains unverified.",
+                "Turn off applied audio effects", MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+            if (choice != DialogResult.Yes || !CanNeutralizeLiveEffects()) return;
+            _lastAudioTestEvidence = null;
+            _apo.NeutralizeManagedEffects(fingerprint);
+            outcome = "Managed Boost/EQ set to 100% flat. Saved selections unchanged; " +
+                "you can now repair or restore preferences, or explicitly apply saved effects. Sound not verified.";
+            color = Cyan;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
+        {
+            outcome = "Live effects not confirmed off. " + ex.Message;
+            color = Red;
+        }
+        finally
+        {
+            _neutralizingEffects = false;
+            if (!_closingForProbe && !IsDisposed && !Disposing)
+            {
+                RefreshEngineStatus();
+                if (outcome is not null)
+                {
+                    _engineStatus.Text = outcome;
+                    _engineStatus.ForeColor = color;
+                }
+            }
+        }
+    }
+
     private void ApplyProcessing()
     {
         if (_loading || AudioEditBlocked) return;
@@ -2134,7 +2195,7 @@ internal sealed class MainForm : Form
     // The modal consent and elevated helper are one owned operation. No
     // deferred gain edit may be consumed or implicitly flushed by setup.
     private bool CanConnectEngine() => !StorePackageContext.IsPackaged && !_loading &&
-        !_closingForProbe && !IsDisposed && !Disposing && !ProbeBusy && !InstallerHandoff &&
+        !_closingForProbe && !IsDisposed && !Disposing && !ProbeBusy && !_neutralizingEffects && !InstallerHandoff &&
         _nativeCheckCancellation is null && !_boostApplyPending && !_eqApplyPending &&
         !_volumeIntent.Active && !_volume.Capture && !_boost.Capture && !_eqWave.IsDragging;
 
@@ -2324,9 +2385,10 @@ internal sealed class MainForm : Form
         {
             refresh.Text = _startupProbeRecoveryBlocked || _activeListeningProbe?.RestorationPending == true
                 ? "Retry audio recovery" : "Refresh engine";
-            refresh.Enabled = !_diagnosticRunning && !_connectingEngine && !_nativeDirectOpen && !InstallerHandoff && !_closingForProbe;
+            refresh.Enabled = !_diagnosticRunning && !_connectingEngine && !_neutralizingEffects && !_nativeDirectOpen && !InstallerHandoff && !_closingForProbe;
         }
         if (_reapplySavedAction is { } reapply) reapply.Enabled = false;
+        if (_neutralizeLiveAction is { } neutralize) neutralize.Enabled = false;
         _outputPicker.Enabled = !AudioEditBlocked;
         _followDefaultOutput.Enabled = !AudioEditBlocked;
         if (InstallerHandoff)
@@ -2354,6 +2416,8 @@ internal sealed class MainForm : Form
         var status = _apo.GetStatus(_settings);
         if (_reapplySavedAction is { } retry)
             retry.Enabled = status.Installed && status.Configured && !status.MatchesSettings && CanReapplySavedEffects();
+        if (_neutralizeLiveAction is { } disableLive)
+            disableLive.Enabled = status.ManagedEffectsActive && !_neutralizingEffects && CanNeutralizeLiveEffects();
         _connectEngineAction.Enabled = status.Installed && !_connectingEngine && CanConnectEngine();
         _audioPathTestAction.Enabled = status.Configured && status.MatchesSettings
             && !AudioEditBlocked && _audio.RouteMonitoringAvailable;
@@ -2364,6 +2428,12 @@ internal sealed class MainForm : Form
         var controlsEnabled = status.Installed && !AudioEditBlocked;
         SetEffectControlsEnabled(controlsEnabled);
 
+        if (_neutralizingEffects)
+        {
+            _engineStatus.ForeColor = Gold;
+            _engineStatus.Text = "Awaiting explicit consent to turn off the managed audio effects.";
+            return;
+        }
         if (_connectingEngine)
         {
             _engineStatus.ForeColor = Gold;

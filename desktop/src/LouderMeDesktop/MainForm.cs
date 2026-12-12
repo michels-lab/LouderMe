@@ -51,6 +51,8 @@ internal sealed class MainForm : Form
     private bool InstallerHandoff => _updates.Session.InstallationHandoffActive;
     private bool _neutralizingEffects;
     private bool AudioEditBlocked => ProbeBusy || _connectingEngine || _neutralizingEffects || InstallerHandoff;
+    private bool PreferencesRecoveryRequired => DesktopSettingsStore.RequiresExplicitRecovery(_settings);
+    private bool EffectEditBlocked => AudioEditBlocked || PreferencesRecoveryRequired;
     private readonly List<Control> _installationSensitiveControls = new();
     private Button? _refreshEngineAction;
     private Button? _reapplySavedAction;
@@ -515,6 +517,16 @@ internal sealed class MainForm : Form
                 visible.Height < button.ClientSize.Height - 4)
                 throw new InvalidOperationException("Preference backup action is not reachable: " + name);
         }
+        if (!StorePackageContext.IsPackaged)
+        {
+            var off = Controls.Find("neutralize-live-effects", true).OfType<Button>().SingleOrDefault()
+                ?? throw new InvalidOperationException("Explicit managed effects off action is missing.");
+            viewport.ScrollControlIntoView(off);
+            Application.DoEvents();
+            var bounds = off.RectangleToScreen(off.ClientRectangle);
+            if (!off.Visible || Rectangle.Intersect(bounds, viewport.RectangleToScreen(viewport.ClientRectangle)).Height < bounds.Height - 4)
+                throw new InvalidOperationException("Explicit managed effects off action is not reachable.");
+        }
         viewport.ScrollControlIntoView(_startWithWindows);
         Application.DoEvents();
         var startupBounds = _startWithWindows.RectangleToScreen(_startWithWindows.ClientRectangle);
@@ -727,7 +739,7 @@ internal sealed class MainForm : Form
         _boostEnabled.ForeColor = TextPrimary;
         _boostEnabled.CheckedChanged += (_, _) =>
         {
-            if (_loading || AudioEditBlocked) return;
+            if (_loading || EffectEditBlocked) return;
             _settings.BoostEnabled = _boostEnabled.Checked;
             ApplyProcessing();
         };
@@ -763,7 +775,7 @@ internal sealed class MainForm : Form
             _boostValue.Text = $"{_boost.Value}%";
             _boostDb.Text = $"{BoostMath.PercentToDb(_boost.Value):+0.00;-0.00;0.00} dB";
             _boostWave.BoostPercent = _boost.Value;
-            if (_loading || AudioEditBlocked) return;
+            if (_loading || EffectEditBlocked) return;
             _settings.BoostPercent = _boost.Value;
             // A nonzero Boost level selected by the user is an activation request,
             // not merely a decorative target while the checkbox stays off.
@@ -802,7 +814,7 @@ internal sealed class MainForm : Form
             button.Name = $"boost-quick-{level}";
             button.Click += (_, _) =>
             {
-                if (AudioEditBlocked) return;
+                if (EffectEditBlocked) return;
                 _boost.Value = level;
                 _settings.BoostPercent = level;
                 ApplyProcessing();
@@ -1049,7 +1061,7 @@ internal sealed class MainForm : Form
         _eqEnabled.ForeColor = TextPrimary;
         _eqEnabled.CheckedChanged += (_, _) =>
         {
-            if (_loading || AudioEditBlocked) return;
+            if (_loading || EffectEditBlocked) return;
             _settings.EqualizerEnabled = _eqEnabled.Checked;
             ApplyProcessing();
         };
@@ -1062,7 +1074,7 @@ internal sealed class MainForm : Form
         _preset.Items.AddRange(EqualizerPresets.Names.Cast<object>().ToArray());
         _preset.SelectedIndexChanged += (_, _) =>
         {
-            if (_loading || AudioEditBlocked || _preset.SelectedItem is not string name) return;
+            if (_loading || EffectEditBlocked || _preset.SelectedItem is not string name) return;
             _settings.Preset = name;
             if (!_eqEnabled.Checked)
             {
@@ -1099,7 +1111,7 @@ internal sealed class MainForm : Form
         _eqWave.Margin = new Padding(0, 12, 0, 12);
         _eqWave.BandEdited += (index, db) =>
         {
-            if (_loading || AudioEditBlocked || index < 0 || index >= _eqBands.Length) return;
+            if (_loading || EffectEditBlocked || index < 0 || index >= _eqBands.Length) return;
             _eqBands[index].Value = (decimal)db;
         };
         _eqWave.BandEditCompleted += () => FlushPendingEqualizerApply();
@@ -1146,7 +1158,7 @@ internal sealed class MainForm : Form
             value.ValueChanged += (_, _) =>
             {
                 _eqBandValues[index].Text = $"{value.Value:+0.0;-0.0;0.0} dB";
-                if (_loading || AudioEditBlocked) return;
+                if (_loading || EffectEditBlocked) return;
 
                 _settings.Preset = "Custom";
                 _settings.EqualizerEnabled = true;
@@ -1408,7 +1420,7 @@ internal sealed class MainForm : Form
         var refresh = Button("Refresh device", Cyan);
         refresh.Click += (_, _) =>
         {
-            if (AudioEditBlocked) SyncDeviceVolume(force: true);
+            if (AudioEditBlocked || PreferencesRecoveryRequired) SyncDeviceVolume(force: true);
             else LoadState();
         };
 
@@ -1549,24 +1561,31 @@ internal sealed class MainForm : Form
         }
         var previousId = _audio.SelectedOutputId;
         _audio.SelectedOutputId = targetId;
-        _settings.OutputDeviceId = targetId;
-        try
+        bool temporary = PreferencesRecoveryRequired;
+        if (!temporary)
         {
-            DesktopSettingsStore.Save(_settings);
+            var previousSavedId = _settings.OutputDeviceId;
+            _settings.OutputDeviceId = targetId;
+            try
+            {
+                DesktopSettingsStore.Save(_settings);
+            }
+            catch (Exception ex) when (ex is SettingsRevisionConflictException or SettingsRecoveryRequiredException)
+            {
+                ReloadAfterPreferenceConflict();
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _audio.SelectedOutputId = previousId;
+                _settings.OutputDeviceId = previousSavedId;
+                RefreshOutputChoices();
+                ShowEngineError(ex);
+                return;
+            }
         }
-        catch (SettingsRevisionConflictException)
-        {
-            ReloadAfterPreferenceConflict();
-            return;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            _audio.SelectedOutputId = previousId;
-            _settings.OutputDeviceId = previousId;
-            RefreshOutputChoices();
-            ShowEngineError(ex);
-            return;
-        }
+        // In a recovery session, only the controller's exact endpoint
+        // changes. Do not mutate the persisted/recovered preview at all.
 
         if (targetId is not null) _lastManualOutputId = targetId;
         // CheckBox.CheckedChanged is suspended here; manually chosen output
@@ -1581,6 +1600,11 @@ internal sealed class MainForm : Form
         _volumeIntent.Reject();
         ObserveOutputIdentity(null);
         SyncDeviceVolume(force: true);
+        if (temporary)
+        {
+            _engineStatus.ForeColor = Gold;
+            _engineStatus.Text = "TEMPORARY OUTPUT · Device volume remains usable. Repair preferences to save a selection; the recovered route is unchanged.";
+        }
     }
 
     private void ObserveOutputIdentity(string? id)
@@ -1778,7 +1802,7 @@ internal sealed class MainForm : Form
 
     private void ScheduleBoostApply()
     {
-        if (_loading || AudioEditBlocked || StorePackageContext.IsPackaged) return;
+        if (_loading || EffectEditBlocked || StorePackageContext.IsPackaged) return;
         _boostApplyPending = true;
         _boostApplyTimer.Stop();
         _boostApplyTimer.Start();
@@ -1806,7 +1830,7 @@ internal sealed class MainForm : Form
 
     private void ScheduleEqualizerApply()
     {
-        if (_loading || AudioEditBlocked) return;
+        if (_loading || EffectEditBlocked) return;
         // Numeric/keyboard edits settle after 180ms. Graph drags commit
         // as soon as the edit completes, without blocking every mouse move.
         _eqApplyPending = true;
@@ -1835,7 +1859,9 @@ internal sealed class MainForm : Form
         _settings = DesktopSettingsStore.Load();
         LoadState();
         _engineStatus.ForeColor = Gold;
-        _engineStatus.Text = "NOT APPLIED · Preferences changed on disk. Review reloaded selections before retrying. Audio is unverified.";
+        _engineStatus.Text = PreferencesRecoveryRequired
+            ? "NOT APPLIED · Repair local preferences before saving effects. Temporary output selection and device volume remain available."
+            : "NOT APPLIED · Preferences changed on disk. Review reloaded selections before retrying. Audio is unverified.";
     }
 
     private bool CanReapplySavedEffects() => !StorePackageContext.IsPackaged && !_loading &&
@@ -1910,7 +1936,7 @@ internal sealed class MainForm : Form
 
     private void ApplyProcessing()
     {
-        if (_loading || AudioEditBlocked) return;
+        if (_loading || EffectEditBlocked) return;
         _lastAudioTestEvidence = null;
         if (StorePackageContext.IsPackaged)
         {
@@ -1928,7 +1954,7 @@ internal sealed class MainForm : Form
         _eqApplyTimer.Stop();
         _eqApplyPending = false;
         try { DesktopSettingsStore.Save(_settings); }
-        catch (SettingsRevisionConflictException)
+        catch (Exception ex) when (ex is SettingsRevisionConflictException or SettingsRecoveryRequiredException)
         {
             ReloadAfterPreferenceConflict();
             return;
@@ -2420,12 +2446,12 @@ internal sealed class MainForm : Form
             disableLive.Enabled = status.ManagedEffectsActive && !_neutralizingEffects && CanNeutralizeLiveEffects();
         _connectEngineAction.Enabled = status.Installed && !_connectingEngine && CanConnectEngine();
         _audioPathTestAction.Enabled = status.Configured && status.MatchesSettings
-            && !AudioEditBlocked && _audio.RouteMonitoringAvailable;
+            && !EffectEditBlocked && _audio.RouteMonitoringAvailable;
         // Do not offer apparently functional effect controls when no processing
         // backend exists. Endpoint volume remains usable.
         // A listening test must not allow slider edits to change the saved
         // settings or regenerate the APO file before it has been restored.
-        var controlsEnabled = status.Installed && !AudioEditBlocked;
+        var controlsEnabled = status.Installed && !EffectEditBlocked;
         SetEffectControlsEnabled(controlsEnabled);
 
         if (_neutralizingEffects)
@@ -2444,6 +2470,17 @@ internal sealed class MainForm : Form
         {
             _engineStatus.ForeColor = Red;
             _engineStatus.Text = "ATTENUATION RESTORATION NOT CONFIRMED · Use Retry audio recovery to retry exact recovery. Boost/EQ edits are blocked.";
+            return;
+        }
+        if (PreferencesRecoveryRequired)
+        {
+            _lastAudioTestEvidence = null;
+            _engineStatus.ForeColor = Gold;
+            _engineStatus.Text = "PREFERENCES RECOVERY REQUIRED · Effects cannot be saved or applied until explicit repair. " +
+                (status.ManagedEffectsActive
+                    ? "The managed file is still nonneutral; use Turn off applied Boost/EQ before repairing. "
+                    : "Verify the managed route is neutral before repairing. ") +
+                "Temporary output selection and device volume remain independent.";
             return;
         }
         if (!status.Installed)

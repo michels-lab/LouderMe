@@ -335,7 +335,7 @@ class IndependentSourceBoundaryTests(unittest.TestCase):
         for token in ('--expected-default-id',
                       'GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia)',
                       'RequireRouteUnchanged()', 'EXTERNAL_APP_DEFAULT_MULTIMEDIA_SHA256=',
-                      'RequireSameFormat(format, device.AudioClient.MixFormat)',
+                      'RequireSameFormat(format, EndpointMixFormat.Read(device))',
                       'continuity.RequireSafe()', 'TestFormatContinuity()',
                       'TestPlaybackCompletion()',
                       'TestDefaultSelection()', 'CreateNotificationClient(useSynchronizationContext: false)'):
@@ -362,6 +362,24 @@ class IndependentSourceBoundaryTests(unittest.TestCase):
         for text in (source, bridge, lab, probe):
             self.assertNotIn("SetDefaultEndpoint(", text)
             self.assertNotIn("SetDefaultAudioEndpoint(", text)
+
+    def test_fresh_format_observations_have_one_disposing_owner(self):
+        helper = (ROOT / "native/windows-bridge/EndpointMixFormat.cs").read_text()
+        for marker in ("Observe(endpoint.CreateAudioClient, static client => client.MixFormat)",
+                       "using var client = open();", "return read(client);",
+                       "Injected format query failure", "opened != closed"):
+            self.assertIn(marker, helper)
+        for path in (BRIDGE, APP,
+                     ROOT / "native/windows-bridge/DirectPhysicalRouteFence.cs",
+                     ROOT / "native/windows-bridge/DirectPhysicalDspProbe.cs",
+                     ROOT / "desktop/src/LouderMeDesktop/NativeDirectAudio.cs"):
+            source = path.read_text()
+            self.assertNotIn(".AudioClient.MixFormat", source)
+            self.assertIn("EndpointMixFormat.Read(", source)
+        self.assertIn("EndpointMixFormat.RunSelfTests()", BRIDGE.read_text())
+        self.assertIn("EndpointMixFormat.RunSelfTests()", APP.read_text())
+        self.assertIn('Link="EndpointMixFormat.cs"',
+                      (APP.parent / "LouderMeIndependentTone.csproj").read_text())
 
     def test_final_default_route_bundle_is_bound_and_revalidated_after_cleanup(self):
         root = ROOT / "native/virtual-driver"

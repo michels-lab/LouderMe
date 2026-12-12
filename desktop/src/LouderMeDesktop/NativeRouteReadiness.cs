@@ -236,8 +236,23 @@ internal static class NativeRouteReadiness
                 "LouderMe's own Windows virtual endpoint is not installed. The native global route is not active.",
             "SELECTION_REQUIRED" =>
                 "A LouderMe virtual endpoint was detected. The native global route is NOT active; source/output selection and hardware verification are still required.",
-            _ =>
-                "Native route preflight: " + code + ". No audio processing was started."
+            "INVALID_ENDPOINT_SNAPSHOT" =>
+                "Windows returned incomplete device metadata. Refresh the device list and select the route again.",
+            "SAME_ENDPOINT" =>
+                "The virtual source and physical output must be different endpoints. No audio processing was started.",
+            "ENDPOINT_SELECTION_MISSING_OR_AMBIGUOUS" or "ENDPOINT_INACTIVE" =>
+                "A selected endpoint is missing, inactive or ambiguous. Refresh and reselect both devices; no alternate output was chosen.",
+            "SOURCE_NOT_VIRTUAL" =>
+                "The selected source is not LouderMe's own virtual render endpoint. No audio processing was started.",
+            "SINK_NOT_PHYSICAL" =>
+                "The output must be a distinct device with verified non-LouderMe ancestry. No audio processing was started.",
+            "MIX_FORMAT_UNAVAILABLE" =>
+                "Windows did not expose a mixer format for a selected device. Check Windows Sound settings and refresh.",
+            "UNSUPPORTED_MIX_FORMAT" =>
+                "The selected mixer format is unsupported. The bridge accepts PCM16/24/32 or float32 at 8–192 kHz with supported channel layouts.",
+            "INCOMPATIBLE_ROUTE_FORMATS" =>
+                "These two mixer formats cannot be safely mapped by the native converter. Check their Windows sample rates and speaker layouts.",
+            _ => throw new JsonException("Unknown native route diagnostic code.")
         });
     }
 
@@ -273,6 +288,20 @@ internal static class NativeRouteReadiness
             "{\"code\":\"SELECTION_REQUIRED\",\"ready_for_controlled_lab_only\":false" + claims + "}");
         if (unselected.StaticLabPreflightReady || !unselected.Message.Contains("NOT active", StringComparison.Ordinal))
             throw new InvalidOperationException("Unselected source was called active.");
+
+        foreach (var (code, text) in new[] {
+            ("INCOMPATIBLE_ROUTE_FORMATS", "cannot be safely mapped"),
+            ("UNSUPPORTED_MIX_FORMAT", "unsupported"),
+            ("ENDPOINT_INACTIVE", "inactive"),
+            ("MIX_FORMAT_UNAVAILABLE", "did not expose"),
+            ("SINK_NOT_PHYSICAL", "distinct device")
+        })
+        {
+            var failure = ParseSelectedDiagnostic("{\"code\":\"" + code +
+                "\",\"ready_for_controlled_lab_only\":false" + claims + "}");
+            if (failure.StaticLabPreflightReady || !failure.Message.Contains(text, StringComparison.Ordinal))
+                throw new InvalidOperationException("Selected route failure lacks actionable guidance.");
+        }
 
         const string readyPrefix = "{\"code\":\"STATIC_PREFLIGHT_READY\",\"ready_for_controlled_lab_only\":true";
         const string missingPrefix = "{\"code\":\"VIRTUAL_ENDPOINT_NOT_FOUND\",\"ready_for_controlled_lab_only\":false";

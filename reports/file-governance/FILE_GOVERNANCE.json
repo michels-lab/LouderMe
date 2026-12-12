@@ -25,8 +25,8 @@
     "POTENTIAL_UNLOGGED_CHANGES": 1
   },
   "finding_total": 1,
-  "inventory_fingerprint": "ff7be39357ef376c6380e43e34c84cd5e084e99e55e431fb3d6a5453a2a93a90",
-  "evidence_fingerprint": "98001256c2f222895e9b018184fce3ae5740d79952ab86ddde52f0006cfaaddd",
+  "inventory_fingerprint": "63aa9a5fd220096fd87a9243ba4e69f656cd560d95d64219d7a3812165b3637c",
+  "evidence_fingerprint": "e8eb7320ceabbb9ee365f24591ee91e567711f6114d4e22374f535659fc5ca09",
   "files": [
     {
       "path": ".gitattributes",
@@ -236,7 +236,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "5d17e0f1e2e2acb3f351fd5638289a691df52deb"
+      "blob": "5c7b5784962e57a441599aa7cd5028ce2bd0823c"
     },
     {
       "path": ".michelslab/project.yml",
@@ -278,7 +278,7 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "202446609826275b6393dd4aaaf97eea51c93d31"
+      "blob": "23794a695debd9c23c6d3038724fd9f1ccdc910a"
     },
     {
       "path": "README.md",
@@ -1132,14 +1132,14 @@
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "bcb542f16e1d355a9bba85d7e1a4471b2094be03"
+      "blob": "60c961cd824b4b9d0d76969a0785de9671fba015"
     },
     {
       "path": "desktop/src/LouderMeDesktop/DesktopUpdateService.cs",
       "role": "source",
       "purpose": "code/test implementation",
       "certainty": "rule",
-      "blob": "875a4f0eab3bccd602d9cfa92fbc478a3efb24a8"
+      "blob": "31c1f81ade544d106894f0a2799274e1624bf492"
     },
     {
       "path": "desktop/src/LouderMeDesktop/DesktopUpdateSession.cs",
@@ -1461,7 +1461,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "bf264e79bad5b1bd2644832c448aa8e2c8d02d52"
+      "blob": "8f55b8a1a1f2e1dc59deaa834438fafb0727d9b2"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",
@@ -1489,7 +1489,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "7a7b66c1b729e9e5c0e42382696c78105507df86"
+      "blob": "0b09b9e37a628e4c0a32fb443cb74bc296112999"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -3069,11 +3069,11 @@
   ],
   "findings": [
     {
-      "id": "4ee5b6a556aed0b6",
+      "id": "fc0b196b5ed4b6b2",
       "code": "POTENTIAL_UNLOGGED_CHANGES",
       "severity": "review",
       "path": "PROJECT_LOG.md",
-      "observation": "3 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/MainForm.cs, desktop/src/LouderMeDesktop/StartupManager.cs, desktop/tools/check_windows_settings_upgrade.ps1",
+      "observation": "2 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/DesktopUpdatePanelController.cs, desktop/src/LouderMeDesktop/DesktopUpdateService.cs",
       "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
       "state": "REVIEW_REQUIRED"
     }

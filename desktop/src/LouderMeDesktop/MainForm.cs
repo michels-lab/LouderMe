@@ -520,6 +520,13 @@ internal sealed class MainForm : Form
         }
         if (!StorePackageContext.IsPackaged)
         {
+            viewport.ScrollControlIntoView(_nativeRouteCheckAction);
+            Application.DoEvents();
+            var checkBounds = _nativeRouteCheckAction.RectangleToScreen(_nativeRouteCheckAction.ClientRectangle);
+            if (!_nativeRouteCheckAction.Visible ||
+                Rectangle.Intersect(checkBounds, viewport.RectangleToScreen(viewport.ClientRectangle)).Height < checkBounds.Height - 4)
+                throw new InvalidOperationException("Native selected-route compatibility action is not reachable.");
+            NativeRouteSelectionForm.RunMountedSelfTests(this);
             var off = Controls.Find("neutralize-live-effects", true).OfType<Button>().SingleOrDefault()
                 ?? throw new InvalidOperationException("Explicit managed effects off action is missing.");
             viewport.ScrollControlIntoView(off);
@@ -2344,8 +2351,36 @@ internal sealed class MainForm : Form
                 _engineStatus.Text = status.Message;
             }
             else
-                MessageBox.Show(this, status.Message + "\n\nGlobal Boost and the selected playback device were not changed.",
-                    "LouderMe · Native global route", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            {
+                // The ordinary app has a read-only selected-pair inspection,
+                // NOT the standalone VM live route controls. The modal only
+                // chooses immutable metadata; it never launches a child.
+                if (status.Code == "SELECTION_REQUIRED")
+                {
+                    using var selector = new NativeRouteSelectionForm();
+                    if (selector.ShowDialog(this) != DialogResult.OK ||
+                        selector.Selection is not { } selection ||
+                        _closingForProbe || IsDisposed || Disposing ||
+                        cancellation.IsCancellationRequested || AudioEditBlocked)
+                        return;
+                    await using var inspection = new NativeRouteSession();
+                    // Existing exact-pair preflight checks identity both
+                    // before and after the read-only diagnostic process.
+                    pending = inspection.InspectPairAsync(selection.Snapshot,
+                        selection.Source.Id, selection.Output.Id, cancellation.Token);
+                    _nativeCheckTask = pending;
+                    status = await pending;
+                    if (_closingForProbe || IsDisposed || Disposing || cancellation.IsCancellationRequested) return;
+                    MessageBox.Show(this, "Virtual source: " + selection.Source.Name +
+                        "\nPhysical output: " + selection.Output.Name + "\n\n" + status.Message +
+                        "\n\nGlobal Boost and the selected playback device were not changed.",
+                        "LouderMe · Selected route compatibility", MessageBoxButtons.OK,
+                        MessageBoxIcon.Information);
+                }
+                else
+                    MessageBox.Show(this, status.Message + "\n\nGlobal Boost and the selected playback device were not changed.",
+                        "LouderMe · Native global route", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
         }
         catch (Exception)
         {

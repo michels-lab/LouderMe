@@ -29,6 +29,16 @@ internal sealed class DspControlMailbox
     private long _applied;
     private long _superseded;
     private long _lastAppliedRequestId; // 0 = legacy untracked command
+    // Producer serialization is OFF the capture thread. Each side marks
+    // its own accounting transaction; the management reader can sample
+    // a coherent stable tuple without ever blocking the audio callback.
+    private readonly object _publishGate = new();
+    private long _publisherEpoch, _consumerEpoch;
+    internal readonly record struct Counters(long Published, long Applied, long Superseded)
+    {
+        internal long Pending => Published - Applied - Superseded;
+    }
+    private Counters _lastObserved; // sole management reader
     public long LastAppliedRequestId => Interlocked.Read(ref _lastAppliedRequestId);
     public long Published => Interlocked.Read(ref _published);
     public long Applied => Interlocked.Read(ref _applied);
@@ -43,9 +53,18 @@ internal sealed class DspControlMailbox
             if (!float.IsFinite(value) || value is < -10f or > 10f)
                 throw new ArgumentException("DSP EQ must be finite in [-10,+10] dB.");
 
-        if (Interlocked.Exchange(ref _pending, new Command(boost, eqEnabled, eqDb, requestId)) is not null)
-            Interlocked.Increment(ref _superseded);
-        Interlocked.Increment(ref _published);
+        var next = new Command(boost, eqEnabled, eqDb, requestId);
+        lock (_publishGate)
+        {
+            Interlocked.Increment(ref _publisherEpoch);
+            try
+            {
+                if (Interlocked.Exchange(ref _pending, next) is not null)
+                    Interlocked.Increment(ref _superseded);
+                Interlocked.Increment(ref _published);
+            }
+            finally { Interlocked.Increment(ref _publisherEpoch); }
+        }
     }
 
     // Called ONLY by WASAPI's capture callback; late or superseded commands
@@ -53,20 +72,85 @@ internal sealed class DspControlMailbox
     // called by a UI thread. No background thread touches the DSP handle.
     public bool ApplyPending(NativeDsp engine)
     {
-        var command = Interlocked.Exchange(ref _pending, null);
-        if (command is null) return false;
-        engine.ConfigureBoost(command.Boost);
-        engine.ConfigureEqualizer(command.EqEnabled, command.EqDb);
-        // This ID tags the processed packet, NOT a completion receipt.
-        // Only the render ring may confirm actual submitted payload.
-        Interlocked.Exchange(ref _lastAppliedRequestId, command.RequestId);
-        Interlocked.Increment(ref _applied);
-        return true;
+        // An empty packet does not need to open an accounting transaction.
+        if (Volatile.Read(ref _pending) is null) return false;
+        Interlocked.Increment(ref _consumerEpoch);
+        try
+        {
+            var command = Interlocked.Exchange(ref _pending, null);
+            if (command is null) return false;
+            engine.ConfigureBoost(command.Boost);
+            engine.ConfigureEqualizer(command.EqEnabled, command.EqDb);
+            // This ID tags the processed packet, NOT a completion receipt.
+            // Only the render ring may confirm actual submitted payload.
+            Interlocked.Exchange(ref _lastAppliedRequestId, command.RequestId);
+            Interlocked.Increment(ref _applied);
+            return true;
+        }
+        finally { Interlocked.Increment(ref _consumerEpoch); }
+    }
+
+    // Called only by the management thread. If either writer is active,
+    // publish the last coherent historical sample, not three unrelated
+    // counters that could describe an impossible command history.
+    internal Counters Observe()
+    {
+        for (int retry = 0; retry < 4; retry++)
+        {
+            long publisher = Interlocked.Read(ref _publisherEpoch);
+            long consumer = Interlocked.Read(ref _consumerEpoch);
+            if ((publisher & 1) != 0 || (consumer & 1) != 0) continue;
+            var sample = new Counters(Published, Applied, Superseded);
+            bool pending = Volatile.Read(ref _pending) is not null;
+            if (publisher != Interlocked.Read(ref _publisherEpoch) ||
+                consumer != Interlocked.Read(ref _consumerEpoch))
+                continue;
+            if (sample.Published < 0 || sample.Applied < 0 || sample.Superseded < 0 ||
+                sample.Applied > sample.Published || sample.Superseded > sample.Published - sample.Applied ||
+                sample.Pending != (pending ? 1 : 0))
+                throw new InvalidDataException("Native DSP mailbox accounting is inconsistent.");
+            _lastObserved = sample;
+            return sample;
+        }
+        return _lastObserved;
     }
 
     public static void RunSelfTests()
     {
         using var engine = new NativeDsp(48000, 2, 100);
+        // Reproduce the original publication gap: the consumer can take
+        // the replacement before its producer increments Published.
+        // A management read in that interval must not report applied > published.
+        var partial = new DspControlMailbox();
+        partial.Publish(100, false, new float[7]);
+        var before = partial.Observe();
+        Interlocked.Increment(ref partial._publisherEpoch);
+        try
+        {
+            Interlocked.Increment(ref partial._applied);
+            if (partial.Observe() != before)
+                throw new InvalidOperationException("A half-published command tuple escaped.");
+            Interlocked.Decrement(ref partial._applied);
+        }
+        finally { Interlocked.Increment(ref partial._publisherEpoch); }
+        Interlocked.Increment(ref partial._consumerEpoch);
+        try
+        {
+            Interlocked.Exchange(ref partial._pending, null);
+            if (partial.Observe() != before)
+                throw new InvalidOperationException("An in-flight setter escaped coherent accounting.");
+            Interlocked.Increment(ref partial._applied);
+        }
+        finally { Interlocked.Increment(ref partial._consumerEpoch); }
+        if (partial.Observe() != new Counters(1, 1, 0))
+            throw new InvalidOperationException("Finished command did not advance coherent accounting.");
+        var corrupt = new DspControlMailbox();
+        Interlocked.Increment(ref corrupt._applied);
+        bool inconsistentRejected = false;
+        try { _ = corrupt.Observe(); }
+        catch (InvalidDataException) { inconsistentRejected = true; }
+        if (!inconsistentRejected)
+            throw new InvalidOperationException("Impossible stable command history accepted.");
         var queue = new DspControlMailbox();
         var input = new float[7];
         input[4] = 8;
@@ -140,7 +224,23 @@ internal sealed class DspControlMailbox
                 concurrentQueue.Publish(100 + i % 201, true, eq);
             }
         });
+        using var observing = new CancellationTokenSource();
+        var observer = Task.Run(() =>
+        {
+            Counters previous = default;
+            while (!observing.IsCancellationRequested)
+            {
+                var sample = concurrentQueue.Observe();
+                if (sample.Pending is < 0 or > 1 || sample.Published < previous.Published ||
+                    sample.Applied < previous.Applied || sample.Superseded < previous.Superseded)
+                    throw new InvalidOperationException("Concurrent management telemetry regressed or invented commands.");
+                previous = sample;
+                Thread.Yield();
+            }
+        });
         var chunk = new byte[480 * 2 * sizeof(float)];
+        try
+        {
         for (var batch = 0; batch < 240; batch++)
         {
             for (int i = 0; i < chunk.Length; i += 4)
@@ -156,10 +256,17 @@ internal sealed class DspControlMailbox
         }
         producer.GetAwaiter().GetResult();
         concurrentQueue.ApplyPending(streamingEngine);
-        if (concurrentQueue.Published != 1200 ||
-            concurrentQueue.Applied > concurrentQueue.Published ||
-            concurrentQueue.Applied == 0)
+        }
+        finally
+        {
+            observing.Cancel();
+            observer.GetAwaiter().GetResult();
+        }
+        var final = concurrentQueue.Observe();
+        if (final.Published != 1200 || final.Pending != 0 ||
+            final.Applied + final.Superseded != final.Published || final.Applied == 0)
             throw new InvalidOperationException("Concurrent live DSP command accounting broken.");
+        Console.WriteLine("PASS: coherent native command history across producer, capture and management reader; no callback lock or invented applied commands.");
 
         // Receipt IDs travel with the EXACT immutable command that survived
         // the mailbox; never acknowledge an earlier superseded command.

@@ -21,12 +21,10 @@
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {
-    "POTENTIAL_UNLOGGED_CHANGES": 1
-  },
-  "finding_total": 1,
-  "inventory_fingerprint": "6f943acf28d92c29c0b084ca2bf913959dfc1fe8ed2c3c75ce833ba8f89888bc",
-  "evidence_fingerprint": "a3a7c7f182c2ae2e33c29ad0e7226d563940bc8e2e2d25c0577dda157979a859",
+  "finding_counts": {},
+  "finding_total": 0,
+  "inventory_fingerprint": "3ad6e78614c63d4110827651b7f74afee98b90afabb52b2225fdae5b4994e402",
+  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "files": [
     {
       "path": ".gitattributes",
@@ -236,7 +234,7 @@
       "role": "config",
       "purpose": "machine-readable configuration",
       "certainty": "rule",
-      "blob": "b1c8b20acbc42795c38c8d41044edc3e5ac536f5"
+      "blob": "93e69a8c73ad9b48c4dbfd64ac47900750ac697d"
     },
     {
       "path": ".michelslab/project.yml",
@@ -278,14 +276,14 @@
       "role": "bitacora",
       "purpose": "technical/audit change history",
       "certainty": "rule",
-      "blob": "86ee5c1dbf07ea31bc1349c7974972e5b501e7ee"
+      "blob": "488ecb670412d88a04230096a990eaab196ea865"
     },
     {
       "path": "README.md",
       "role": "index",
       "purpose": "navigation/onboarding",
       "certainty": "rule",
-      "blob": "3021a72a719ed80ea8e25bbb2bd89bb6116e9cdd"
+      "blob": "e6ca0ef55004a9b6ec35a76125dc573cdcdebbd3"
     },
     {
       "path": "app/build.gradle.kts",
@@ -1517,7 +1515,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "a4299cce40a28d8040ef62f32298722b99a5c785"
+      "blob": "f088a4520824351fbff7e6d4e856d04612eb4970"
     },
     {
       "path": "docs/NATIVE_AUDIO_ENGINE_ARCHITECTURE.md",
@@ -1545,7 +1543,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "a580ba5252c046f4880b8aadffd5c6eecdc2cc72"
+      "blob": "de2884b72122dcae77ee971f120b9a1f476e6205"
     },
     {
       "path": "docs/PROJECT_PROTOCOL.md",
@@ -3137,17 +3135,7 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [
-    {
-      "id": "93a67599254beafe",
-      "code": "POTENTIAL_UNLOGGED_CHANGES",
-      "severity": "review",
-      "path": "PROJECT_LOG.md",
-      "observation": "10 implementation/config paths changed since this log's last commit; examples: desktop/src/LouderMeDesktop/AudioDeviceController.cs, desktop/src/LouderMeDesktop/NativeRouteIntentGate.cs, desktop/src/LouderMeDesktop/NativeRouteLabForm.cs, desktop/src/LouderMeDesktop/NativeRouteSession.cs, native/independent-tone/LouderMeIndependentTone.csproj, native/independent-tone/Program.cs",
-      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
-      "state": "REVIEW_REQUIRED"
-    }
-  ],
+  "findings": [],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,

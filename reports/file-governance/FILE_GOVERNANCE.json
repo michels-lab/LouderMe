@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "audit_kind": "deterministic_full_tracked_tree",
-  "tracked_files_total": 449,
-  "classified_files_total": 444,
-  "docs_content_inspected": 152,
+  "tracked_files_total": 450,
+  "classified_files_total": 445,
+  "docs_content_inspected": 153,
   "large_docs_skipped": 1,
   "excluded_reports": 5,
   "roles": {
@@ -12,19 +12,20 @@
     "bitacora": 2,
     "build_script": 7,
     "config": 23,
-    "document": 144,
+    "document": 145,
     "index": 7,
-    "installer_metadata": 1,
     "license": 1,
     "source": 165,
-    "test": 58,
+    "test": 59,
     "text_metadata": 2,
     "workflow": 15
   },
-  "finding_counts": {},
-  "finding_total": 0,
-  "inventory_fingerprint": "3ad6e78614c63d4110827651b7f74afee98b90afabb52b2225fdae5b4994e402",
-  "evidence_fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "finding_counts": {
+    "POTENTIAL_UNLOGGED_CHANGES": 1
+  },
+  "finding_total": 1,
+  "inventory_fingerprint": "7bd533fbcdc5bd6505475c38a480b4138c8308daf24c604d1d1967b8aeb767c2",
+  "evidence_fingerprint": "36b94d420a00f4394b4ca012d8c3d7326bec3ed679e205c7467c819a18da9e31",
   "files": [
     {
       "path": ".gitattributes",
@@ -66,7 +67,7 @@
       "role": "document",
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
-      "blob": "95e5e113015c1e3a77fa9380bcea3717c25a381a"
+      "blob": "a7cc2c65a4b0a1f86f18f88ca16f37a31ebd49a3"
     },
     {
       "path": ".github/workflows/android-ci-release.yml",
@@ -94,7 +95,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "2a3e702341923364f2957566b528509ae3684791"
+      "blob": "99aa55e899c151728a0a189de9ebdacfc088b5a1"
     },
     {
       "path": ".github/workflows/file-governance-audit.yml",
@@ -164,7 +165,7 @@
       "role": "workflow",
       "purpose": "GitHub Actions automation",
       "certainty": "rule",
-      "blob": "36d151c360621d08524f24135862fd51973d3117"
+      "blob": "d33ac5e61938f1b2e17287f98aa815e542a761a6"
     },
     {
       "path": ".github/workflows/restore-canonical-android-asset.yml",
@@ -248,7 +249,7 @@
       "role": "agent",
       "purpose": "assistant role/instructions",
       "certainty": "rule",
-      "blob": "94a4cfe02555f49a641428f0391d3d1a3a2f7541"
+      "blob": "eb48e64ee2037c32b2ec883b40c2cade86c54cb6"
     },
     {
       "path": "CHANGELOG.md",
@@ -892,14 +893,7 @@
       "role": "build_script",
       "purpose": "platform build/project/installer script",
       "certainty": "inferred",
-      "blob": "b491c8089a759e15a8dc8564ec03f776eb526dbd"
-    },
-    {
-      "path": "desktop/installer/TaskbarPinning.txt",
-      "role": "installer_metadata",
-      "purpose": "Windows taskbar installer configuration",
-      "certainty": "inferred",
-      "blob": "bb601b7d95ed2f656b0db7b4afe35d54c537be68"
+      "blob": "2054b555d7d2de5437bf592938c5839b506fe82f"
     },
     {
       "path": "desktop/installer/prepare-branding.ps1",
@@ -1691,6 +1685,13 @@
       "purpose": "manual/decision/report/historical note",
       "certainty": "inferred",
       "blob": "e1145a56c9f5b5091a6e2a2807361d5e73f77124"
+    },
+    {
+      "path": "docs/audits/2026-12-18-installer-taskbar-owner-decision.md",
+      "role": "document",
+      "purpose": "manual/decision/report/historical note",
+      "certainty": "inferred",
+      "blob": "6f20bba62a5b30306a1a02b6cc1ddfb3a09e468b"
     },
     {
       "path": "docs/audits/FILE_STEWARD_EXACT_PROOF_2026-12-09.md",
@@ -3044,6 +3045,13 @@
       "blob": "51b0475de33ef3f1ad0b6cf653782dce4439c73e"
     },
     {
+      "path": "tools/test_no_installer_taskbar_help.py",
+      "role": "test",
+      "purpose": "code/test implementation",
+      "certainty": "rule",
+      "blob": "678564a50b4da8d4ffb80d09320847c59b4348fa"
+    },
+    {
       "path": "tools/test_repository_file_auditor.py",
       "role": "test",
       "purpose": "code/test implementation",
@@ -3135,7 +3143,17 @@
       "blob": "724f2c9b5eb8b069e266eb1619375c97628d9202"
     }
   ],
-  "findings": [],
+  "findings": [
+    {
+      "id": "006a45b9417829f0",
+      "code": "POTENTIAL_UNLOGGED_CHANGES",
+      "severity": "review",
+      "path": "PROJECT_LOG.md",
+      "observation": "4 implementation/config paths changed since this log's last commit; examples: .github/workflows/build-louderme-desktop.yml, .github/workflows/release-louderme-desktop.yml, desktop/installer/LouderMe.iss, tools/test_no_installer_taskbar_help.py",
+      "recommendation": "Inspect diffs and reconcile only meaningful decisions/results in the canonical log",
+      "state": "REVIEW_REQUIRED"
+    }
+  ],
   "untracked_audited": false,
   "ignored_audited": false,
   "binary_contents_audited": false,
